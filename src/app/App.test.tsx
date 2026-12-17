@@ -1,0 +1,638 @@
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import userEvent from "@testing-library/user-event";
+import { App, type AppDeps } from "./App";
+import { formatDate } from "../stats/format";
+
+const SETTINGS_KEY = "cubemetrics.settings";
+const SOLVES_KEY = "cubemetrics.solves";
+
+function setup(overrides: Partial<AppDeps> = {}, saved: Record<string, string> = {}) {
+  let clock = 0;
+  const scrambles = ["R U R' U'", "F2 D L'", "B R2 U", "L D2 F'", "D2 B", "U2 F'"];
+  const store = new Map(Object.entries(saved));
+  const deps: AppDeps = {
+    now: () => clock,
+    nextScramble: async () => scrambles.shift() ?? "U",
+    storage: {
+      getItem: (k) => store.get(k) ?? null,
+      setItem: (k, v) => void store.set(k, v),
+      removeItem: (k) => void store.delete(k),
+    },
+    speak: vi.fn(),
+    download: vi.fn(),
+    clipboard: vi.fn(async () => {}),
+    openUrl: vi.fn(),
+    confirm: vi.fn(() => true),
+    toggleFullscreen: vi.fn(),
+    today: () => new Date(2026, 11, 17),
+    ...overrides,
+  };
+  const utils = render(<App deps={deps} />);
+  const at = (ms: number) => (clock = ms);
+  const key = (type: "keyDown" | "keyUp", ms: number) => {
+    at(ms);
+    act(() => void fireEvent[type](window, { code: "Space", key: " " }));
+  };
+  const press = (code: string, ms: number, keyName = code) => {
+    at(ms);
+    act(() => void fireEvent.keyDown(window, { code, key: keyName }));
+    act(() => void fireEvent.keyUp(window, { code, key: keyName }));
+  };
+  const solve = (start: number, ms: number) => {
+    key("keyDown", start);
+    key("keyUp", start + 600);
+    key("keyDown", start + 600 + ms);
+    key("keyUp", start + 700 + ms);
+  };
+  return { ...utils, deps, store, at, key, press, solve };
+}
+
+const savedSolves = (...ms: number[]) =>
+  JSON.stringify(ms.map((m, i) => ({ ms: m, penalty: "OK", scramble: `S${i + 1}`, date: 1_797_484_800 + i * 60 })));
+
+const cssVar = (name: string) => screen.getByTestId("app").style.getPropertyValue(name);
+const listRows = () => within(screen.getByTestId("solve-list")).queryAllByRole("row");
+const listedNumbers = () => listRows().map((r) => within(r).getAllByRole("cell")[0]!.textContent);
+
+function openSettings() {
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  return screen.getByRole("dialog", { name: "OPTION" });
+}
+function setOption(label: string | RegExp, value: string | boolean) {
+  const dialog = openSettings();
+  const control = within(dialog).getByLabelText(label);
+  if (typeof value === "boolean") {
+    if ((control as HTMLInputElement).checked !== value) fireEvent.click(control);
+  } else fireEvent.change(control, { target: { value } });
+  fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+}
+
+describe("timing", () => {
+  it("records a solve: big time, a row in the list, and a fresh scramble", async () => {
+    const { solve } = setup();
+    expect(await screen.findByText("R U R' U'")).toBeInTheDocument();
+    solve(1_000, 12_345);
+    expect(screen.getByTestId("time")).toHaveTextContent("12.34");
+    expect(within(screen.getByTestId("solve-list")).getByText("12.34")).toBeInTheDocument();
+    expect(await screen.findByText("F2 D L'")).toBeInTheDocument();
+  });
+
+  it("runs the clock in tenths while solving, or says 'solve' with timer update None", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { key, at } = setup();
+      await screen.findByText("R U R' U'");
+      key("keyDown", 1_000);
+      key("keyUp", 1_600);
+      at(13_950);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(screen.getByTestId("time")).toHaveTextContent(/^12\.3$/);
+      key("keyDown", 14_000);
+      setOption("Timer update is:", "n");
+      key("keyDown", 20_000);
+      key("keyUp", 20_600);
+      expect(screen.getByTestId("time")).toHaveTextContent(/^solve$/);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("compares each solve with the one before: green when faster, red when slower", async () => {
+    const { solve } = setup();
+    await screen.findByText("R U R' U'");
+    solve(1_000, 12_000);
+    expect(screen.queryByTestId("diff")).not.toBeInTheDocument();
+    solve(20_000, 11_440);
+    expect(screen.getByTestId("diff")).toHaveTextContent("(-0.56)");
+    expect(screen.getByTestId("diff")).toHaveClass("faster");
+    solve(40_000, 13_000);
+    expect(screen.getByTestId("diff")).toHaveTextContent("(+1.56)");
+    expect(screen.getByTestId("diff")).toHaveClass("slower");
+    setOption("show difference label:", "n");
+    expect(screen.queryByTestId("diff")).not.toBeInTheDocument();
+  });
+
+  it("shows ao5 and ao12 under the time once there are enough solves", async () => {
+    const { solve } = setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000) });
+    await screen.findByText("R U R' U'");
+    expect(screen.queryByText(/^ao5:/)).not.toBeInTheDocument();
+    solve(1_000, 14_000);
+    expect(screen.getByText("ao5: 12.00")).toBeInTheDocument();
+    expect(screen.queryByText(/^ao12:/)).not.toBeInTheDocument();
+    setOption("show average label", false);
+    expect(screen.queryByText(/^ao5:/)).not.toBeInTheDocument();
+  });
+
+  it("stops a running solve with any key by default, and only with space when set to Spacebar", async () => {
+    const { key, press } = setup();
+    await screen.findByText("R U R' U'");
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    press("KeyA", 11_600, "a");
+    expect(screen.getByTestId("time")).toHaveTextContent("10.00");
+    setOption("Stop/step timer by:", "space");
+    key("keyDown", 20_000);
+    key("keyUp", 20_600);
+    press("KeyA", 25_000, "a");
+    press("Enter", 25_500, "Enter");
+    key("keyDown", 30_600);
+    key("keyUp", 30_700);
+    expect(screen.getByTestId("time")).toHaveTextContent("10.00");
+    expect(listRows()).toHaveLength(2);
+  });
+
+  it("cancels a held start with escape, but escape while running records the time", async () => {
+    const { key, press } = setup();
+    await screen.findByText("R U R' U'");
+    key("keyDown", 1_000);
+    press("Escape", 1_400);
+    key("keyUp", 1_600);
+    expect(within(screen.getByTestId("solve-list")).queryAllByRole("row")).toHaveLength(0);
+    key("keyDown", 2_000);
+    key("keyUp", 2_600);
+    press("Escape", 7_600);
+    expect(screen.getByTestId("time")).toHaveTextContent("5.00");
+  });
+
+  it("waits for the hold time chosen in the settings", async () => {
+    const { key } = setup();
+    await screen.findByText("R U R' U'");
+    setOption("Time to hold the space bar (seconds):", "1");
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    expect(screen.getByTestId("time")).toHaveTextContent("0.00");
+    key("keyDown", 2_000);
+    expect(screen.getByTestId("time")).toHaveClass("cue-holding");
+    key("keyUp", 3_000);
+    key("keyDown", 8_000);
+    expect(screen.getByTestId("time")).toHaveTextContent("5.00");
+  });
+
+  it("drops a held start when the window loses focus", async () => {
+    const { key, at } = setup();
+    await screen.findByText("R U R' U'");
+    key("keyDown", 1_000);
+    at(1_500);
+    act(() => void fireEvent.blur(window));
+    key("keyUp", 1_600);
+    expect(screen.getByTestId("time")).toHaveTextContent("0.00");
+  });
+
+  it("hides everything but the time while solving when 'Hide all elements' is on", async () => {
+    const { key } = setup();
+    await screen.findByText("R U R' U'");
+    setOption("Hide all elements when timing", true);
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    expect(screen.getByText("R U R' U'")).not.toBeVisible();
+    expect(screen.getByTestId("solve-list")).not.toBeVisible();
+    key("keyDown", 5_000);
+    expect(await screen.findByText("F2 D L'")).toBeVisible();
+  });
+});
+
+describe("inspection", () => {
+  it("is off by default, and once on counts down even while space is held, calling out 8 and 12 seconds", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { key, at, deps } = setup();
+      await screen.findByText("R U R' U'");
+      expect(screen.queryByTestId("inspection-icon")).not.toBeInTheDocument();
+      setOption("Use WCA inspection:", "up");
+      expect(screen.getByTestId("inspection-icon")).toBeInTheDocument();
+      key("keyDown", 1_000);
+      key("keyUp", 1_100);
+      expect(screen.getByTestId("time")).toHaveTextContent(/^15$/);
+      at(9_200);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(deps.speak).toHaveBeenCalledWith("8 seconds", "male", 100);
+      key("keyDown", 10_000);
+      expect(screen.getByTestId("time")).toHaveTextContent(/^7$/);
+      at(13_200);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(deps.speak).toHaveBeenLastCalledWith("12 seconds", "male", 100);
+      key("keyUp", 13_300);
+      key("keyDown", 23_300);
+      expect(screen.getByTestId("time")).toHaveTextContent("10.00");
+      expect(deps.speak).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("stays silent with the voice set to None", async () => {
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      const { key, at, deps } = setup({}, { [SETTINGS_KEY]: JSON.stringify({ useIns: "up", voice: "none" }) });
+      await screen.findByText("R U R' U'");
+      key("keyDown", 1_000);
+      key("keyUp", 1_100);
+      at(13_500);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(deps.speak).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+});
+
+describe("saved data", () => {
+  it("keeps solves and settings across a reload", async () => {
+    const { solve, store, unmount } = setup();
+    await screen.findByText("R U R' U'");
+    solve(1_000, 9_870);
+    setOption("Use milliseconds", true);
+    unmount();
+    setup({}, Object.fromEntries(store));
+    expect(screen.getByTestId("time")).toHaveTextContent("9.870");
+  });
+
+  it("turns round 2's inspection switch into the new setting", async () => {
+    const { store } = setup({}, { "cubemetrics.inspection": "on" });
+    await screen.findByText("R U R' U'");
+    expect(screen.getByTestId("inspection-icon")).toBeInTheDocument();
+    expect(store.has("cubemetrics.inspection")).toBe(false);
+  });
+
+  it("skips malformed saved solves and keeps comments", () => {
+    const good = { ms: 9_000, penalty: "OK", scramble: "R", date: 1, comment: "nice" };
+    setup({}, { [SOLVES_KEY]: JSON.stringify([good, { ms: "x" }, null, { ...good, penalty: "??" }]) });
+    expect(listRows()).toHaveLength(1);
+  });
+
+  it("puts every setting back after Reset is confirmed", async () => {
+    const { deps } = setup({}, { [SETTINGS_KEY]: JSON.stringify({ useMilli: true }), [SOLVES_KEY]: savedSolves(9_870) });
+    const dialog = openSettings();
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reset" }));
+    expect(deps.confirm).toHaveBeenCalled();
+    expect(within(dialog).getByLabelText("Use milliseconds")).not.toBeChecked();
+    expect(screen.getByTestId("time")).toHaveTextContent(/^9\.87$/);
+  });
+});
+
+describe("menu", () => {
+  it("opens from ☰ and closes on Escape or a click outside", () => {
+    setup();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByTestId("time"));
+    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+  });
+
+  it("exports every solve as a cstimer file, from the menu or the OPTION dialog", async () => {
+    const { solve, deps } = setup();
+    await screen.findByText("R U R' U'");
+    solve(1_000, 12_000);
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(deps.download).toHaveBeenCalledWith(expect.stringMatching(/^cstimer_\d{8}_\d{6}\.txt$/), expect.stringContaining('"session1":[[[0,12000]'));
+    const dialog = openSettings();
+    fireEvent.click(within(dialog).getByRole("button", { name: "EXPORT" }));
+    expect(deps.download).toHaveBeenCalledTimes(2);
+  });
+
+  it("keeps space away from the timer while the menu or a dialog is open", async () => {
+    const { key } = setup();
+    await screen.findByText("R U R' U'");
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    key("keyDown", 5_000);
+    expect(listRows()).toHaveLength(0);
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    openSettings();
+    key("keyDown", 6_000);
+    key("keyUp", 6_600);
+    expect(screen.getByTestId("time")).toHaveTextContent("0.00");
+  });
+});
+
+describe("OPTION dialog", () => {
+  it("shows the six tabs and puts the app in fullscreen from its corner arrow", () => {
+    const { deps } = setup();
+    const dialog = openSettings();
+    for (const tab of ["global", "display", "color", "timer", "scramble", "statistics"]) {
+      expect(within(dialog).getByText(tab)).toBeInTheDocument();
+    }
+    fireEvent.click(within(dialog).getByRole("button", { name: "Fullscreen" }));
+    expect(deps.toggleFullscreen).toHaveBeenCalled();
+  });
+
+  it("lets a number be typed into a stepper from scratch", async () => {
+    setup();
+    const dialog = openSettings();
+    const size = within(dialog).getByLabelText("Timer size(1~100)");
+    const user = userEvent.setup();
+    await user.clear(size);
+    await user.type(size, "50");
+    await user.tab();
+    expect(size).toHaveValue("50");
+    expect(cssVar("--timer-size")).toBe("50");
+  });
+
+  it("explains a setting from its [?]", () => {
+    setup();
+    const dialog = openSettings();
+    fireEvent.click(within(dialog).getAllByRole("button", { name: "[?]" })[0]!);
+    expect(within(dialog).getByText("Only the time stays on screen while a solve runs.")).toBeInTheDocument();
+  });
+
+  it("changes the page colours with a theme, and a hand-picked colour switches to Manual", () => {
+    setup();
+    setOption("Select color theme:", "3");
+    expect(cssVar("--bg")).toBe("#000000");
+    setOption("Background color:", "#123456");
+    expect(cssVar("--bg")).toBe("#123456");
+    const dialog = openSettings();
+    expect(within(dialog).getByLabelText("Select color theme:")).toHaveValue("manual");
+  });
+
+  it("steps the timer size between 1 and 100", () => {
+    setup();
+    const dialog = openSettings();
+    const size = within(dialog).getByLabelText("Timer size(1~100)");
+    expect(size).toHaveValue("20");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Timer size(1~100) +" }));
+    expect(size).toHaveValue("21");
+    expect(cssVar("--timer-size")).toBe("21");
+    fireEvent.change(size, { target: { value: "500" } });
+    fireEvent.blur(size);
+    expect(size).toHaveValue("100");
+  });
+
+  it("uses cstimer's timer fonts, smaller decimals, and the scramble settings", async () => {
+    setup({}, { [SOLVES_KEY]: savedSolves(12_340) });
+    await screen.findByText("R U R' U'");
+    expect(cssVar("--timer-font")).toBe("lcd");
+    expect(screen.getByTestId("decimals")).toHaveTextContent("34");
+    setOption("Select timer's font:", "lcd3");
+    expect(cssVar("--timer-font")).toBe("lcd3");
+    setOption("Use small font after decimal point", false);
+    expect(screen.queryByTestId("decimals")).not.toBeInTheDocument();
+    setOption("Monospaced scramble", false);
+    expect(screen.getByTestId("scramble")).toHaveStyle({ fontFamily: "Arial" });
+    setOption("Alignment of scramble area:", "l");
+    expect(screen.getByTestId("scramble")).toHaveStyle({ textAlign: "left" });
+  });
+
+  it("writes times in the chosen time format", () => {
+    setup({}, { [SOLVES_KEY]: savedSolves(61_230) });
+    expect(screen.getByTestId("time")).toHaveTextContent("1:01.23");
+    setOption("Time format:", "s");
+    expect(screen.getByTestId("time")).toHaveTextContent("61.23");
+  });
+
+  it("averages with the trimming settings", () => {
+    setup({}, { [SOLVES_KEY]: savedSolves(1_000, 2_000, 3_000, 4_000, 10_000) });
+    expect(screen.getByTestId("current-ao5")).toHaveTextContent("3.00");
+    setOption("Number of solves trimmed from the better side:", "0");
+    expect(screen.getByTestId("current-ao5")).toHaveTextContent("4.00");
+  });
+
+  it("hides the current / best table with 'Show summary before time list' off", () => {
+    setup({}, { [SOLVES_KEY]: savedSolves(1_000) });
+    setOption("Show summary before time list", false);
+    expect(screen.queryByTestId("vs-best")).not.toBeInTheDocument();
+  });
+});
+
+describe("left column", () => {
+  it("shows current vs best, finished/total solves and the mean, and ao5/ao12 beside every solve", () => {
+    const solves = JSON.parse(savedSolves(10_000, 11_000, 12_000, 13_000, 14_000)) as { penalty: string }[];
+    solves[0]!.penalty = "DNF";
+    setup({}, { [SOLVES_KEY]: JSON.stringify(solves) });
+    expect(screen.getByText("solve: 4/5")).toBeInTheDocument();
+    expect(screen.getByText("mean: 12.50")).toBeInTheDocument();
+    expect(screen.getByTestId("current-single")).toHaveTextContent("14.00");
+    expect(screen.getByTestId("best-single")).toHaveTextContent("11.00");
+    expect(screen.getByTestId("current-ao5")).toHaveTextContent("13.00");
+    expect(screen.getByTestId("current-ao12")).toHaveTextContent("–");
+    expect(within(listRows()[0]!).getAllByRole("cell").map((c) => c.textContent)).toEqual(["5", "14.00", "13.00", "–"]);
+  });
+
+  it("searches by number, time, penalty, scramble, comment and date, and Escape shows all again", () => {
+    const solves = JSON.parse(savedSolves(20_910, 9_000, 20_950)) as Record<string, unknown>[];
+    solves[1]!.comment = "PLL skip";
+    setup({}, { [SOLVES_KEY]: JSON.stringify(solves) });
+    fireEvent.click(screen.getByRole("button", { name: "Search solves" }));
+    const box = screen.getByRole("searchbox");
+    expect(box).toHaveFocus();
+    const search = (q: string) => {
+      fireEvent.change(box, { target: { value: q } });
+      return listedNumbers();
+    };
+    expect(search("2")).toEqual(["3", "2", "1"]);
+    expect(search("20.9")).toEqual(["3", "1"]);
+    expect(search("S2")).toEqual(["2"]);
+    expect(search("pll")).toEqual(["2"]);
+    expect(search(formatDate(1_797_484_860).slice(0, 16))).toEqual(["2"]);
+    fireEvent.keyDown(box, { code: "Escape", key: "Escape" });
+    expect(screen.queryByRole("searchbox")).not.toBeInTheDocument();
+    expect(listedNumbers()).toEqual(["3", "2", "1"]);
+  });
+
+  it("lets space type into the search box without starting the timer", async () => {
+    const { key } = setup({}, { [SOLVES_KEY]: savedSolves(1_000) });
+    fireEvent.click(screen.getByRole("button", { name: "Search solves" }));
+    const box = screen.getByRole("searchbox");
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    expect(screen.getByTestId("time")).not.toHaveClass("cue-ready");
+    fireEvent.keyDown(box, { code: "Space", key: " " });
+    expect(listRows()).toHaveLength(1);
+  });
+
+  it("sorts by a column fastest first, and back to newest first on a second click", () => {
+    setup({}, { [SOLVES_KEY]: savedSolves(12_000, 9_000, 15_000, 10_000) });
+    fireEvent.click(screen.getByRole("columnheader", { name: "time" }));
+    expect(listedNumbers()).toEqual(["2", "4", "1", "3"]);
+    fireEvent.click(screen.getByRole("columnheader", { name: /time/ }));
+    expect(listedNumbers()).toEqual(["4", "3", "2", "1"]);
+  });
+});
+
+describe("solve popup", () => {
+  const twoSolves = () => setup({}, { [SOLVES_KEY]: savedSolves(12_000, 9_000) });
+  const openRow = (n: number) => {
+    fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
+    return screen.getByRole("dialog", { name: `Solves No. ${n}` });
+  };
+
+  it("shows the solve's time, scramble and date, and sets its penalty", () => {
+    twoSolves();
+    const popup = openRow(1);
+    expect(within(popup).getByTestId("popup-time")).toHaveTextContent("12.00");
+    expect(within(popup).getByDisplayValue("S1")).toHaveAttribute("readonly");
+    expect(within(popup).getByDisplayValue(formatDate(1_797_484_800))).toBeInTheDocument();
+    const penalty = within(popup).getByRole("group", { name: "Penalty" });
+    fireEvent.click(within(penalty).getByRole("button", { name: "+2" }));
+    expect(within(popup).getByTestId("popup-time")).toHaveTextContent("14.00+");
+    expect(within(penalty).getByRole("button", { name: "+2" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(within(penalty).getByRole("button", { name: "DNF" }));
+    expect(screen.getByTestId("best-single")).toHaveTextContent("9.00");
+  });
+
+  it("saves a comment, which goes into the export", () => {
+    const { deps, store } = twoSolves();
+    const popup = openRow(2);
+    fireEvent.change(within(popup).getByLabelText("Comment"), { target: { value: "PLL skip" } });
+    expect(store.get(SOLVES_KEY)).toContain('"comment":"PLL skip"');
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(deps.download).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('"S2","PLL skip"'));
+  });
+
+  it("deletes the solve with X", () => {
+    twoSolves();
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(listedNumbers()).toEqual(["1"]);
+  });
+
+  it("copies the solve, opens its scramble on alg.cubing.net, and shows its 1-solve stat.", () => {
+    const { deps } = twoSolves();
+    const popup = openRow(2);
+    fireEvent.click(within(popup).getByRole("button", { name: "Copy" }));
+    expect(deps.clipboard).toHaveBeenCalledWith(expect.stringContaining("9.00   S2"));
+    fireEvent.click(within(popup).getByRole("link", { name: "scramble" }));
+    expect(deps.openUrl).toHaveBeenCalledWith("https://alg.cubing.net/?setup=S2");
+    fireEvent.click(within(popup).getByRole("button", { name: "1-solve stat." }));
+    expect(screen.getByRole("textbox", { name: "Current Round Statistics" })).toHaveValue(
+      "Generated by CubeMetrics on 2026-12-17\nsingle: 9.00\n\nTime List:\n1. 9.00   S2",
+    );
+  });
+
+  it("retries the solve's scramble, and a scramble the net can't read doesn't break the page", async () => {
+    twoSolves();
+    await screen.findByText("R U R' U'");
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Retry" }));
+    expect(screen.getByTestId("scramble")).toHaveTextContent(/^S1$/);
+  });
+
+  it("closes with OK, Escape or a click outside", () => {
+    twoSolves();
+    const popup = openRow(1);
+    fireEvent.click(within(popup).getAllByRole("button", { name: "OK" }).at(-1)!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    openRow(1);
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    openRow(1);
+    fireEvent.click(screen.getByTestId("overlay"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("opens during a hold or inspection, cancelling it, but not during a solve", async () => {
+    const { key } = setup({}, { [SOLVES_KEY]: savedSolves(12_000), [SETTINGS_KEY]: JSON.stringify({ useIns: "up" }) });
+    await screen.findByText("R U R' U'");
+    key("keyDown", 1_000);
+    key("keyUp", 1_100);
+    expect(screen.getByTestId("time")).toHaveTextContent("15");
+    openRow(1);
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(screen.getByTestId("time")).toHaveTextContent("12.00");
+    key("keyDown", 2_000);
+    key("keyUp", 2_100);
+    key("keyDown", 3_000);
+    key("keyUp", 3_600);
+    fireEvent.click(listRows()[0]!);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("Current Round Statistics", () => {
+  const fiveSolves = () => setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000, 9_000, 20_000) });
+
+  it("lists the solves behind a current value as selected, read-only text", () => {
+    fiveSolves();
+    fireEvent.click(screen.getByTestId("current-ao5"));
+    const text = screen.getByRole("textbox", { name: "Current Round Statistics" }) as HTMLTextAreaElement;
+    expect(text).toHaveAttribute("readonly");
+    expect(text.value).toBe(
+      "Generated by CubeMetrics on 2026-12-17\navg of 5: 12.00\n\nTime List:\n" +
+        "1. 11.00   S2 \n2. 12.00   S3 \n3. 13.00   S4 \n4. (9.00)   S5 \n5. (20.00)   S6",
+    );
+    expect([text.selectionStart, text.selectionEnd]).toEqual([0, text.value.length]);
+  });
+
+  it("lists the best window, opens from the ao5 line under the time, and leaves '–' unclickable", () => {
+    fiveSolves();
+    fireEvent.click(screen.getByTestId("best-ao5"));
+    expect(screen.getByRole("textbox", { name: "Current Round Statistics" })).toHaveValue(
+      "Generated by CubeMetrics on 2026-12-17\navg of 5: 11.00\n\nTime List:\n" +
+        "1. 10.00   S1 \n2. 11.00   S2 \n3. 12.00   S3 \n4. (13.00)   S4 \n5. (9.00)   S5",
+    );
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    fireEvent.click(screen.getByText("ao5: 12.00"));
+    expect(screen.getByRole("dialog", { name: "Current Round Statistics" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    fireEvent.click(screen.getByTestId("current-ao12"));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
+  it("copies the text and exports the solves as CSV", () => {
+    const { deps } = fiveSolves();
+    fireEvent.click(screen.getByTestId("current-mo3"));
+    fireEvent.click(screen.getByRole("button", { name: "Copy" }));
+    expect(deps.clipboard).toHaveBeenCalledWith(expect.stringContaining("mean of 3: 14.00"));
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    expect(deps.download).toHaveBeenCalledWith(
+      expect.stringMatching(/^csTimerExport_\d{8}_\d{6}\.csv$/),
+      expect.stringMatching(/^No\.;Time;Comment;Scramble;Date;P\.1\r\n1;13\.00;;S4;/),
+    );
+  });
+
+  it("prints what the statistics settings ask for", () => {
+    fiveSolves();
+    setOption("Print scramble(s) in statistics", false);
+    fireEvent.click(screen.getByTestId("current-mo3"));
+    expect(screen.getByRole("textbox", { name: "Current Round Statistics" })).toHaveValue(
+      "Generated by CubeMetrics on 2026-12-17\nmean of 3: 14.00\n\nTime List:\n13.00, 9.00, 20.00",
+    );
+  });
+});
+
+describe("timer and open things", () => {
+  it("won't open statistics or the menu during a solve, and a hold or inspection is cancelled first", async () => {
+    const { key } = setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000, 14_000) });
+    await screen.findByText("R U R' U'");
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    fireEvent.click(screen.getByText("ao5: 12.00"));
+    fireEvent.click(screen.getByTestId("best-ao5"));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Settings" })).not.toBeInTheDocument();
+    key("keyDown", 6_600);
+    expect(screen.getByTestId("time")).toHaveTextContent("5.00");
+
+    key("keyDown", 10_000);
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    key("keyUp", 10_600);
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(screen.getByTestId("time")).not.toHaveClass("cue-ready");
+    key("keyDown", 11_000);
+    key("keyUp", 11_100);
+    expect(screen.getByTestId("time")).toHaveTextContent("5.00");
+  });
+});
+
+describe("cube net", () => {
+  it("draws the scrambled cube as a net", async () => {
+    setup({ nextScramble: async () => "R" });
+    await screen.findByText("R");
+    const net = screen.getByTestId("cube-net");
+    const stickers = "URFDLB"
+      .split("")
+      .map((face) =>
+        Array.from(net.querySelectorAll(`[data-face="${face}"] [data-color]`), (el) => el.getAttribute("data-color")).join(""),
+      )
+      .join("");
+    expect(stickers).toBe("UUFUUFUUF" + "RRRRRRRRR" + "FFDFFDFFD" + "DDBDDBDDB" + "LLLLLLLLL" + "UBBUBBUBB");
+  });
+});
