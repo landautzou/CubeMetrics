@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { computeStats, type Measures, type Penalty, type Solve } from "../stats/stats";
 import { initialTimer, step, view, type TimerEvent, type TimerState } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
@@ -31,8 +31,8 @@ export function App({ deps }: { deps: AppDeps }) {
   const scrambleRef = useRef(scramble);
   scrambleRef.current = scramble;
 
-  useEffect(() => deps.storage.setItem(SOLVES_KEY, JSON.stringify(solves)), [solves, deps]);
-  useEffect(() => deps.storage.setItem(INSPECTION_KEY, inspection ? "on" : "off"), [inspection, deps]);
+  useEffect(() => save(deps.storage, SOLVES_KEY, JSON.stringify(solves)), [solves, deps]);
+  useEffect(() => save(deps.storage, INSPECTION_KEY, inspection ? "on" : "off"), [inspection, deps]);
 
   // Each request gets a number; only the latest may set the scramble, so a
   // retried scramble is not overwritten by a fetch that was still running.
@@ -45,6 +45,8 @@ export function App({ deps }: { deps: AppDeps }) {
     });
   }, [deps]);
   const retryScramble = (old: string) => {
+    // A solve finished before its scramble arrived has none to retry.
+    if (!old) return newScramble();
     scrambleRequest.current++;
     setScramble(old);
   };
@@ -108,10 +110,14 @@ export function App({ deps }: { deps: AppDeps }) {
       dispatch({ type: "up", at: deps.now() });
     };
     window.addEventListener("keydown", onKeyDown);
+    // Space released in another window never reaches us; drop any hold.
+    const onBlur = () => dispatch({ type: "blur", at: deps.now() });
     window.addEventListener("keyup", onKeyUp);
+    window.addEventListener("blur", onBlur);
     return () => {
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
+      window.removeEventListener("blur", onBlur);
     };
   }, [dispatch, deps]);
 
@@ -122,7 +128,8 @@ export function App({ deps }: { deps: AppDeps }) {
     setSelected(null);
   };
 
-  const stats = computeStats(solves);
+  // Renders run every 30ms while timing; only recompute when solves change.
+  const stats = useMemo(() => computeStats(solves), [solves]);
   const shown = view(timer, deps.now());
   const last = stats.rows.at(-1);
   const previous = stats.rows.at(-2);
@@ -247,10 +254,33 @@ function exportFilename(d: Date): string {
 const SOLVES_KEY = "cubemetrics.solves";
 const INSPECTION_KEY = "cubemetrics.inspection";
 
+const PENALTIES: readonly unknown[] = ["OK", "+2", "DNF"] satisfies Penalty[];
+
+function isSolve(value: unknown): value is Solve {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.ms === "number" &&
+    Number.isFinite(v.ms) &&
+    PENALTIES.includes(v.penalty) &&
+    typeof v.scramble === "string" &&
+    typeof v.date === "number"
+  );
+}
+
+/** Storage can be full or blocked (private browsing); keep the session running either way. */
+function save(storage: AppDeps["storage"], key: string, value: string) {
+  try {
+    storage.setItem(key, value);
+  } catch {
+    // nothing to do: the solves stay in memory for this session
+  }
+}
+
 function loadSolves(storage: AppDeps["storage"]): Solve[] {
   try {
     const parsed: unknown = JSON.parse(storage.getItem(SOLVES_KEY) ?? "[]");
-    return Array.isArray(parsed) ? (parsed as Solve[]) : [];
+    return Array.isArray(parsed) ? parsed.filter(isSolve) : [];
   } catch {
     return [];
   }

@@ -17,8 +17,9 @@ interface Inspection {
 /**
  * "down"/"up" are the space bar; "escape" is the Escape key; "key" is any
  * other key going down. Only space starts things; any key stops a solve.
+ * "blur" means the page lost focus, so a held space's release will not arrive.
  */
-export type TimerEvent = { type: "down" | "up" | "tick" | "escape" | "key"; at: number };
+export type TimerEvent = { type: "down" | "up" | "tick" | "escape" | "key" | "blur"; at: number };
 
 export type Effect = { type: "ding" } | { type: "finish"; ms: number; penalty: Penalty };
 
@@ -43,6 +44,13 @@ const dingDue = (i: Inspection, at: number) => !i.dinged && at - i.inspectionAt 
 export function step(state: TimerState, event: TimerEvent, options: TimerOptions): { state: TimerState; effects: Effect[] } {
   const stay = { state, effects: [] };
   if (event.type === "escape" && state.phase !== "solving") return { state: { phase: "idle" }, effects: [] };
+  if (event.type === "blur") {
+    if (state.phase === "arming") return { state: { phase: "idle" }, effects: [] };
+    if (state.phase === "holding") {
+      return { state: state.inspection ? { phase: "inspecting", ...state.inspection } : { phase: "idle" }, effects: [] };
+    }
+    return stay;
+  }
   switch (state.phase) {
     case "idle":
       if (event.type !== "down") return stay;
@@ -82,7 +90,8 @@ export function step(state: TimerState, event: TimerEvent, options: TimerOptions
       if (event.type === "up" || event.type === "tick") return stay;
       return {
         state: { phase: "idle" },
-        effects: [{ type: "finish", ms: event.at - state.startedAt, penalty: state.penalty }],
+        // Whole milliseconds, as cstimer stores them.
+        effects: [{ type: "finish", ms: Math.round(event.at - state.startedAt), penalty: state.penalty }],
       };
   }
 }

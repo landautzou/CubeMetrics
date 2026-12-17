@@ -55,8 +55,10 @@ function trimmedAverage(window: number[]): number {
 }
 
 function bestOf(values: StatValue[]): StatValue {
-  const present = values.filter((v): v is number => v !== null);
-  return present.length ? Math.min(...present) : null;
+  // A loop, not Math.min(...values): spreading a huge history overflows the call stack.
+  let best: StatValue = null;
+  for (const v of values) if (v !== null && (best === null || v < best)) best = v;
+  return best;
 }
 
 export function computeStats(solves: Solve[]): Stats {
