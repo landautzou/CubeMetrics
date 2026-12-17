@@ -58,6 +58,24 @@ describe("checkStructure", () => {
     expect(checkStructure(root)).toEqual([]);
   });
 
+  it("flags a comment, and says what to do instead", () => {
+    write("app/App.tsx", "const x = 1; // why\n");
+    const [v] = checkStructure(root);
+    expect(v).toMatchObject({ file: "app/App.tsx", line: 1 });
+    expect(v!.message).toMatch(/^comments are not allowed in src\//);
+  });
+
+  it("allows triple-slash references and a suppression that states its reason", () => {
+    write("vite-env.d.ts", '/// <reference types="vite/client" />\n');
+    write("app/App.tsx", "// @ts-expect-error the DOM type is missing in jsdom\nconst x = 1;\n");
+    expect(checkStructure(root)).toEqual([]);
+  });
+
+  it("flags a suppression with no reason", () => {
+    write("app/App.tsx", "// @ts-expect-error\nconst x = 1;\n");
+    expect(checkStructure(root)).toHaveLength(1);
+  });
+
   it("allows app to import everything and domain to import domain", () => {
     write("app/App.tsx", 'import { x } from "../viz/Topbar";\nimport { y } from "../stats/stats";\n');
     write("stats/query.ts", 'import { z } from "./stats";\nimport { w } from "../timer/timer";\n');

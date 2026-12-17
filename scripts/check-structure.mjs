@@ -4,6 +4,9 @@
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, posix, relative, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { createRequire } from "node:module";
+
+const { parseSync } = createRequire(import.meta.url)("rolldown/experimental");
 
 const DOMAIN = ["timer", "cube", "stats", "parsing"];
 
@@ -47,6 +50,7 @@ export function checkStructure(srcDir) {
     const rel = relative(srcDir, file).split(sep).join("/");
     const folder = rel.includes("/") ? rel.split("/")[0] : null;
     const text = readFileSync(file, "utf8");
+    for (const comment of commentViolations(file, text)) violations.push({ file: rel, ...comment });
     for (const match of text.matchAll(IMPORT)) {
       const spec = match[1];
       const line = text.slice(0, match.index).split("\n").length;
@@ -56,6 +60,22 @@ export function checkStructure(srcDir) {
     }
   }
   return violations;
+}
+
+const COMMENT_MESSAGE =
+  "comments are not allowed in src/. Rename the thing, or extract a function, so the code says what the comment would have said. A type-checker suppression is allowed only with its reason: // @ts-expect-error <reason>.";
+
+/** Allowed: triple-slash references, and a suppression that states its reason. */
+function commentAllowed(value) {
+  if (value.startsWith("/")) return true;
+  return /^\s*@ts-expect-error\s+\S/.test(value);
+}
+
+function commentViolations(file, text) {
+  const { comments } = parseSync(file, text, { lang: file.endsWith(".tsx") ? "tsx" : "ts" });
+  return comments
+    .filter((c) => !commentAllowed(c.value))
+    .map((c) => ({ line: text.slice(0, c.start).split("\n").length, message: COMMENT_MESSAGE }));
 }
 
 const SCRAMBLE_LOADER = "platform/scrambles.ts";
