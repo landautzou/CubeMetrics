@@ -8,7 +8,7 @@ import { createRequire } from "node:module";
 
 const { parseSync } = createRequire(import.meta.url)("rolldown/experimental");
 
-const DOMAIN = ["timer", "cube", "stats", "parsing"];
+const DOMAIN = ["timer", "cube", "stats", "formats"];
 
 /** Which folders each rule forbids, and why in the message it prints. */
 const RULES = [
@@ -16,7 +16,7 @@ const RULES = [
     folders: DOMAIN,
     forbid: ["app", "viz", "platform"],
     message: (folder, target) =>
-      `${folder}/ is pure logic and must not import from ${target}/. Move the shared code into a domain folder (timer, cube, stats or parsing), or take the value as a parameter from app/.`,
+      `${folder}/ is pure logic and must not import from ${target}/. Move the shared code into a domain folder (timer, cube, stats or formats), or take the value as a parameter from app/.`,
   },
   {
     folders: ["platform"],

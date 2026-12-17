@@ -3,9 +3,9 @@ import { computeStats, statTime, WINDOW, type Measures, type Penalty, type Solve
 import { view } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
-import { exportCstimer } from "../parsing/cstimer";
-import { csvFilename, exportCsv } from "../parsing/csv";
-import { roundStatsText, type RoundKind } from "../parsing/roundStats";
+import { exportCstimer } from "../formats/cstimer";
+import { csvFilename, exportCsv } from "../formats/csv";
+import { roundStatsText, type RoundKind } from "../formats/roundStats";
 import { DEFAULTS, SETTINGS_KEY, loadSettings, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
 import { Menu, Topbar } from "../viz/Topbar";
