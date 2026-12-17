@@ -1,6 +1,6 @@
 # Spec: enforce readability with standard tooling, finish the layout, and deepen modules
 
-Status: draft. Follows `codebase-readability.md` in this folder, which is mostly implemented (folders by concern, layering check, no-comments rule, solve and timer hooks pulled out of the screen).
+Status: implemented, with three departures. The linter is oxlint, not ESLint: typescript-eslint cannot load TypeScript 7, and the maintainer chose oxlint over a second compiler. The layering rule lives in the local plugin, not in restricted-import rules, because those cannot see dynamic imports or name the importing folder. Tests now use only the vitest globals, enforced by a lint rule, after a second instance of the vitest module broke test files a second time. Follows `codebase-readability.md` in this folder, which is mostly implemented (folders by concern, layering check, no-comments rule, solve and timer hooks pulled out of the screen).
 
 ## Problem Statement
 
