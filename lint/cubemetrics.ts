@@ -39,11 +39,13 @@ function topFolder(path: string): string | null {
   return slash === -1 ? null : path.slice(0, slash);
 }
 
-function resolveFrom(fileInSrc: string, specifier: string): string {
+function resolveInSrc(fileInSrc: string, specifier: string): string | null {
   const parts = fileInSrc.split("/").slice(0, -1);
   for (const part of specifier.split("/")) {
-    if (part === "..") parts.pop();
-    else if (part !== ".") parts.push(part);
+    if (part === "..") {
+      if (parts.length === 0) return null;
+      parts.pop();
+    } else if (part !== ".") parts.push(part);
   }
   return parts.join("/");
 }
@@ -83,7 +85,8 @@ const layering = defineRule({
         return;
       }
       if (!specifier.startsWith(".")) return;
-      const target = topFolder(resolveFrom(file, specifier));
+      const resolved = resolveInSrc(file, specifier);
+      const target = resolved && topFolder(resolved);
       const layer = LAYERS.find((l) => l.folders.includes(folder) && target && l.forbid.includes(target));
       if (layer && target) context.report({ node: source, message: layer.message(folder, target) });
     });

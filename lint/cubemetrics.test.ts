@@ -89,6 +89,10 @@ describe("cubemetrics/layering", () => {
     );
   });
 
+  it("leaves imports that climb out of src/ to the other checks", () => {
+    expect(lint({ "src/stats/stats.ts": 'export { x } from "../../app/helper";\n' })).toEqual([]);
+  });
+
   it("allows app to import everything and domain to import domain", () => {
     const findings = lint({
       "src/app/App.tsx": 'export { x } from "../viz/Topbar";\nexport { y } from "../stats/stats";\n',
