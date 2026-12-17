@@ -52,7 +52,7 @@ function effectiveTime(solve: Solve): number {
   return solve.penalty === "+2" ? solve.ms + 2000 : solve.ms;
 }
 
-export interface StatsOptions {
+interface StatsOptions {
   trimBetter: string;
   trimWorse: string;
   milli: boolean;

@@ -1,6 +1,6 @@
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
-export type VoiceKind = "male" | "female";
+type VoiceKind = "male" | "female";
 
 export interface Platform {
   now: () => number;

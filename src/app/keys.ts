@@ -1,6 +1,6 @@
 import type { TimerEvent } from "../timer/timer";
 
-export type KeyOwner = "overlay" | "text" | "timer";
+type KeyOwner = "overlay" | "text" | "timer";
 
 export function keyOwner(open: { dialog: boolean; menu: boolean }, typingInTextBox: boolean): KeyOwner {
   if (open.dialog || open.menu) return "overlay";

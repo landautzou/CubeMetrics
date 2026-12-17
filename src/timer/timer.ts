@@ -119,12 +119,12 @@ export function step(
   }
 }
 
-export interface TimerView {
+interface TimerView {
   text: string | null;
   cue: "none" | "holding" | "ready";
 }
 
-export interface TimerDisplay {
+interface TimerDisplay {
   update: "u" | "c" | "s" | "i" | "n";
   format: TimeFormat;
 }

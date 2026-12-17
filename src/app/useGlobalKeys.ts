@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef } from "react";
 import type { TimerEvent, TimerState } from "../timer/timer";
 import { downEvent, keyOwner } from "./keys";
 
-export interface GlobalKeys {
+interface GlobalKeys {
   open: { dialog: boolean; menu: boolean };
   closeOverlay: () => void;
   clearSearch: () => void;

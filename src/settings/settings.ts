@@ -38,7 +38,7 @@ export const DEFAULTS = {
   printDate: false,
 };
 export type Settings = typeof DEFAULTS;
-export type SettingKey = keyof Settings;
+type SettingKey = keyof Settings;
 
 export type OptionRow =
   | { kind: "check"; key: SettingKey; label: string; help?: string }
