@@ -3,22 +3,23 @@ import { createRoot } from "react-dom/client";
 import { App, type AppDeps } from "./app/App";
 import "./app/app.css";
 
-let audio: AudioContext | null = null;
+/** Female voice names Windows and Chrome ship; anything else counts as male. */
+const FEMALE = /zira|aria|jenny|hazel|susan|eva|female|samantha|victoria|karen|moira|tessa|libby|sonia|michelle/i;
 
-/** A short two-tone beep, made on the fly so there is no sound file to ship. */
-function ding() {
-  audio ??= new AudioContext();
-  const start = audio.currentTime;
-  for (const [freq, offset] of [[880, 0], [1320, 0.12]] as const) {
-    const osc = audio.createOscillator();
-    const gain = audio.createGain();
-    osc.frequency.value = freq;
-    gain.gain.setValueAtTime(0.25, start + offset);
-    gain.gain.exponentialRampToValueAtTime(0.001, start + offset + 0.25);
-    osc.connect(gain).connect(audio.destination);
-    osc.start(start + offset);
-    osc.stop(start + offset + 0.25);
-  }
+/** The inspection alerts, spoken by the browser's speech engine in an English voice. */
+function speak(text: string, voice: "male" | "female", volume: number) {
+  if (!("speechSynthesis" in window)) return;
+  const english = speechSynthesis.getVoices().filter((v) => v.lang.startsWith("en"));
+  const utterance = new SpeechSynthesisUtterance(text);
+  utterance.voice = english.find((v) => FEMALE.test(v.name) === (voice === "female")) ?? english[0] ?? null;
+  utterance.volume = volume / 100;
+  speechSynthesis.cancel();
+  speechSynthesis.speak(utterance);
+}
+
+function toggleFullscreen() {
+  if (document.fullscreenElement) void document.exitFullscreen();
+  else void document.documentElement.requestFullscreen();
 }
 
 function download(filename: string, text: string) {
@@ -41,7 +42,11 @@ function browserStorage(): AppDeps["storage"] {
     return localStorage;
   } catch {
     const memory = new Map<string, string>();
-    return { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v) };
+    return {
+      getItem: (k) => memory.get(k) ?? null,
+      setItem: (k, v) => void memory.set(k, v),
+      removeItem: (k) => void memory.delete(k),
+    };
   }
 }
 
@@ -55,8 +60,13 @@ const deps: AppDeps = {
     return (await randomScrambleForEvent("333")).toString();
   },
   storage: browserStorage(),
-  ding,
+  speak,
   download,
+  clipboard: (text) => navigator.clipboard.writeText(text),
+  openUrl: (url) => void window.open(url, "_blank", "noopener"),
+  confirm: (message) => window.confirm(message),
+  toggleFullscreen,
+  today: () => new Date(),
 };
 
 createRoot(document.getElementById("root")!).render(

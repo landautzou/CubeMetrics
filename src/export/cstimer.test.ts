@@ -17,12 +17,18 @@ describe("exportCstimer", () => {
   });
 
   it("describes the one session the way cstimer's sessionData does", () => {
-    // count 5, 1 DNF, mean of the four finished solves (3319 + 933 + 1318 + 1814) / 4 = 1846,
+    // count 5, 1 DNF, mean of the four finished solves cut to hundredths, as cstimer's
+    // statistics take them: (3310 + 930 + 1310 + 1810) / 4 = 1840,
     // first and last solve dates. sessionData is JSON stored inside a string, as cstimer does.
     expect(exportCstimer(solves)).toBe(
       `{"session1":${session2},"properties":{"sessionData":` +
-        `"{\\"1\\":{\\"name\\":1,\\"opt\\":{},\\"rank\\":1,\\"stat\\":[5,1,1846],\\"date\\":[1797484805,1797484825]}}"}}`,
+        `"{\\"1\\":{\\"name\\":1,\\"opt\\":{},\\"rank\\":1,\\"stat\\":[5,1,1840],\\"date\\":[1797484805,1797484825]}}"}}`,
     );
+  });
+
+  it("writes each solve's comment where cstimer keeps it", () => {
+    const commented = solves.map((s, i) => (i === 0 ? { ...s, comment: "lockup" } : s));
+    expect(exportCstimer(commented)).toContain(`[[2000,1319],"${solves[0]!.scramble}","lockup",1797484805]`);
   });
 
   it("writes an empty session the way cstimer writes its empty sessions", () => {

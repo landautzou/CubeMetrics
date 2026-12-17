@@ -1,4 +1,4 @@
-import { computeStats, type Solve } from "./stats";
+import { computeStats, trimmedIndices, type Solve } from "./stats";
 
 const solve = (ms: number, penalty: Solve["penalty"] = "OK"): Solve => ({
   ms,
@@ -65,5 +65,36 @@ describe("computeStats", () => {
     expect(stats.rows.map((r) => r.time)).toEqual([10000, 12000, 11000, 15000, 9000, 20000]);
     expect(stats.rows.map((r) => r.ao5)).toEqual([null, null, null, null, 11000, expect.closeTo(38000 / 3)]);
     expect(stats.rows.every((r) => r.ao12 === null)).toBe(true);
+  });
+  it("cuts each time to hundredths before averaging, as cstimer does", () => {
+    // The user's real ao5: 1.319+2, 0.933, DNF, 1.318, 1.814. cstimer prints "avg of 5: 2.14":
+    // (3.31 + 1.31 + 1.81) / 3, not the 2.150 the raw milliseconds would give.
+    const ao5 = [solve(1319, "+2"), solve(933), solve(897, "DNF"), solve(1318), solve(1814)];
+    expect(computeStats(ao5).current.ao5).toBeCloseTo(6430 / 3);
+    expect(computeStats(ao5, { trimBetter: "5%", trimWorse: "auto", milli: true }).current.ao5).toBeCloseTo(6451 / 3);
+  });
+
+  it("trims as many solves as the trimming settings say", () => {
+    const five = times(1000, 2000, 3000, 4000, 10000);
+    const ao5 = (trimBetter: string, trimWorse: string) => computeStats(five, { trimBetter, trimWorse, milli: false }).current.ao5;
+    expect(ao5("0", "auto")).toBe(4000); // a plain mean
+    expect(ao5("0", "1")).toBe(2500); // only the worst dropped
+    expect(ao5("1", "0")).toBe(4750); // only the best dropped
+    expect(ao5("50%", "auto")).toBe(3000); // median
+    expect(ao5("5", "auto")).toBe(3000); // more than the window holds: down to the middle
+    expect(computeStats(times(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000), {
+      trimBetter: "50%", trimWorse: "auto", milli: false,
+    }).current.ao12).toBe(6500); // even window: mean of the middle two
+    expect(computeStats(five).current.mo3).toBeCloseTo(17000 / 3); // mo3 never trims
+  });
+
+  it("says where each best window starts, so its solves can be listed", () => {
+    const stats = computeStats(times(10000, 12000, 11000, 15000, 9000, 20000));
+    expect(stats.bestAt).toEqual({ single: 4, mo3: 0, ao5: 0, ao12: null, ao100: null });
+  });
+
+  it("names the solves an average drops: best first, then worst", () => {
+    expect(trimmedIndices([3310, 930, Infinity, 1310, 1810])).toEqual([1, 2]);
+    expect(trimmedIndices([1, 2, 3, 4, 5], { trimBetter: "0", trimWorse: "1", milli: false })).toEqual([4]);
   });
 });
