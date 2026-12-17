@@ -3,24 +3,16 @@ import { formatSingle, type TimeFormat } from "../stats/format";
 
 export type TimerState =
   | { phase: "idle" }
-  /** Space is down in idle with inspection on key up; letting go starts inspection. */
   | { phase: "arming" }
   | ({ phase: "inspecting" } & Inspection)
-  /** Space is down, waiting out the hold; carries inspection if it is running. */
   | { phase: "holding"; readyAt: number; inspection: Inspection | null }
   | { phase: "solving"; startedAt: number; penalty: Penalty };
 
 interface Inspection {
   inspectionAt: number;
-  /** The inspection voice alerts already given (8 s, then 12 s). */
   spoken: number;
 }
 
-/**
- * "down"/"up" are the space bar; "escape" is the Escape key; "key" is any
- * other key going down, `letter` saying whether it is A–Z. Only space starts
- * things. "blur" means the page lost focus, so a held space's release will not arrive.
- */
 export type TimerEvent =
   | { type: "down" | "up" | "tick" | "escape" | "blur"; at: number }
   | { type: "key"; at: number; letter: boolean };
@@ -28,11 +20,8 @@ export type TimerEvent =
 export type Effect = { type: "voice"; seconds: 8 | 12 } | { type: "finish"; ms: number; penalty: Penalty };
 
 export interface TimerOptions {
-  /** "Use WCA inspection": never, starting as space goes down, or as it comes back up. */
   inspection: "off" | "down" | "up";
-  /** "Time to hold the space bar", in ms. */
   holdMs: number;
-  /** "Stop/step timer by": any key, space or a letter, or space only. Escape always stops. */
   stopKey: "any" | "letters" | "space";
 }
 
@@ -50,7 +39,6 @@ function inspectionPenalty(elapsed: number): Penalty {
   return elapsed >= INSPECTION_MS ? "+2" : "OK";
 }
 
-/** Alerts now due: only the latest one is spoken if a tick skipped past several. */
 function voiceDue(i: Inspection, at: number): { spoken: number; effects: Effect[] } {
   const due = VOICE_AT.filter((v) => at - i.inspectionAt >= v.ms).length;
   if (due <= i.spoken) return { spoken: i.spoken, effects: [] };
@@ -113,21 +101,17 @@ export function step(state: TimerState, event: TimerEvent, options: TimerOptions
       if (!stops(event, options.stopKey)) return stay;
       return {
         state: { phase: "idle" },
-        // Whole milliseconds, as cstimer stores them.
         effects: [{ type: "finish", ms: Math.round(event.at - state.startedAt), penalty: state.penalty }],
       };
   }
 }
 
 export interface TimerView {
-  /** Text replacing the time display, or null to show the last result. */
   text: string | null;
-  /** Hold feedback: "holding" until the hold is long enough, then "ready". */
   cue: "none" | "holding" | "ready";
 }
 
 export interface TimerDisplay {
-  /** "Timer update is": Update (0.01 s), 0.1s, Seconds, Inspection only, None. */
   update: "u" | "c" | "s" | "i" | "n";
   format: TimeFormat;
 }

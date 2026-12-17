@@ -4,11 +4,6 @@ import type { Settings } from "../settings/settings";
 import { initialTimer, step, type TimerEvent, type TimerOptions, type TimerState } from "../timer/timer";
 import type { AppDeps } from "./App";
 
-/**
- * The timer state machine, fed by events. `onFinish` runs when a solve
- * stops. `timerRef` is the latest state, for listeners that must not
- * re-subscribe on every change.
- */
 export function useTimer(
   deps: Pick<AppDeps, "now" | "speak">,
   settings: Settings,
@@ -39,7 +34,6 @@ export function useTimer(
     [deps, onFinish],
   );
 
-  // While the timer is doing anything, tick so the clock redraws and the voice alerts fire.
   const active = timer.phase !== "idle";
   useEffect(() => {
     if (!active) return;

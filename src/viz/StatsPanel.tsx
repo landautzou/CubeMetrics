@@ -9,7 +9,6 @@ const MEASURES: [keyof Measures, string][] = [
   ["ao100", "ao100"],
 ];
 
-/** cstimer's current / best table. A value opens the solves behind it; "–" does nothing. */
 export function StatsPanel(props: {
   stats: Stats;
   format: TimeFormat;

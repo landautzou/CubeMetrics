@@ -1,10 +1,8 @@
 import { roundStatsText, type RoundStatsOptions } from "./roundStats";
 import type { Solve } from "../stats/stats";
 import { formatDate } from "../stats/format";
-// The user's "Current Round Statistics" for this ao5, copied from cstimer.
 import fixture from "../fixtures/cstimer-round-stats-ao5.txt?raw";
 
-// The same five solves as the cstimer export fixture.
 const solves: Solve[] = [
   { ms: 1319, penalty: "+2", scramble: "F D' L' R2 F2 U' B2 D B2 U' B2 U L D2 R' U' B U2 R'", date: 1797484805 },
   { ms: 933, penalty: "OK", scramble: "L D' L2 U L2 B2 R' F' L R2 B2 R2 D' F2 L2 U2 D' F2 D' R2", date: 1797484813 },

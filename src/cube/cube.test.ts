@@ -1,8 +1,5 @@
 import { scrambleToFacelets } from "./cube";
 
-// Facelets are 54 letters in URFDLB order (9 per face, read row by row as
-// the face appears in the standard net). Each letter names the face whose
-// center colour that sticker has. Expected values below were worked out by hand.
 
 describe("scrambleToFacelets", () => {
   it("turns the right face clockwise for R", () => {

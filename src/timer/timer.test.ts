@@ -3,7 +3,6 @@ import { DEFAULT_FORMAT } from "../stats/format";
 
 const DEFAULT_OPTIONS: TimerOptions = { inspection: "off", holdMs: 300, stopKey: "any" };
 
-/** Feed events in order; collect every effect. `true` means inspection that starts on release. */
 function run(events: TimerEvent[], options: boolean | Partial<TimerOptions>, from: TimerState = initialTimer) {
   const opts: TimerOptions =
     typeof options === "boolean" ? { ...DEFAULT_OPTIONS, inspection: options ? "up" : "off" } : { ...DEFAULT_OPTIONS, ...options };
@@ -22,7 +21,6 @@ const tick = (at: number): TimerEvent => ({ type: "tick", at });
 const escape = (at: number): TimerEvent => ({ type: "escape", at });
 const otherKey = (at: number): TimerEvent => ({ type: "key", at, letter: false });
 const letter = (at: number): TimerEvent => ({ type: "key", at, letter: true });
-/** The display in the default "0.1s" timer update mode. */
 const show = (state: TimerState, now: number) => view(state, now, { update: "c", format: DEFAULT_FORMAT });
 const blur = (at: number): TimerEvent => ({ type: "blur", at });
 
@@ -35,7 +33,7 @@ describe("timer without inspection", () => {
   it("does not start if space is let go before 0.3s", () => {
     const { state, effects } = run([down(0), up(299), down(5_000)], false);
     expect(effects).toEqual([]);
-    expect(state.phase).toBe("holding"); // the press at 5s is a fresh hold, not a stop
+    expect(state.phase).toBe("holding");
   });
 
   it("shows a ready cue once held long enough, then the running time in tenths", () => {
@@ -65,7 +63,7 @@ describe("timer without inspection", () => {
 });
 
 describe("timer with inspection", () => {
-  const inspecting = () => run([down(0), up(100)], true).state; // inspection starts at 100
+  const inspecting = () => run([down(0), up(100)], true).state;
 
   it("counts down from 15 after one press, then shows +2 and DNF", () => {
     expect(show(inspecting(), 100).text).toBe("15");
@@ -85,7 +83,6 @@ describe("timer with inspection", () => {
       { type: "voice", seconds: 12 },
     ]);
     expect(voices([down(7_000), tick(8_150), tick(12_150)])).toHaveLength(2);
-    // A late tick past both marks says only the latest one.
     expect(voices([tick(13_000)])).toEqual([{ type: "voice", seconds: 12 }]);
   });
 
@@ -174,12 +171,11 @@ describe("escape and other keys", () => {
 });
 
 describe("losing focus", () => {
-  // The page never sees space go up if focus leaves while it is held.
   it("drops a hold without starting, back to idle or to the running inspection", () => {
     expect(run([down(0), blur(400), up(500)], false).state.phase).toBe("idle");
     const inspecting = run([down(0), up(100), down(2_000), blur(2_400)], true).state;
     expect(inspecting).toMatchObject({ phase: "inspecting", inspectionAt: 100 });
-    expect(run([down(0), blur(50)], true).state.phase).toBe("idle"); // arming
+    expect(run([down(0), blur(50)], true).state.phase).toBe("idle");
   });
 
   it("leaves a running solve alone", () => {

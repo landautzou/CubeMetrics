@@ -1,24 +1,16 @@
-/**
- * Every setting the OPTION dialog offers: its tab, label, help, choices and
- * default (the user's own cstimer settings). Saved settings are read back one
- * value at a time, so a bad value only loses itself.
- */
 
 export type Tab = "global" | "display" | "color" | "timer" | "scramble" | "statistics";
 
 export const DEFAULTS = {
-  // global
   hideAll: false,
   useMilli: false,
   timeFormat: "h" as "h" | "m" | "s",
   showAvg: true,
   showDiff: "rg" as "rg" | "gr" | "b" | "n",
-  // display
   zoom: "1",
   font: "lcd",
   timerSize: 20,
   smallADP: true,
-  // color
   theme: "0",
   cFont: "#000000",
   cBg: "#eeffcc",
@@ -27,7 +19,6 @@ export const DEFAULTS = {
   cLink: "#0000ff",
   cPb: "#ff4400",
   cTimer: ["#ff0000", "#00dd00", "#dddd00", "#008800", "#ff0000"],
-  // timer
   useIns: "n" as "n" | "down" | "up",
   showIns: true,
   voice: "male" as "none" | "male" | "female",
@@ -35,13 +26,11 @@ export const DEFAULTS = {
   timeU: "c" as "u" | "c" | "s" | "i" | "n",
   holdTime: "0.3",
   stopKey: "any" as "any" | "letters" | "space",
-  // scramble
   scrSize: 15,
   scrASize: true,
   scrMono: true,
   scrAlign: "c" as "c" | "l" | "r",
   scrWrap: "b" as "b" | "n",
-  // statistics
   trimBetter: "5%",
   trimWorse: "auto",
   statSum: true,
@@ -59,7 +48,6 @@ export type OptionRow =
   | { kind: "color"; key: SettingKey; label: string; help?: string }
   | { kind: "colors"; key: "cTimer"; label: string; help?: string };
 
-// cstimer's colour themes: font, background, board, button, link, logo, logo background.
 const PALETTES = (
   "#000#efc#fdd#fbb#00f#ff0#000 #000#ffe#ff9#ff0#00f#fa0#000 #fff#600#668#408#ccf#0ff#000 #fff#000#555#888#aaa#000#aaa " +
   "#000#fff#ccc#ddd#555#fff#888 #fff#227#9c3#563#580#dad#000 #9aa#023#034#b80#28d#678#034 #678#ffe#eed#ffe#28d#678#eed"
@@ -176,7 +164,6 @@ function valid(row: OptionRow, v: unknown): boolean {
 }
 
 export const SETTINGS_KEY = "cubemetrics.settings";
-/** Round 2's inspection switch, "on" or "off". */
 const OLD_INSPECTION_KEY = "cubemetrics.inspection";
 
 type SettingsStorage = Pick<Storage, "getItem" | "removeItem">;
@@ -187,7 +174,6 @@ export function loadSettings(storage: SettingsStorage): Settings {
     const parsed: unknown = JSON.parse(storage.getItem(SETTINGS_KEY) ?? "{}");
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) saved = parsed as Record<string, unknown>;
   } catch {
-    // damaged: every setting falls back to its default
   }
   const old = storage.getItem(OLD_INSPECTION_KEY);
   if (old !== null) {
@@ -195,7 +181,6 @@ export function loadSettings(storage: SettingsStorage): Settings {
     try {
       storage.removeItem(OLD_INSPECTION_KEY);
     } catch {
-      // read again next time; harmless
     }
   }
   const settings = { ...DEFAULTS } as Record<SettingKey, unknown>;

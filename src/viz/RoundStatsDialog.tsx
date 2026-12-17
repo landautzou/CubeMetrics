@@ -1,6 +1,5 @@
 import { useEffect, useRef } from "react";
 
-/** cstimer's "Current Round Statistics": read-only text, all selected, with OK / Export CSV / Copy. */
 export function RoundStatsDialog(props: { text: string; onCopy: (text: string) => void; onExportCsv: () => void; onClose: () => void }) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {

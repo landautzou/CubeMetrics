@@ -1,4 +1,3 @@
-/** localStorage throws on access when storage is disabled; fall back to memory. */
 export function browserStorage(): Pick<Storage, "getItem" | "setItem" | "removeItem"> {
   try {
     const probe = "cubemetrics.probe";

@@ -6,7 +6,6 @@ import { formatDate } from "../stats/format";
 const SETTINGS_KEY = "cubemetrics.settings";
 const SOLVES_KEY = "cubemetrics.solves";
 
-/** A fake world: a clock we set by hand, scrambles from a list, in-memory storage, recorded side effects. */
 function setup(overrides: Partial<AppDeps> = {}, saved: Record<string, string> = {}) {
   let clock = 0;
   const scrambles = ["R U R' U'", "F2 D L'", "B R2 U", "L D2 F'", "D2 B", "U2 F'"];
@@ -34,13 +33,11 @@ function setup(overrides: Partial<AppDeps> = {}, saved: Record<string, string> =
     at(ms);
     act(() => void fireEvent[type](window, { code: "Space", key: " " }));
   };
-  /** Press and release any key by its KeyboardEvent code, e.g. "KeyA", "Escape". */
   const press = (code: string, ms: number, keyName = code) => {
     at(ms);
     act(() => void fireEvent.keyDown(window, { code, key: keyName }));
     act(() => void fireEvent.keyUp(window, { code, key: keyName }));
   };
-  /** Hold space for 0.6s from `start`, solve for `ms`, stop. */
   const solve = (start: number, ms: number) => {
     key("keyDown", start);
     key("keyUp", start + 600);
@@ -62,7 +59,6 @@ function openSettings() {
   fireEvent.click(screen.getByRole("button", { name: "Settings" }));
   return screen.getByRole("dialog", { name: "OPTION" });
 }
-/** Change one setting in the OPTION dialog, then close it with OK. */
 function setOption(label: string | RegExp, value: string | boolean) {
   const dialog = openSettings();
   const control = within(dialog).getByLabelText(label);
@@ -165,7 +161,7 @@ describe("timing", () => {
     setOption("Time to hold the space bar (seconds):", "1");
     key("keyDown", 1_000);
     key("keyUp", 1_600);
-    expect(screen.getByTestId("time")).toHaveTextContent("0.00"); // let go too soon
+    expect(screen.getByTestId("time")).toHaveTextContent("0.00");
     key("keyDown", 2_000);
     expect(screen.getByTestId("time")).toHaveClass("cue-holding");
     key("keyUp", 3_000);
@@ -212,7 +208,7 @@ describe("inspection", () => {
       act(() => void vi.advanceTimersByTime(100));
       expect(deps.speak).toHaveBeenCalledWith("8 seconds", "male", 100);
       key("keyDown", 10_000);
-      expect(screen.getByTestId("time")).toHaveTextContent(/^7$/); // still counting while held
+      expect(screen.getByTestId("time")).toHaveTextContent(/^7$/);
       at(13_200);
       act(() => void vi.advanceTimersByTime(100));
       expect(deps.speak).toHaveBeenLastCalledWith("12 seconds", "male", 100);
@@ -347,7 +343,7 @@ describe("OPTION dialog", () => {
 
   it("changes the page colours with a theme, and a hand-picked colour switches to Manual", () => {
     setup();
-    setOption("Select color theme:", "3"); // Black
+    setOption("Select color theme:", "3");
     expect(cssVar("--bg")).toBe("#000000");
     setOption("Background color:", "#123456");
     expect(cssVar("--bg")).toBe("#123456");
@@ -429,7 +425,7 @@ describe("left column", () => {
       fireEvent.change(box, { target: { value: q } });
       return listedNumbers();
     };
-    expect(search("2")).toEqual(["3", "2", "1"]); // solve #2, and the times starting with 2
+    expect(search("2")).toEqual(["3", "2", "1"]);
     expect(search("20.9")).toEqual(["3", "1"]);
     expect(search("S2")).toEqual(["2"]);
     expect(search("pll")).toEqual(["2"]);
@@ -539,7 +535,7 @@ describe("solve popup", () => {
     expect(screen.getByTestId("time")).toHaveTextContent("15");
     openRow(1);
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
-    expect(screen.getByTestId("time")).toHaveTextContent("12.00"); // inspection was cancelled
+    expect(screen.getByTestId("time")).toHaveTextContent("12.00");
     key("keyDown", 2_000);
     key("keyUp", 2_100);
     key("keyDown", 3_000);
@@ -615,13 +611,13 @@ describe("timer and open things", () => {
     key("keyDown", 6_600);
     expect(screen.getByTestId("time")).toHaveTextContent("5.00");
 
-    key("keyDown", 10_000); // holding
+    key("keyDown", 10_000);
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    key("keyUp", 10_600); // lost to the menu
+    key("keyUp", 10_600);
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     expect(screen.getByTestId("time")).not.toHaveClass("cue-ready");
     key("keyDown", 11_000);
-    key("keyUp", 11_100); // too short to start: the hold was really cancelled
+    key("keyUp", 11_100);
     expect(screen.getByTestId("time")).toHaveTextContent("5.00");
   });
 });

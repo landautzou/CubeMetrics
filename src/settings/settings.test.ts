@@ -52,6 +52,6 @@ describe("settings", () => {
 
   it("takes theme colours from cstimer's palette table", () => {
     expect(themeColors(0)).toEqual({ cFont: "#000000", cBg: "#eeffcc", cBoard: "#ffdddd", cButton: "#ffbbbb", cLink: "#0000ff" });
-    expect(themeColors(3).cBg).toBe("#000000"); // Black
+    expect(themeColors(3).cBg).toBe("#000000");
   });
 });

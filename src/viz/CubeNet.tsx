@@ -1,6 +1,5 @@
 import type { Face } from "../cube/cube";
 
-// cstimer's default colour scheme: white top, green front.
 const COLORS: Record<Face, string> = {
   U: "#ffffff",
   R: "#e8202a",
@@ -10,11 +9,9 @@ const COLORS: Record<Face, string> = {
   B: "#1e62d6",
 };
 
-// Where each face sits in the cross-shaped net (column, row), one cell per face.
 const PLACE: Record<Face, [number, number]> = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
 const ORDER: Face[] = ["U", "R", "F", "D", "L", "B"];
 
-/** Draws 54 facelets (URFDLB order, 9 per face) as a flat net. */
 export function CubeNet({ facelets }: { facelets: string }) {
   return (
     <div className="cube-net" data-testid="cube-net">
