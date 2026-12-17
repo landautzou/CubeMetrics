@@ -50,11 +50,25 @@ export function checkStructure(srcDir) {
     for (const match of text.matchAll(IMPORT)) {
       const spec = match[1];
       const line = text.slice(0, match.index).split("\n").length;
-      const problem = problemFor(folder, rel, spec);
+      const dynamic = /^import\s*\(/.test(match[0]);
+      const problem = cubingProblem(rel, spec, dynamic) ?? problemFor(folder, rel, spec);
       if (problem) violations.push({ file: rel, line, message: problem });
     }
   }
   return violations;
+}
+
+const SCRAMBLE_LOADER = "platform/scrambles.ts";
+
+/**
+ * cubing.js must load in its own chunk. Its scramble worker imports that chunk;
+ * if the entry chunk loaded it, the worker would run the app's startup code.
+ */
+function cubingProblem(rel, spec, dynamic) {
+  if (!(spec === "cubing" || spec.startsWith("cubing/"))) return null;
+  if (/\.test\.tsx?$/.test(rel)) return null;
+  if (rel === SCRAMBLE_LOADER && dynamic) return null;
+  return `cubing.js must load in its own chunk: import it only with import() inside ${SCRAMBLE_LOADER}. A static import puts it in the entry chunk, and the scramble worker would then run the app's startup code and crash.`;
 }
 
 function problemFor(folder, rel, spec) {

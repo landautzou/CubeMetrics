@@ -47,6 +47,17 @@ describe("checkStructure", () => {
     expect(checkStructure(root)[0]!.message).toMatch(/draws what it is given and must not import from platform\//);
   });
 
+  it("flags cubing.js loaded statically anywhere but the scramble loader", () => {
+    write("app/App.tsx", 'import { randomScrambleForEvent } from "cubing/scramble";\n');
+    expect(checkStructure(root)[0]!.message).toMatch(/^cubing\.js must load in its own chunk/);
+  });
+
+  it("allows cubing.js only as a dynamic import in the scramble loader, and in tests", () => {
+    write("platform/scrambles.ts", 'export const load = () => import("cubing/scramble");\n');
+    write("cube/cube.oracle.test.ts", 'import { cube3x3x3 } from "cubing/puzzles";\n');
+    expect(checkStructure(root)).toEqual([]);
+  });
+
   it("allows app to import everything and domain to import domain", () => {
     write("app/App.tsx", 'import { x } from "../viz/Topbar";\nimport { y } from "../stats/stats";\n');
     write("stats/query.ts", 'import { z } from "./stats";\nimport { w } from "../timer/timer";\n');
