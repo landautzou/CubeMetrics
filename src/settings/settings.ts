@@ -1,4 +1,3 @@
-
 export type Tab = "global" | "display" | "color" | "timer" | "scramble" | "statistics";
 
 export const DEFAULTS = {
@@ -54,7 +53,16 @@ const PALETTES = (
 )
   .split(" ")
   .map((p) => p.match(/#[0-9a-f]{3}/gi)!.map((c) => "#" + [...c.slice(1)].map((x) => x + x).join("")));
-export const THEME_NAMES = ["Style 1", "Style 2", "Style 3", "Black", "White", "Style 6", "Solarized Dark", "Solarized Light"];
+export const THEME_NAMES = [
+  "Style 1",
+  "Style 2",
+  "Style 3",
+  "Black",
+  "White",
+  "Style 6",
+  "Solarized Dark",
+  "Solarized Light",
+];
 
 export function themeColors(index: number): Pick<Settings, "cFont" | "cBg" | "cBoard" | "cButton" | "cLink"> {
   const [cFont, cBg, cBoard, cButton, cLink] = PALETTES[index]! as [string, string, string, string, string];
@@ -71,11 +79,28 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
     icon: "",
     title: "Global",
     rows: [
-      { kind: "check", key: "hideAll", label: "Hide all elements when timing", help: "Only the time stays on screen while a solve runs." },
+      {
+        kind: "check",
+        key: "hideAll",
+        label: "Hide all elements when timing",
+        help: "Only the time stays on screen while a solve runs.",
+      },
       { kind: "check", key: "useMilli", label: "Use milliseconds", help: "Show three decimals everywhere." },
-      { kind: "select", key: "timeFormat", label: "Time format:", choices: choices("hh:mm:ss.XX(X)|mm:ss.XX(X)|ss.XX(X)", ["h", "m", "s"]), help: "How times over a minute are written." },
+      {
+        kind: "select",
+        key: "timeFormat",
+        label: "Time format:",
+        choices: choices("hh:mm:ss.XX(X)|mm:ss.XX(X)|ss.XX(X)", ["h", "m", "s"]),
+        help: "How times over a minute are written.",
+      },
       { kind: "check", key: "showAvg", label: "show average label", help: "The ao5 / ao12 lines under the time." },
-      { kind: "select", key: "showDiff", label: "show difference label:", choices: choices("-Green+Red|-Red+Green|Normal|None", ["rg", "gr", "b", "n"]), help: "The (-0.78) after the time: the change from the solve before." },
+      {
+        kind: "select",
+        key: "showDiff",
+        label: "show difference label:",
+        choices: choices("-Green+Red|-Red+Green|Normal|None", ["rg", "gr", "b", "n"]),
+        help: "The (-0.78) after the time: the change from the solve before.",
+      },
     ],
   },
   {
@@ -83,10 +108,42 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
     icon: "",
     title: "Display",
     rows: [
-      { kind: "select", key: "zoom", label: "Zoom:", choices: choices("70%|80%|90%|100%|110%|125%|150%", ["0.7", "0.8", "0.9", "1", "1.1", "1.25", "1.5"]), help: "Scale the whole page." },
-      { kind: "select", key: "font", label: "Select timer's font:", choices: choices("Random digital|Normal|Digital 1|Digital 2|Digital 3|Digital 4|Digital 5", ["random", "normal", "lcd", "lcd2", "lcd3", "lcd4", "lcd5"]), help: "cstimer's own LCD fonts. Random picks one each time the page loads." },
-      { kind: "stepper", key: "timerSize", label: "Timer size(1~100)", min: 1, max: 100, help: "Digit size. The time stays centred between the list and the net." },
-      { kind: "check", key: "smallADP", label: "Use small font after decimal point", help: "Draw the digits after the point smaller." },
+      {
+        kind: "select",
+        key: "zoom",
+        label: "Zoom:",
+        choices: choices("70%|80%|90%|100%|110%|125%|150%", ["0.7", "0.8", "0.9", "1", "1.1", "1.25", "1.5"]),
+        help: "Scale the whole page.",
+      },
+      {
+        kind: "select",
+        key: "font",
+        label: "Select timer's font:",
+        choices: choices("Random digital|Normal|Digital 1|Digital 2|Digital 3|Digital 4|Digital 5", [
+          "random",
+          "normal",
+          "lcd",
+          "lcd2",
+          "lcd3",
+          "lcd4",
+          "lcd5",
+        ]),
+        help: "cstimer's own LCD fonts. Random picks one each time the page loads.",
+      },
+      {
+        kind: "stepper",
+        key: "timerSize",
+        label: "Timer size(1~100)",
+        min: 1,
+        max: 100,
+        help: "Digit size. The time stays centred between the list and the net.",
+      },
+      {
+        kind: "check",
+        key: "smallADP",
+        label: "Use small font after decimal point",
+        help: "Draw the digits after the point smaller.",
+      },
     ],
   },
   {
@@ -94,7 +151,13 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
     icon: "",
     title: "Color",
     rows: [
-      { kind: "select", key: "theme", label: "Select color theme:", choices: [["manual", "Manual"], ...THEME_NAMES.map((n, i): [string, string] => [String(i), n])], help: "Built-in cstimer colour themes. Picking a colour by hand switches to Manual." },
+      {
+        kind: "select",
+        key: "theme",
+        label: "Select color theme:",
+        choices: [["manual", "Manual"], ...THEME_NAMES.map((n, i): [string, string] => [String(i), n])],
+        help: "Built-in cstimer colour themes. Picking a colour by hand switches to Manual.",
+      },
       { kind: "color", key: "cFont", label: "Font color:" },
       { kind: "color", key: "cBg", label: "Background color:" },
       { kind: "color", key: "cBoard", label: "Board color:" },
@@ -109,13 +172,49 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
     icon: "",
     title: "Timer",
     rows: [
-      { kind: "select", key: "useIns", label: "Use WCA inspection:", choices: choices("Never|Always (down)|Always (up)", ["n", "down", "up"]), help: "15 s inspection before each solve; it starts when space goes down or when it comes back up." },
+      {
+        kind: "select",
+        key: "useIns",
+        label: "Use WCA inspection:",
+        choices: choices("Never|Always (down)|Always (up)", ["n", "down", "up"]),
+        help: "15 s inspection before each solve; it starts when space goes down or when it comes back up.",
+      },
       { kind: "check", key: "showIns", label: "Show an icon when inspection is enabled" },
-      { kind: "select", key: "voice", label: "Voice alert of WCA inspection:", choices: choices("None|Male voice|Female voice", ["none", "male", "female"]), help: "Says \"8 seconds\" and \"12 seconds\" during inspection." },
-      { kind: "stepper", key: "volume", label: "Voice volume(1~100)", min: 1, max: 100, help: "Volume of the inspection voice." },
-      { kind: "select", key: "timeU", label: "Timer update is:", choices: choices("Update|0.1s|Seconds|Inspection|None", ["u", "c", "s", "i", "n"]), help: "What the clock shows while a solve runs. Inspection and None show \"solve\"." },
-      { kind: "select", key: "holdTime", label: "Time to hold the space bar (seconds):", choices: choices("0|0.3|0.55|1"), help: "How long to hold space before the timer is ready." },
-      { kind: "select", key: "stopKey", label: "Stop/step timer by:", choices: choices("Any key|Spacebar or letters|Spacebar", ["any", "letters", "space"]) },
+      {
+        kind: "select",
+        key: "voice",
+        label: "Voice alert of WCA inspection:",
+        choices: choices("None|Male voice|Female voice", ["none", "male", "female"]),
+        help: 'Says "8 seconds" and "12 seconds" during inspection.',
+      },
+      {
+        kind: "stepper",
+        key: "volume",
+        label: "Voice volume(1~100)",
+        min: 1,
+        max: 100,
+        help: "Volume of the inspection voice.",
+      },
+      {
+        kind: "select",
+        key: "timeU",
+        label: "Timer update is:",
+        choices: choices("Update|0.1s|Seconds|Inspection|None", ["u", "c", "s", "i", "n"]),
+        help: 'What the clock shows while a solve runs. Inspection and None show "solve".',
+      },
+      {
+        kind: "select",
+        key: "holdTime",
+        label: "Time to hold the space bar (seconds):",
+        choices: choices("0|0.3|0.55|1"),
+        help: "How long to hold space before the timer is ready.",
+      },
+      {
+        kind: "select",
+        key: "stopKey",
+        label: "Stop/step timer by:",
+        choices: choices("Any key|Spacebar or letters|Spacebar", ["any", "letters", "space"]),
+      },
     ],
   },
   {
@@ -123,10 +222,23 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
     icon: "",
     title: "Scramble",
     rows: [
-      { kind: "stepper", key: "scrSize", label: "Scramble size(5~50)", min: 5, max: 50, help: "Font size of the scramble." },
+      {
+        kind: "stepper",
+        key: "scrSize",
+        label: "Scramble size(5~50)",
+        min: 5,
+        max: 50,
+        help: "Font size of the scramble.",
+      },
       { kind: "check", key: "scrASize", label: "Auto scramble size", help: "Shrink long scrambles to fit." },
       { kind: "check", key: "scrMono", label: "Monospaced scramble", help: "Draw the scramble in a monospaced font." },
-      { kind: "select", key: "scrAlign", label: "Alignment of scramble area:", choices: choices("Center|Left|Right", ["c", "l", "r"]), help: "Where the scramble sits in its bar." },
+      {
+        kind: "select",
+        key: "scrAlign",
+        label: "Alignment of scramble area:",
+        choices: choices("Center|Left|Right", ["c", "l", "r"]),
+        help: "Where the scramble sits in its bar.",
+      },
       { kind: "select", key: "scrWrap", label: "Scramble wrap:", choices: choices("Balanced|Normal", ["b", "n"]) },
     ],
   },
@@ -135,12 +247,38 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
     icon: "",
     title: "Statistics",
     rows: [
-      { kind: "select", key: "trimBetter", label: "Number of solves trimmed from the better side:", choices: TRIM, help: "How many of the fastest solves an average drops." },
-      { kind: "select", key: "trimWorse", label: "Number of solves trimmed from the worse side:", choices: [["auto", "auto"], ...TRIM] },
-      { kind: "check", key: "statSum", label: "Show summary before time list", help: "The current / best table above the solve list." },
-      { kind: "check", key: "printScr", label: "Print scramble(s) in statistics", help: "Scrambles in the Current Round Statistics text." },
+      {
+        kind: "select",
+        key: "trimBetter",
+        label: "Number of solves trimmed from the better side:",
+        choices: TRIM,
+        help: "How many of the fastest solves an average drops.",
+      },
+      {
+        kind: "select",
+        key: "trimWorse",
+        label: "Number of solves trimmed from the worse side:",
+        choices: [["auto", "auto"], ...TRIM],
+      },
+      {
+        kind: "check",
+        key: "statSum",
+        label: "Show summary before time list",
+        help: "The current / best table above the solve list.",
+      },
+      {
+        kind: "check",
+        key: "printScr",
+        label: "Print scramble(s) in statistics",
+        help: "Scrambles in the Current Round Statistics text.",
+      },
       { kind: "check", key: "printComment", label: "Print comment(s) in statistics" },
-      { kind: "check", key: "printDate", label: "Print solving date in statistics", help: "Dates in the Current Round Statistics text." },
+      {
+        kind: "check",
+        key: "printDate",
+        label: "Print solving date in statistics",
+        help: "Dates in the Current Round Statistics text.",
+      },
     ],
   },
 ];
@@ -173,15 +311,13 @@ export function loadSettings(storage: SettingsStorage): Settings {
   try {
     const parsed: unknown = JSON.parse(storage.getItem(SETTINGS_KEY) ?? "{}");
     if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) saved = parsed as Record<string, unknown>;
-  } catch {
-  }
+  } catch {}
   const old = storage.getItem(OLD_INSPECTION_KEY);
   if (old !== null) {
     if (!("useIns" in saved)) saved.useIns = old === "on" ? "up" : "n";
     try {
       storage.removeItem(OLD_INSPECTION_KEY);
-    } catch {
-    }
+    } catch {}
   }
   const settings = { ...DEFAULTS } as Record<SettingKey, unknown>;
   for (const [key, row] of ROWS) if (valid(row, saved[key])) settings[key] = saved[key];

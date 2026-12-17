@@ -1,6 +1,11 @@
 import { useEffect, useRef } from "react";
 
-export function RoundStatsDialog(props: { text: string; onCopy: (text: string) => void; onExportCsv: () => void; onClose: () => void }) {
+export function RoundStatsDialog(props: {
+  text: string;
+  onCopy: (text: string) => void;
+  onExportCsv: () => void;
+  onClose: () => void;
+}) {
   const ref = useRef<HTMLTextAreaElement>(null);
   useEffect(() => {
     ref.current?.focus();

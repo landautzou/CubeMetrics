@@ -35,10 +35,7 @@ export interface AppDeps {
 }
 
 type Dialog =
-  | { type: "solve"; index: number }
-  | { type: "stats"; kind: RoundKind; start: number }
-  | { type: "option" }
-  | null;
+  { type: "solve"; index: number } | { type: "stats"; kind: RoundKind; start: number } | { type: "option" } | null;
 
 const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
@@ -200,7 +197,13 @@ export function App({ deps }: { deps: AppDeps }) {
 
   return (
     <div className="cm" style={vars} data-testid="app" onClick={() => setMenu(false)}>
-      <Topbar scramble={scramble} settings={settings} style={hide} menuOpen={menu} onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))} />
+      <Topbar
+        scramble={scramble}
+        settings={settings}
+        style={hide}
+        menuOpen={menu}
+        onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))}
+      />
       {menu && (
         <Menu
           onExport={() => {
@@ -238,7 +241,11 @@ export function App({ deps }: { deps: AppDeps }) {
         text={display}
         cue={shown.cue}
         smallDecimals={settings.smallADP}
-        diff={diff === null ? null : { text: `(${formatDiff(diff, format)})`, sign: Math.sign(diff), mode: settings.showDiff }}
+        diff={
+          diff === null
+            ? null
+            : { text: `(${formatDiff(diff, format)})`, sign: Math.sign(diff), mode: settings.showDiff }
+        }
         averages={
           settings.showAvg && !hidden
             ? (["ao5", "ao12"] as const)
@@ -327,4 +334,3 @@ function exportFilename(d: Date): string {
   const p = (n: number) => String(n).padStart(2, "0");
   return `cstimer_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`;
 }
-

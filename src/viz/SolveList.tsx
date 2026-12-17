@@ -22,12 +22,23 @@ export const SolveList = memo(function SolveList(props: {
         <thead>
           <tr>
             <th className="cm-search-cell">
-              <button type="button" className="cm-linkbtn" aria-label="Search solves" title="Search solves" onClick={() => props.onSearch(search === null ? "" : null)}>
+              <button
+                type="button"
+                className="cm-linkbtn"
+                aria-label="Search solves"
+                title="Search solves"
+                onClick={() => props.onSearch(search === null ? "" : null)}
+              >
                 ⌕
               </button>
             </th>
             {(["time", "ao5", "ao12"] as const).map((col) => (
-              <th key={col} scope="col" className={`cm-click${sort === col ? " cm-sorted" : ""}`} onClick={() => props.onSort(col)}>
+              <th
+                key={col}
+                scope="col"
+                className={`cm-click${sort === col ? " cm-sorted" : ""}`}
+                onClick={() => props.onSort(col)}
+              >
                 {col}
                 {sort === col && <span className="cm-sort-mark">▴</span>}
               </th>

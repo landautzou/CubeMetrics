@@ -5,7 +5,14 @@ const field = (value: string) => (/[;\n]/.test(value) ? `"${value.replace(/"/g, 
 
 export function exportCsv(solves: Solve[], format: TimeFormat): string {
   const rows = solves.map((s, i) =>
-    [String(i + 1), formatStatSolve(s, format), s.comment ?? "", s.scramble, formatDate(s.date), formatSingle(s.ms, format)]
+    [
+      String(i + 1),
+      formatStatSolve(s, format),
+      s.comment ?? "",
+      s.scramble,
+      formatDate(s.date),
+      formatSingle(s.ms, format),
+    ]
       .map(field)
       .join(";"),
   );

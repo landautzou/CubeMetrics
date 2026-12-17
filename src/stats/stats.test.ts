@@ -38,13 +38,7 @@ describe("computeStats", () => {
   });
 
   it("applies +2 and DNF the way the WCA rules do", () => {
-    const stats = computeStats([
-      solve(10000),
-      solve(12000, "+2"),
-      solve(11000, "DNF"),
-      solve(9000),
-      solve(13000),
-    ]);
+    const stats = computeStats([solve(10000), solve(12000, "+2"), solve(11000, "DNF"), solve(9000), solve(13000)]);
     expect(stats.mean).toBe(11500);
     expect(stats.best.single).toBe(9000);
     expect(stats.current.mo3).toBe(Infinity);
@@ -71,15 +65,20 @@ describe("computeStats", () => {
 
   it("trims as many solves as the trimming settings say", () => {
     const five = times(1000, 2000, 3000, 4000, 10000);
-    const ao5 = (trimBetter: string, trimWorse: string) => computeStats(five, { trimBetter, trimWorse, milli: false }).current.ao5;
+    const ao5 = (trimBetter: string, trimWorse: string) =>
+      computeStats(five, { trimBetter, trimWorse, milli: false }).current.ao5;
     expect(ao5("0", "auto")).toBe(4000);
     expect(ao5("0", "1")).toBe(2500);
     expect(ao5("1", "0")).toBe(4750);
     expect(ao5("50%", "auto")).toBe(3000);
     expect(ao5("5", "auto")).toBe(3000);
-    expect(computeStats(times(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000), {
-      trimBetter: "50%", trimWorse: "auto", milli: false,
-    }).current.ao12).toBe(6500);
+    expect(
+      computeStats(times(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000), {
+        trimBetter: "50%",
+        trimWorse: "auto",
+        milli: false,
+      }).current.ao12,
+    ).toBe(6500);
     expect(computeStats(five).current.mo3).toBeCloseTo(17000 / 3);
   });
 

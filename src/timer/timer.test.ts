@@ -5,7 +5,9 @@ const DEFAULT_OPTIONS: TimerOptions = { inspection: "off", holdMs: 300, stopKey:
 
 function run(events: TimerEvent[], options: boolean | Partial<TimerOptions>, from: TimerState = initialTimer) {
   const opts: TimerOptions =
-    typeof options === "boolean" ? { ...DEFAULT_OPTIONS, inspection: options ? "up" : "off" } : { ...DEFAULT_OPTIONS, ...options };
+    typeof options === "boolean"
+      ? { ...DEFAULT_OPTIONS, inspection: options ? "up" : "off" }
+      : { ...DEFAULT_OPTIONS, ...options };
   let state = from;
   const effects: Effect[] = [];
   for (const event of events) {
@@ -76,7 +78,8 @@ describe("timer with inspection", () => {
   });
 
   it("calls out 8 and 12 seconds of inspection once each, even while holding", () => {
-    const voices = (events: TimerEvent[]) => run([down(0), up(100), ...events], true).effects.filter((e) => e.type === "voice");
+    const voices = (events: TimerEvent[]) =>
+      run([down(0), up(100), ...events], true).effects.filter((e) => e.type === "voice");
     expect(voices([tick(5_000), tick(8_099)])).toEqual([]);
     expect(voices([tick(8_100), tick(8_200), tick(12_100), tick(12_500)])).toEqual([
       { type: "voice", seconds: 8 },

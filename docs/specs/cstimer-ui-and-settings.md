@@ -20,6 +20,7 @@ The timer works, but it still doesn't look or behave like cstimer, the timer I p
 The main screen, both popups and a new settings dialog are rebuilt to match the cstimer screenshots, using cstimer's actual fonts and Style 1 colours.
 
 **Menu (☰).**
+
 - A three-bar menu sits at the top left of the page. For now it holds two entries: Export and Settings. More can be added later.
 - Export is just its tray icon and label, with no button frame.
 - Settings opens an OPTION dialog laid out like cstimer's, with tabs global, display, color, timer, scramble and statistics.
@@ -27,17 +28,20 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 - Every setting that makes sense for a single-session 3x3 timer works. Its default is the value shown in my cstimer screenshots.
 
 **Timer screen.**
+
 - The time sits centred between the left column and the cube net, with equal space on each side.
 - The comparison with the last solve, "(-0.78)", hangs off the right of the time.
 - "ao5: …" and "ao12: …" sit below, centred under the time and comparison together.
 - Inspection keeps counting down while I hold space. Only letting go starts the solve.
 
 **Left column.**
+
 - It is narrower, about cstimer's width. The solve table has subtle borders on every cell.
 - A blue magnifying glass in the table's top-left corner opens a search box. It filters solves by number, time, scramble, comment or date.
 - The "time", "ao5" and "ao12" headers are blue and bold. Clicking one switches the list between fastest-first by that column and most-recent-first.
 
 **Popups.**
+
 - Clicking any value in current vs best opens cstimer's "Current Round Statistics" popup. It holds read-only, pre-selected text of those solves, with OK, Export CSV and Copy.
 - Clicking a solve row opens cstimer's solve popup:
   - the title "Solves No. N" and the time;
@@ -69,7 +73,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 12. As a cuber, I want the digits after the decimal point in a smaller font, cstimer's "Use small font after decimal point", so that the whole seconds stand out.
 13. As a cuber, I want words on the timer ("solve", "+2", "DNF") drawn the way cstimer draws them, so that nothing renders as garbled segments.
 14. As a cuber, I want the time centred between the right edge of the left column and the left edge of the cube net, with equal space on both sides, so that it sits in the middle of the free space.
-14a. As a cuber, I want to make the time bigger or smaller with the "Timer size" setting while it stays centred, so that I can pick a size that suits my screen.
+    14a. As a cuber, I want to make the time bigger or smaller with the "Timer size" setting while it stays centred, so that I can pick a size that suits my screen.
 15. As a cuber, I want the comparison with my last solve shown as "(-0.78)" or "(+0.78)" just after the time, so that it matches cstimer.
 16. As a cuber, I want that comparison to extend to the right without pushing the time off-centre, so that the time never jumps sideways.
 17. As a cuber, I want faster shown in green and slower in red by default ("-Green+Red"), so that I can tell at a glance.
@@ -191,7 +195,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 105. As a cuber, I want "Zoom" with cstimer's steps from 70% to 150% (default 100%).
 106. As a cuber, I want "Select timer's font" with Random digital, Normal and Digital 1–5 (default Digital 1), using cstimer's own fonts.
 107. As a cuber, I want "Use small font after decimal point" (default on).
-107a. As a cuber, I want "Timer size (1~100)" with − / + (default 20), which scales the time while keeping it centred between the left column and the net.
+     107a. As a cuber, I want "Timer size (1~100)" with − / + (default 20), which scales the time while keeping it centred between the left column and the net.
 
 ### Settings: color tab
 
@@ -245,6 +249,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
   - the stop-key rule.
 
   The reducer keeps no settings state of its own.
+
 - **Inspection display while holding.** `view` goes back to showing the countdown during an inspection hold, in the hold or ready colour. This reverses the round-2 "Hide countdown while held" choice, as now requested.
 - **Timer update modes are display-only.**
   - "0.1s" (the default) shows the running time in tenths while a solve runs. This replaces the original "solve while running" rule.
@@ -297,17 +302,18 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
   - **Scramble:** monospace when "Monospaced scramble" is on, Arial when it is off.
 - **Colours are CSS variables set from the colour settings.** The variables are font, background, board, button, link and PB, plus five timer colours. Style 1 is:
 
-  | Colour | Value |
-  | --- | --- |
-  | font | #000 |
-  | background | #efc |
-  | board | #fdd |
-  | button | #fbb |
-  | link | #00f |
-  | PB | #ff4400 |
-  | timer | #f00 #0d0 #dd0 #080 #f00 |
+  | Colour     | Value                    |
+  | ---------- | ------------------------ |
+  | font       | #000                     |
+  | background | #efc                     |
+  | board      | #fdd                     |
+  | button     | #fbb                     |
+  | link       | #00f                     |
+  | PB         | #ff4400                  |
+  | timer      | #f00 #0d0 #dd0 #080 #f00 |
 
   The other themes' values come from cstimer's palette table. cstimer's source shows two of the five timer colours: the 4th and 5th colour the comparison label (#080 for faster and #f00 for slower, under -Green+Red). The 1st and 2nd are taken to be the hold and ready colours. The 3rd's use is confirmed in the backend prototype. The logo colours are not offered, because there is no logo.
+
 - **Layout.**
   - The left column is fixed at about cstimer's width, about 240 px instead of 290 px. I read "the right column should be narrower" as meaning this stats and solve-list column, since that's the narrow one in the screenshot.
   - The time is centred in the box between that column's right edge and the cube net panel's left edge.
@@ -338,6 +344,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
      - search, sort, row clicks in every timer phase, and keys never leaking from open dialogs.
 
      The dependencies gain `clipboard`, `openUrl` and `speak` fakes. `speak` replaces the `ding` fake; `download` stays.
+
   2. **The timer reducer (existing seam).** It covers:
      - the countdown visible while holding during inspection;
      - inspection on down vs on up;
@@ -347,6 +354,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
      - the voice alerts at 8 s and 12 s, once each, and none after the solve starts.
 
      Tests stay in the style of the current timer tests, using run/down/up/tick.
+
   3. **The pure text builders (existing style, as in the export test).**
      - The round statistics text and the CSV are checked against fixtures copied from real cstimer for the same solves.
      - I'll need you to export, from cstimer:
@@ -355,6 +363,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
        - one solve's "1-solve stat." text.
 
        These become the fixtures, the same way your session file did.
+
      - Received 2026-12-17: the ao5 "Current Round Statistics" text (+2 and DNF), saved as the `cstimer-round-stats-ao5.txt` fixture. It confirms a +2 is listed as "3.31+", a trimmed DNF as "(DNF(0.89))", and three spaces before the scramble. The CSV and the 1-solve text are still to come.
      - The solve list query and trimming get table-style tests at this level too, because their combinations are too many to cover through clicks.
   - **Layout proof in a real browser.** jsdom can't measure layout. A scripted Edge check measures:
@@ -386,6 +395,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 ## Further Notes
 
 **Build order (updated 2026-12-17).**
+
 1. **Frontend prototypes: done and approved.** They cover:
    - the main screen;
    - the ☰ menu open;
@@ -395,26 +405,31 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
    - the OPTION dialog on each tab.
 
    The approved prototypes are the visual standard. The implementation matches them rather than being redesigned, and the cstimer screenshots remain the reference for anything they don't show.
+
 2. **Working backend: done 2026-12-17.** It covers the settings model, reducer changes, list query, statistics text and CSV, comment field, click rules, and the `speak`, `clipboard` and `openUrl` seams. Every setting must have its visible effect, built test-first at the seams above. The unstyled backend prototype page is no longer a separate step: the working backend replaces it.
 3. **Approved frontend connected: done 2026-12-17.** In Edge, at 1916×916 and 1366×768 and timer sizes 10, 20 and 40, the gaps either side of the time were equal to within 0.1 px. The averages sat centred under the time and comparison, and the scramble within 1.6 px of its bar's centre.
 
 **Changes asked for when the prototype was approved (2026-12-17):**
+
 - Popups are fully opaque: the dialog has no transparency and the page behind it is completely covered.
 - The settings panel ends at its last row: no extra space to scroll past the statistics section.
 - The OPTION dialog's blue corner arrow toggles fullscreen.
 
 **Found in cstimer's source while building:**
+
 - cstimer cuts every time to hundredths (to milliseconds with "Use milliseconds") before taking any average or mean. The ao5 fixture shows it: "avg of 5: 2.14", where the raw milliseconds would give 2.15.
 - "Show summary before time list" hides the current / best table. It does not change the statistics text, which always has its summary lines.
 - In the statistics text, a comment goes inside a trimmed solve's parentheses ("(0.93[pop])"). With neither scrambles nor dates printed, the list is one comma-separated line.
 - Escape always stops a running solve, even with "Stop/step timer by: Spacebar", because Escape was asked for as a way to stop.
 
 **Decisions that replace earlier requests (confirmed 2026-12-17):**
+
 - **Timer update defaults to 0.1s.** The clock runs on screen during a solve. "solve" is still available as the "None" choice. This replaces the original "show solve while running" rule.
 - **The voice replaces the ding.** By default a male voice calls "8 seconds" and "12 seconds". The ding with 5 seconds left is removed and isn't offered as a choice. The voices come from the browser's speech engine, so how they sound depends on what Windows has installed.
 - **Timer size is a setting** (default 20). The time stays centred between the list and the net at any size.
 
 **Other choices:**
+
 - **"Generated by csTimer on …".** The statistics text will say "Generated by CubeMetrics on …". Everything else in that text matches cstimer exactly.
 - **"Solves No. 1504".** This is cstimer's exact (if odd) title wording. It is kept to match the screenshot.
 

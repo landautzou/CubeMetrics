@@ -41,7 +41,8 @@ function walk(dir) {
   });
 }
 
-const IMPORT = /(?:\bimport\s[^'"`;]*?\sfrom\s*|\bexport\s[^'"`;]*?\sfrom\s*|\bimport\s*\(\s*|\bimport\s*)["']([^"']+)["']/g;
+const IMPORT =
+  /(?:\bimport\s[^'"`;]*?\sfrom\s*|\bexport\s[^'"`;]*?\sfrom\s*|\bimport\s*\(\s*|\bimport\s*)["']([^"']+)["']/g;
 
 /** Every violation under srcDir, as { file, line, message }. */
 export function checkStructure(srcDir) {

@@ -1,6 +1,5 @@
 import { scrambleToFacelets } from "./cube";
 
-
 describe("scrambleToFacelets", () => {
   it("turns the right face clockwise for R", () => {
     expect(scrambleToFacelets("R")).toBe(

@@ -26,7 +26,12 @@ export function TimeDisplay(props: {
   onAverage: (kind: Average["kind"]) => void;
 }) {
   const { diff } = props;
-  const color = diff === null || diff.sign === 0 || diff.mode === "b" ? undefined : (diff.sign < 0) === (diff.mode === "rg") ? "var(--t4)" : "var(--t5)";
+  const color =
+    diff === null || diff.sign === 0 || diff.mode === "b"
+      ? undefined
+      : diff.sign < 0 === (diff.mode === "rg")
+        ? "var(--t4)"
+        : "var(--t5)";
   return (
     <main className="cm-timer-area">
       <div className="cm-timer">
@@ -46,7 +51,11 @@ export function TimeDisplay(props: {
           )}
         </span>
         {diff && (
-          <span data-testid="diff" className={`cm-diff ${diff.sign < 0 ? "faster" : diff.sign > 0 ? "slower" : "same"}`} style={{ color }}>
+          <span
+            data-testid="diff"
+            className={`cm-diff ${diff.sign < 0 ? "faster" : diff.sign > 0 ? "slower" : "same"}`}
+            style={{ color }}
+          >
             {diff.text}
           </span>
         )}

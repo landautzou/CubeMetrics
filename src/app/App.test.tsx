@@ -262,7 +262,10 @@ describe("saved data", () => {
   });
 
   it("puts every setting back after Reset is confirmed", async () => {
-    const { deps } = setup({}, { [SETTINGS_KEY]: JSON.stringify({ useMilli: true }), [SOLVES_KEY]: savedSolves(9_870) });
+    const { deps } = setup(
+      {},
+      { [SETTINGS_KEY]: JSON.stringify({ useMilli: true }), [SOLVES_KEY]: savedSolves(9_870) },
+    );
     const dialog = openSettings();
     fireEvent.click(within(dialog).getByRole("button", { name: "Reset" }));
     expect(deps.confirm).toHaveBeenCalled();
@@ -289,7 +292,10 @@ describe("menu", () => {
     solve(1_000, 12_000);
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    expect(deps.download).toHaveBeenCalledWith(expect.stringMatching(/^cstimer_\d{8}_\d{6}\.txt$/), expect.stringContaining('"session1":[[[0,12000]'));
+    expect(deps.download).toHaveBeenCalledWith(
+      expect.stringMatching(/^cstimer_\d{8}_\d{6}\.txt$/),
+      expect.stringContaining('"session1":[[[0,12000]'),
+    );
     const dialog = openSettings();
     fireEvent.click(within(dialog).getByRole("button", { name: "EXPORT" }));
     expect(deps.download).toHaveBeenCalledTimes(2);
@@ -411,7 +417,11 @@ describe("left column", () => {
     expect(screen.getByTestId("best-single")).toHaveTextContent("11.00");
     expect(screen.getByTestId("current-ao5")).toHaveTextContent("13.00");
     expect(screen.getByTestId("current-ao12")).toHaveTextContent("–");
-    expect(within(listRows()[0]!).getAllByRole("cell").map((c) => c.textContent)).toEqual(["5", "14.00", "13.00", "–"]);
+    expect(
+      within(listRows()[0]!)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["5", "14.00", "13.00", "–"]);
   });
 
   it("searches by number, time, penalty, scramble, comment and date, and Escape shows all again", () => {
@@ -630,7 +640,9 @@ describe("cube net", () => {
     const stickers = "URFDLB"
       .split("")
       .map((face) =>
-        Array.from(net.querySelectorAll(`[data-face="${face}"] [data-color]`), (el) => el.getAttribute("data-color")).join(""),
+        Array.from(net.querySelectorAll(`[data-face="${face}"] [data-color]`), (el) =>
+          el.getAttribute("data-color"),
+        ).join(""),
       )
       .join("");
     expect(stickers).toBe("UUFUUFUUF" + "RRRRRRRRR" + "FFDFFDFFD" + "DDBDDBDDB" + "LLLLLLLLL" + "UBBUBBUBB");

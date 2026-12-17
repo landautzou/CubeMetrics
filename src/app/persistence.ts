@@ -22,8 +22,7 @@ function isSolve(value: unknown): value is Solve {
 export function save(storage: Store, key: string, value: string) {
   try {
     storage.setItem(key, value);
-  } catch {
-  }
+  } catch {}
 }
 
 export function loadSolves(storage: Store): Solve[] {

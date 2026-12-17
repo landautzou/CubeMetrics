@@ -14,11 +14,28 @@ describe("settings", () => {
   it("starts from the user's cstimer defaults", () => {
     const s = loadSettings(storage({}));
     expect(s).toEqual(DEFAULTS);
-    expect(s).toMatchObject({ useIns: "n", timeU: "c", voice: "male", timerSize: 20, holdTime: "0.3", font: "lcd", scrSize: 15 });
+    expect(s).toMatchObject({
+      useIns: "n",
+      timeU: "c",
+      voice: "male",
+      timerSize: 20,
+      holdTime: "0.3",
+      font: "lcd",
+      scrSize: 15,
+    });
   });
 
   it("keeps each valid saved value and drops each invalid one on its own", () => {
-    const saved = { useMilli: true, timerSize: 35, scrSize: 500, voice: "robot", cBg: "#123456", cFont: "red", cTimer: ["#000000"], extra: 1 };
+    const saved = {
+      useMilli: true,
+      timerSize: 35,
+      scrSize: 500,
+      voice: "robot",
+      cBg: "#123456",
+      cFont: "red",
+      cTimer: ["#000000"],
+      extra: 1,
+    };
     const s = loadSettings(storage({ [SETTINGS_KEY]: JSON.stringify(saved) }));
     expect(s.useMilli).toBe(true);
     expect(s.timerSize).toBe(35);
@@ -51,7 +68,13 @@ describe("settings", () => {
   });
 
   it("takes theme colours from cstimer's palette table", () => {
-    expect(themeColors(0)).toEqual({ cFont: "#000000", cBg: "#eeffcc", cBoard: "#ffdddd", cButton: "#ffbbbb", cLink: "#0000ff" });
+    expect(themeColors(0)).toEqual({
+      cFont: "#000000",
+      cBg: "#eeffcc",
+      cBoard: "#ffdddd",
+      cButton: "#ffbbbb",
+      cLink: "#0000ff",
+    });
     expect(themeColors(3).cBg).toBe("#000000");
   });
 });

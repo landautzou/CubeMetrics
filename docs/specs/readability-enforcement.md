@@ -99,17 +99,17 @@ Four stages, in order, each a run of small commits with every check green. Nothi
 
 Target layout, with each folder's job (this is the README's layout section):
 
-| Folder | Holds | May import |
-|---|---|---|
-| `timer` | Timer state machine and its view. Pure. | domain folders |
-| `cube` | Cube model: scramble to facelets. Pure. | domain folders |
-| `stats` | Solves, penalties, averages, rounds, personal bests, time formatting, list query. Pure. | domain folders |
-| `settings` | Setting definitions, defaults, themes, validation. Pure. | domain folders |
-| `formats` | cstimer and CSV file formats, round-stats text, export filenames. Pure. | domain folders |
-| `platform` | Browser adapters behind one platform contract. | domain folders |
-| `viz` | React components that draw what they are given. | domain folders |
-| `app` | Screen composition, hooks, saved data, key handling. The only folder that imports all the others. | anything |
-| `fixtures` | Test data copied from cstimer. | — |
+| Folder     | Holds                                                                                             | May import     |
+| ---------- | ------------------------------------------------------------------------------------------------- | -------------- |
+| `timer`    | Timer state machine and its view. Pure.                                                           | domain folders |
+| `cube`     | Cube model: scramble to facelets. Pure.                                                           | domain folders |
+| `stats`    | Solves, penalties, averages, rounds, personal bests, time formatting, list query. Pure.           | domain folders |
+| `settings` | Setting definitions, defaults, themes, validation. Pure.                                          | domain folders |
+| `formats`  | cstimer and CSV file formats, round-stats text, export filenames. Pure.                           | domain folders |
+| `platform` | Browser adapters behind one platform contract.                                                    | domain folders |
+| `viz`      | React components that draw what they are given.                                                   | domain folders |
+| `app`      | Screen composition, hooks, saved data, key handling. The only folder that imports all the others. | anything       |
+| `fixtures` | Test data copied from cstimer.                                                                    | —              |
 
 - **Rename `parsing` to `formats`.** This reverses the earlier rename from `export`. Both names fail the "obvious from where it lives" test: the folder holds only exporters today, and an importer is planned. `formats` describes both.
 - **Domain folders:** `timer`, `cube`, `stats`, `settings` and `formats`. Adding `settings` closes the current gap.
