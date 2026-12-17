@@ -3,10 +3,6 @@ import type { KPuzzle } from "cubing/kpuzzle";
 import { scrambleToFacelets } from "./cube";
 import realScrambles from "../fixtures/cstimer-scrambles.json";
 
-// Second opinion: cubing.js tracks pieces (which piece sits in each slot, and
-// its twist), not stickers. This reads its pattern out as facelets using the
-// standard sticker positions of each slot. It is test-only code, so it is
-// itself checked against hand-worked answers before being trusted.
 const EDGES: [string, number[]][] = [
   ["UF", [7, 19]], ["UR", [5, 10]], ["UB", [1, 46]], ["UL", [3, 37]],
   ["DF", [28, 25]], ["DR", [32, 16]], ["DB", [34, 52]], ["DL", [30, 43]],

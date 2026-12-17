@@ -1,13 +1,11 @@
 import type { CSSProperties } from "react";
 import type { Settings } from "../settings/settings";
 
-/** cstimer's auto scramble size: long scrambles shrink, never below a quarter. */
 const autoSize = (scramble: string) =>
   Math.max(0.25, Math.round(20 * Math.pow(50 / Math.max(scramble.length, 10), 0.3)) / 20);
 
 const ALIGN = { c: "center", l: "left", r: "right" } as const;
 
-/** The top bar: the ☰ menu button and the scramble, styled by the scramble settings. */
 export function Topbar(props: {
   scramble: string | null;
   settings: Settings;
@@ -49,7 +47,6 @@ export function Topbar(props: {
   );
 }
 
-/** The ☰ menu: Export and Settings, each an icon and a label. */
 export function Menu({ onExport, onSettings }: { onExport: () => void; onSettings: () => void }) {
   return (
     <nav className="cm-menu cm-board" onClick={(e) => e.stopPropagation()}>

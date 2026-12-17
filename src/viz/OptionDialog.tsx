@@ -3,10 +3,6 @@ import { OPTION_TABS, themeColors, type OptionRow, type Settings, type Tab } fro
 
 const COLOR_KEYS = new Set(["cFont", "cBg", "cBoard", "cButton", "cLink", "cPb", "cTimer"]);
 
-/**
- * cstimer's OPTION dialog: tabs on the left jump to their section in one
- * scrolling panel and follow the scroll. Every change applies at once.
- */
 export function OptionDialog(props: {
   settings: Settings;
   onChange: (patch: Partial<Settings>) => void;
@@ -20,17 +16,14 @@ export function OptionDialog(props: {
   const [help, setHelp] = useState<string | null>(null);
   const panel = useRef<HTMLDivElement>(null);
   const heads = useRef<Partial<Record<Tab, HTMLTableRowElement | null>>>({});
-  // While a tab click scrolls the panel, the scroll must not move the active tab.
   const jumping = useRef(false);
 
-  /** A section header's position inside the scrolling panel. */
   const headTop = (tab: Tab) => {
     const p = panel.current!;
     return heads.current[tab]!.getBoundingClientRect().top - p.getBoundingClientRect().top + p.scrollTop;
   };
   const jump = (tab: Tab) => {
     jumping.current = true;
-    // No scrollend arrives if the panel can't move; don't stay stuck.
     setTimeout(() => (jumping.current = false), 1000);
     panel.current?.scrollTo?.({ top: headTop(tab), behavior: "smooth" });
     setActive(tab);
@@ -43,12 +36,10 @@ export function OptionDialog(props: {
     const p = panel.current!;
     let current: Tab = "global";
     for (const { tab } of OPTION_TABS) if (headTop(tab) <= p.scrollTop + 4) current = tab;
-    // At the very bottom the last section can't reach the top; it is still the one in view.
     if (p.scrollTop > 0 && p.scrollTop + p.clientHeight >= p.scrollHeight - 2) current = OPTION_TABS.at(-1)!.tab;
     setActive(current);
   };
 
-  // A colour picked by hand means the theme is no longer a built-in one.
   const set = (key: keyof Settings, value: unknown) =>
     props.onChange({ [key]: value, ...(COLOR_KEYS.has(key) ? { theme: "manual" } : {}) } as Partial<Settings>);
 
@@ -173,11 +164,6 @@ export function OptionDialog(props: {
   );
 }
 
-/**
- * A number with − / +. Typing keeps a draft, so the box can be cleared and
- * retyped; a whole number in range applies at once, anything else is
- * clamped (or dropped) when the box loses focus or Enter is pressed.
- */
 function Stepper({ row, value, onChange }: { row: Extract<OptionRow, { kind: "stepper" }>; value: number; onChange: (n: number) => void }) {
   const [draft, setDraft] = useState<string | null>(null);
   const clamp = (x: number) => Math.min(row.max, Math.max(row.min, Math.round(x)));

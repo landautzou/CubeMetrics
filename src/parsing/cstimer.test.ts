@@ -1,6 +1,5 @@
 import { exportCstimer } from "./cstimer";
 import type { Solve } from "../stats/stats";
-// Session 2 of a real cstimer export, copied byte for byte from the file.
 import session2 from "../fixtures/cstimer-session2.txt?raw";
 
 const solves: Solve[] = [
@@ -17,9 +16,6 @@ describe("exportCstimer", () => {
   });
 
   it("describes the one session the way cstimer's sessionData does", () => {
-    // count 5, 1 DNF, mean of the four finished solves cut to hundredths, as cstimer's
-    // statistics take them: (3310 + 930 + 1310 + 1810) / 4 = 1840,
-    // first and last solve dates. sessionData is JSON stored inside a string, as cstimer does.
     expect(exportCstimer(solves)).toBe(
       `{"session1":${session2},"properties":{"sessionData":` +
         `"{\\"1\\":{\\"name\\":1,\\"opt\\":{},\\"rank\\":1,\\"stat\\":[5,1,1840],\\"date\\":[1797484805,1797484825]}}"}}`,

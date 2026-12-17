@@ -2,7 +2,6 @@ import type { Settings } from "../settings/settings";
 
 type Average = { kind: "ao5" | "ao12"; text: string };
 
-/** cstimer draws "20." full size and the decimals smaller. Letters fall back to Arial. */
 function TimeText({ text, small }: { text: string; small: boolean }) {
   const m = /^(.*\.)(\d+)(\+?)$/.exec(text);
   if (!small || !m) return <>{text}</>;
@@ -17,11 +16,6 @@ function TimeText({ text, small }: { text: string; small: boolean }) {
   );
 }
 
-/**
- * The time, centred between the left column and the net. The comparison
- * hangs off its right; an invisible copy on its left keeps the time centred.
- * The average lines sit under the time and comparison together.
- */
 export function TimeDisplay(props: {
   text: string;
   cue: "none" | "holding" | "ready";

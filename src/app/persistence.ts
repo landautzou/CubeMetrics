@@ -1,6 +1,5 @@
 import type { Penalty, Solve } from "../stats/stats";
 
-/** The part of localStorage the app uses. */
 export type Store = Pick<Storage, "getItem" | "setItem">;
 
 export const SOLVES_KEY = "cubemetrics.solves";
@@ -20,12 +19,10 @@ function isSolve(value: unknown): value is Solve {
   );
 }
 
-/** Storage can be full or blocked (private browsing); keep the session running either way. */
 export function save(storage: Store, key: string, value: string) {
   try {
     storage.setItem(key, value);
   } catch {
-    // nothing to do: the data stays in memory for this session
   }
 }
 

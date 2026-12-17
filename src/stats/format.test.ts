@@ -10,7 +10,7 @@ describe("time formatting", () => {
   });
 
   it("writes long times as hh:mm:ss, mm:ss or plain seconds", () => {
-    const long = 3_723_450; // 1 h 2 min 3.45 s
+    const long = 3_723_450;
     expect(formatSingle(long)).toBe("1:02:03.45");
     expect(formatSingle(long, { milli: false, format: "m" })).toBe("62:03.45");
     expect(formatSingle(long, { milli: false, format: "s" })).toBe("3723.45");

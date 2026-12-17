@@ -3,15 +3,9 @@ import type { Row, Solve } from "../stats/stats";
 import type { SortKey } from "../stats/query";
 import { formatAverage, formatSolve, type TimeFormat } from "../stats/format";
 
-/**
- * The solve table: a magnifying glass that opens the search box, sortable
- * time / ao5 / ao12 headers, and one row per shown solve. Memoised, because
- * the timer re-renders the page every 30 ms while it runs.
- */
 export const SolveList = memo(function SolveList(props: {
   solves: Solve[];
   rows: Row[];
-  /** Solve indices to show, in order. */
   order: number[];
   pbs: Set<number>;
   format: TimeFormat;

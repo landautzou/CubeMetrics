@@ -9,7 +9,6 @@ const solves: Solve[] = [
 ];
 
 describe("exportCsv", () => {
-  // Built from cstimer's own export code: semicolons, CRLF, the raw time again under P.1.
   it("writes cstimer's CSV layout", () => {
     expect(exportCsv(solves, { milli: false, format: "h" })).toBe(
       [

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useState } from "react";
 import type { Solve } from "../stats/stats";
 import { loadSolves, save, SOLVES_KEY, type Store } from "./persistence";
 
-/** The saved solves, kept in storage on every change. */
 export function useSolves(storage: Store) {
   const [solves, setSolves] = useState<Solve[]>(() => loadSolves(storage));
   useEffect(() => save(storage, SOLVES_KEY, JSON.stringify(solves)), [solves, storage]);
