@@ -17,9 +17,9 @@ import { RoundStatsDialog } from "../viz/RoundStatsDialog";
 import { OptionDialog } from "../viz/OptionDialog";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
 import { save } from "./persistence";
-import { downEvent, keyOwner, typing } from "./keys";
 import { useSolves } from "./useSolves";
 import { useTimer } from "./useTimer";
+import { useGlobalKeys } from "./useGlobalKeys";
 
 export interface AppDeps {
   now: () => number;
@@ -50,10 +50,8 @@ export function App({ deps }: { deps: AppDeps }) {
   const [randomFont] = useState(() => TIMER_FONTS[Math.floor(Math.random() * TIMER_FONTS.length)]!);
 
   const scrambleRef = useRef(scramble);
-  const openRef = useRef({ dialog, menu });
   useLayoutEffect(() => {
     scrambleRef.current = scramble;
-    openRef.current = { dialog, menu };
   });
 
   useEffect(() => save(deps.storage, SETTINGS_KEY, JSON.stringify(settings)), [settings, deps]);
@@ -90,42 +88,14 @@ export function App({ deps }: { deps: AppDeps }) {
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const { dialog, menu } = openRef.current;
-      const owner = keyOwner({ dialog: dialog !== null, menu }, typing());
-      if (owner === "overlay") {
-        if (e.code === "Escape") {
-          if (dialog) setDialog(null);
-          else setMenu(false);
-        }
-        if (e.code === "Space" && !typing()) e.preventDefault();
-        return;
-      }
-      if (owner === "text") {
-        if (e.code === "Escape") setSearch(null);
-        return;
-      }
-      if (e.code === "Space" || currentPhase() === "solving") e.preventDefault();
-      if (e.repeat) return;
-      dispatch(downEvent(e.code, e.key, deps.now()));
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || typing()) return;
-      e.preventDefault();
-      const { dialog, menu } = openRef.current;
-      if (keyOwner({ dialog: dialog !== null, menu }, false) === "timer") dispatch({ type: "up", at: deps.now() });
-    };
-    const onBlur = () => dispatch({ type: "blur", at: deps.now() });
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-    };
-  }, [dispatch, currentPhase, deps]);
+  useGlobalKeys({
+    open: { dialog: dialog !== null, menu },
+    closeOverlay: () => (dialog ? setDialog(null) : setMenu(false)),
+    clearSearch: () => setSearch(null),
+    dispatch,
+    currentPhase,
+    now: deps.now,
+  });
 
   const remove = (index: number) => {
     removeSolve(index);
