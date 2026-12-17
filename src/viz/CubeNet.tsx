@@ -2,11 +2,11 @@ import type { Face } from "../cube/cube";
 
 const COLORS: Record<Face, string> = {
   U: "#ffffff",
-  R: "#e8202a",
-  F: "#1fb045",
-  D: "#fdd835",
-  L: "#ff8c1a",
-  B: "#1e62d6",
+  R: "#ff0000",
+  F: "#00dd00",
+  D: "#ffff00",
+  L: "#ffaa00",
+  B: "#0000ff",
 };
 
 const PLACE: Record<Face, [number, number]> = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
