@@ -14,22 +14,24 @@ function run(events: TimerEvent[], inspection: boolean, from: TimerState = initi
 const down = (at: number): TimerEvent => ({ type: "down", at });
 const up = (at: number): TimerEvent => ({ type: "up", at });
 const tick = (at: number): TimerEvent => ({ type: "tick", at });
+const escape = (at: number): TimerEvent => ({ type: "escape", at });
+const otherKey = (at: number): TimerEvent => ({ type: "key", at });
 
 describe("timer without inspection", () => {
-  it("starts on release after a 0.5s hold and stops on the next press", () => {
-    const { effects } = run([down(0), up(600), down(10_600)], false);
+  it("starts on release after a 0.3s hold and stops on the next press", () => {
+    const { effects } = run([down(0), up(300), down(10_300)], false);
     expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK" }]);
   });
 
-  it("does not start if space is let go before 0.5s", () => {
-    const { state, effects } = run([down(0), up(499), down(5_000)], false);
+  it("does not start if space is let go before 0.3s", () => {
+    const { state, effects } = run([down(0), up(299), down(5_000)], false);
     expect(effects).toEqual([]);
     expect(state.phase).toBe("holding"); // the press at 5s is a fresh hold, not a stop
   });
 
   it("shows 'solve' instead of the running time, and a ready cue once held long enough", () => {
-    expect(view(run([down(0)], false).state, 200)).toEqual({ text: null, cue: "holding" });
-    expect(view(run([down(0)], false).state, 500)).toEqual({ text: null, cue: "ready" });
+    expect(view(run([down(0)], false).state, 299)).toEqual({ text: null, cue: "holding" });
+    expect(view(run([down(0)], false).state, 300)).toEqual({ text: null, cue: "ready" });
     expect(view(run([down(0), up(600)], false).state, 7_000)).toEqual({ text: "solve", cue: "none" });
     expect(view(initialTimer, 0)).toEqual({ text: null, cue: "none" });
   });
@@ -71,14 +73,44 @@ describe("timer with inspection", () => {
     expect(view(state, 5_100).text).toBe("10");
   });
 
-  it("keeps the countdown on screen while space is held", () => {
+  it("shows 'solve' instead of the countdown while space is held", () => {
     const { state } = run([down(0), up(100), down(3_000)], true);
-    expect(view(state, 3_200)).toEqual({ text: "12", cue: "holding" }); // 3.1s gone, 11.9s left
-    expect(view(state, 3_500)).toEqual({ text: "12", cue: "ready" });
+    expect(view(state, 3_200)).toEqual({ text: "solve", cue: "holding" });
+    expect(view(state, 3_300)).toEqual({ text: "solve", cue: "ready" });
   });
 
   it("does not start inspection when the stopping press is let go", () => {
     const { state } = run([down(0), up(100), down(1_000), up(1_600), down(11_600), up(11_700)], true);
     expect(state.phase).toBe("idle");
+  });
+});
+
+describe("escape and other keys", () => {
+  it("cancels a hold with escape, and the space release afterwards starts nothing", () => {
+    const { state, effects } = run([down(0), tick(400), escape(450), up(500)], false);
+    expect(effects).toEqual([]);
+    expect(state.phase).toBe("idle");
+  });
+
+  it("cancels inspection with escape, whether or not space is held", () => {
+    for (const events of [[escape(5_000)], [down(4_000), escape(5_000), up(5_100)]]) {
+      const { state, effects } = run([down(0), up(100), ...events], true);
+      expect(effects).toEqual([]);
+      expect(state.phase).toBe("idle");
+    }
+  });
+
+  it("stops and records a running solve with escape or any other key", () => {
+    for (const stop of [escape, otherKey]) {
+      const { effects } = run([down(0), up(300), stop(10_300)], false);
+      expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK" }]);
+    }
+  });
+
+  it("never starts anything from a key other than space", () => {
+    const idle = run([otherKey(0), tick(1_000)], false);
+    expect(idle.state.phase).toBe("idle");
+    const inspecting = run([down(0), up(100), otherKey(2_000)], true);
+    expect(inspecting.state.phase).toBe("inspecting");
   });
 });

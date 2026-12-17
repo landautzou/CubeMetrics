@@ -14,7 +14,11 @@ interface Inspection {
   dinged: boolean;
 }
 
-export type TimerEvent = { type: "down" | "up" | "tick"; at: number };
+/**
+ * "down"/"up" are the space bar; "escape" is the Escape key; "key" is any
+ * other key going down. Only space starts things; any key stops a solve.
+ */
+export type TimerEvent = { type: "down" | "up" | "tick" | "escape" | "key"; at: number };
 
 export type Effect = { type: "ding" } | { type: "finish"; ms: number; penalty: Penalty };
 
@@ -22,7 +26,7 @@ export interface TimerOptions {
   inspection: boolean;
 }
 
-export const HOLD_MS = 500;
+export const HOLD_MS = 300;
 export const INSPECTION_MS = 15_000;
 export const DNF_AFTER_MS = 17_000;
 export const DING_AT_MS = 10_000;
@@ -38,6 +42,7 @@ const dingDue = (i: Inspection, at: number) => !i.dinged && at - i.inspectionAt 
 
 export function step(state: TimerState, event: TimerEvent, options: TimerOptions): { state: TimerState; effects: Effect[] } {
   const stay = { state, effects: [] };
+  if (event.type === "escape" && state.phase !== "solving") return { state: { phase: "idle" }, effects: [] };
   switch (state.phase) {
     case "idle":
       if (event.type !== "down") return stay;
@@ -74,7 +79,7 @@ export function step(state: TimerState, event: TimerEvent, options: TimerOptions
         effects: [],
       };
     case "solving":
-      if (event.type !== "down") return stay;
+      if (event.type === "up" || event.type === "tick") return stay;
       return {
         state: { phase: "idle" },
         effects: [{ type: "finish", ms: event.at - state.startedAt, penalty: state.penalty }],
@@ -104,7 +109,7 @@ export function view(state: TimerState, now: number): TimerView {
       return { text: inspectionText(now - state.inspectionAt), cue: "none" };
     case "holding":
       return {
-        text: state.inspection ? inspectionText(now - state.inspection.inspectionAt) : null,
+        text: state.inspection ? "solve" : null,
         cue: now - state.heldAt >= HOLD_MS ? "ready" : "holding",
       };
     case "solving":
