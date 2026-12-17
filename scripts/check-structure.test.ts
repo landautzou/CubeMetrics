@@ -71,6 +71,11 @@ describe("checkStructure", () => {
     expect(checkStructure(root)).toEqual([]);
   });
 
+  it("flags a comment that only looks like a triple-slash reference", () => {
+    write("app/App.tsx", "//// the cache must be cleared first\nconst x = 1;\n");
+    expect(checkStructure(root)).toHaveLength(1);
+  });
+
   it("flags a suppression with no reason", () => {
     write("app/App.tsx", "// @ts-expect-error\nconst x = 1;\n");
     expect(checkStructure(root)).toHaveLength(1);
