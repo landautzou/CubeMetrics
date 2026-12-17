@@ -34,14 +34,17 @@ function write(storage: Store, key: string, value: unknown) {
 }
 
 function takeOldInspection(storage: Store): Settings["useIns"] | null {
+  let old: string | null;
   try {
-    const old = storage.getItem(OLD_INSPECTION_KEY);
-    if (old === null) return null;
-    storage.removeItem(OLD_INSPECTION_KEY);
-    return old === "on" ? "up" : "n";
+    old = storage.getItem(OLD_INSPECTION_KEY);
   } catch {
     return null;
   }
+  if (old === null) return null;
+  try {
+    storage.removeItem(OLD_INSPECTION_KEY);
+  } catch {}
+  return old === "on" ? "up" : "n";
 }
 
 export function loadSolves(storage: Store): Solve[] {

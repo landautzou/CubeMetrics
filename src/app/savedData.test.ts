@@ -62,6 +62,16 @@ describe("saved data", () => {
     expect(loadSettings(both).useIns).toBe("down");
   });
 
+  it("still carries the old inspection switch over when storage refuses to forget it", () => {
+    const stuck = {
+      ...memory({ "cubemetrics.inspection": "on" }),
+      removeItem: () => {
+        throw new DOMException("blocked", "SecurityError");
+      },
+    };
+    expect(loadSettings(stuck).useIns).toBe("up");
+  });
+
   it("does not throw when storage refuses to read or write", () => {
     const refusing = {
       getItem: () => {
