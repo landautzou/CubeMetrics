@@ -597,6 +597,22 @@ describe("Current Round Statistics", () => {
     );
   });
 
+  it("names both export files after the injected clock, not the system clock", () => {
+    const { deps } = setup(
+      { today: () => new Date(2026, 11, 17, 9, 5, 7) },
+      { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000) },
+    );
+    fireEvent.click(screen.getByTestId("current-mo3"));
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(vi.mocked(deps.download).mock.calls.map(([name]) => name)).toEqual([
+      "csTimerExport_20261217_090507.csv",
+      "cstimer_20261217_090507.txt",
+    ]);
+  });
+
   it("prints what the statistics settings ask for", () => {
     fiveSolves();
     setOption("Print scramble(s) in statistics", false);

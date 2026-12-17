@@ -4,8 +4,6 @@ import { view } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
 import { exportCstimer } from "../formats/cstimer";
-import { csvFilename, exportCsv } from "../formats/csv";
-import { roundStatsText, type RoundKind } from "../formats/roundStats";
 import { DEFAULTS, SETTINGS_KEY, loadSettings, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
 import { Menu, Topbar } from "../viz/Topbar";
@@ -13,13 +11,13 @@ import { StatsPanel } from "../viz/StatsPanel";
 import { SolveList } from "../viz/SolveList";
 import { TimeDisplay } from "../viz/TimeDisplay";
 import { SolvePopup } from "../viz/SolvePopup";
-import { RoundStatsDialog } from "../viz/RoundStatsDialog";
 import { OptionDialog } from "../viz/OptionDialog";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
 import { save } from "./persistence";
 import { useSolves } from "./useSolves";
 import { useTimer } from "./useTimer";
 import { useGlobalKeys } from "./useGlobalKeys";
+import { RoundDialog, type OpenRound } from "./RoundDialog";
 
 export interface AppDeps {
   now: () => number;
@@ -34,8 +32,7 @@ export interface AppDeps {
   today: () => Date;
 }
 
-type Dialog =
-  { type: "solve"; index: number } | { type: "stats"; kind: RoundKind; start: number } | { type: "option" } | null;
+type Dialog = { type: "solve"; index: number } | ({ type: "stats" } & OpenRound) | { type: "option" } | null;
 
 const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
@@ -81,10 +78,10 @@ export function App({ deps }: { deps: AppDeps }) {
 
   const onFinish = useCallback(
     (ms: number, penalty: Penalty) => {
-      addSolve({ ms, penalty, scramble: scrambleRef.current ?? "", date: Math.floor(Date.now() / 1000) });
+      addSolve({ ms, penalty, scramble: scrambleRef.current ?? "", date: Math.floor(deps.today().getTime() / 1000) });
       newScramble();
     },
-    [addSolve, newScramble],
+    [addSolve, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
 
@@ -115,7 +112,7 @@ export function App({ deps }: { deps: AppDeps }) {
   );
   const toggleSort = useCallback((col: SortKey) => setSort((s) => (s === col ? null : col)), []);
   const copy = (text: string) => void deps.clipboard(text).catch(() => {});
-  const exportAll = () => deps.download(exportFilename(new Date()), exportCstimer(solves));
+  const exportAll = () => deps.download(exportFilename(deps.today()), exportCstimer(solves));
 
   const format: TimeFormat = useMemo(
     () => ({ milli: settings.useMilli, format: settings.timeFormat }),
@@ -137,7 +134,6 @@ export function App({ deps }: { deps: AppDeps }) {
     const start = which === "current" ? solves.length - WINDOW[kind] : stats.bestAt[kind];
     if (stats[which][kind] !== null && start !== null && claimTimer()) setDialog({ type: "stats", kind, start });
   };
-  const windowSolves = (d: { kind: RoundKind; start: number }) => solves.slice(d.start, d.start + WINDOW[d.kind]);
 
   const last = stats.rows.at(-1);
   const previous = stats.rows.at(-2);
@@ -253,17 +249,14 @@ export function App({ deps }: { deps: AppDeps }) {
         />
       )}
       {dialog?.type === "stats" && (
-        <RoundStatsDialog
-          text={roundStatsText(windowSolves(dialog), dialog.kind, {
-            stats: statsOptions,
-            format,
-            printScr: settings.printScr,
-            printComment: settings.printComment,
-            printDate: settings.printDate,
-            today: deps.today(),
-          })}
+        <RoundDialog
+          round={dialog}
+          solves={solves}
+          settings={settings}
+          statsOptions={statsOptions}
+          format={format}
+          deps={deps}
           onCopy={copy}
-          onExportCsv={() => deps.download(csvFilename(new Date()), exportCsv(windowSolves(dialog), format))}
           onClose={() => setDialog(null)}
         />
       )}
