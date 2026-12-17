@@ -10,7 +10,7 @@ A personal 3x3 speedcubing timer in the style of csTimer: hold-and-release timin
 | `npm test`       | Run the tests once                                        |
 | `npm run check`  | Format check, lint, type check and tests (the CI command) |
 | `npm run format` | Format every file with Prettier                           |
-| `npm run build`  | Type check and build to `dist/`                           |
+| `npm run build`  | Lint, type check and build to `dist/`                     |
 
 Node 24 (see `.nvmrc`).
 
@@ -38,17 +38,17 @@ The domain folders are `timer`, `cube`, `stats`, `settings` and `formats`.
 
 Each rule is enforced by a check, and each check's error message names the fix. When you add a rule, add a row here.
 
-| Rule                                                                                             | Enforced by                                       |
-| ------------------------------------------------------------------------------------------------ | ------------------------------------------------- |
-| Code is formatted by Prettier (print width 120)                                                  | `npm run format:check`                            |
-| No likely bugs; React hooks follow the rules of hooks and list their dependencies                | oxlint `correctness` category and `react-hooks/*` |
-| No `any`, consistent type imports and array types, reasoned `@ts-expect-error` only              | oxlint `typescript/*` rules in `.oxlintrc.json`   |
-| Strict types, including unchecked index access                                                   | `tsc` with `tsconfig.json`                        |
-| Domain folders import no screen, drawing or browser code, and no React                           | `cubemetrics/layering`                            |
-| `platform/` imports no screen or drawing code; `viz/` imports no screen or browser code          | `cubemetrics/layering`                            |
-| cubing.js loads only through `import()` in `src/platform/browser.ts`                             | `cubemetrics/scramble-import`                     |
-| No comments in `src/` or `lint/`, except suppressions that state their reason                    | `cubemetrics/no-comments`                         |
-| Tests use the globals (`describe`, `it`, `expect`, `vi`) and never import from `vitest`          | oxlint `no-restricted-imports`                    |
-| Saved solves and settings that fail validation are dropped, and the stored format stays readable | `src/app/savedData.test.ts`                       |
+| Rule                                                                                             | Enforced by                                                                   |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Code is formatted by Prettier (print width 120)                                                  | `npm run format:check`                                                        |
+| No likely bugs; React hooks follow the rules of hooks and list their dependencies                | oxlint `correctness` category and `react-hooks/*`                             |
+| No `any`, consistent type imports and array types, reasoned `@ts-expect-error` only              | oxlint `typescript/*` rules in `.oxlintrc.json`                               |
+| Strict types, including unchecked index access; no Node globals in browser code                  | `tsc` with `tsconfig.json` (src) and `tsconfig.node.json` (lint, vite config) |
+| Domain folders import no screen, drawing or browser code, and no React                           | `cubemetrics/layering`                                                        |
+| `platform/` imports no screen or drawing code; `viz/` imports no screen or browser code          | `cubemetrics/layering`                                                        |
+| cubing.js loads only through `import()` in `src/platform/browser.ts`                             | `cubemetrics/scramble-import`                                                 |
+| No comments in `src/` or `lint/`, except suppressions that state their reason                    | `cubemetrics/no-comments`                                                     |
+| Tests use the globals (`describe`, `it`, `expect`, `vi`) and never import from `vitest`          | oxlint `no-restricted-imports`                                                |
+| Saved solves and settings that fail validation are dropped, and the stored format stays readable | `src/app/savedData.test.ts`                                                   |
 
 Exceptions go on the offending line with a reason: `// oxlint-disable-next-line <rule> -- <reason>`.
