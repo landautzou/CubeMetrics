@@ -1,0 +1,33 @@
+/// <reference types="vitest/config" />
+import { defineConfig } from "vite";
+import react from "@vitejs/plugin-react";
+
+export default defineConfig({
+  plugins: [react()],
+  // cubing.js starts its scramble search in a web worker; pre-bundling hides the
+  // worker file from it (404), so serve the package as-is.
+  optimizeDeps: { exclude: ["cubing"] },
+  worker: { format: "es" },
+  // Vite's preload helper touches `document`; chunks shared with cubing.js's
+  // scramble worker would crash it ("document is not defined") in production.
+  build: {
+    modulePreload: false,
+    rolldownOptions: {
+      output: {
+        // Keep the worker's imports out of the entry chunk, so loading them
+        // never runs the app's startup code inside the worker.
+        codeSplitting: {
+          groups: [
+            { name: "preload-helper", test: /preload-helper/ },
+            { name: "cubing", test: /node_modules[\\/]cubing/ },
+          ],
+        },
+      },
+    },
+  },
+  test: {
+    environment: "jsdom",
+    globals: true,
+    setupFiles: ["./src/test-setup.ts"],
+  },
+});

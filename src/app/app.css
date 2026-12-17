@@ -1,0 +1,107 @@
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; }
+body {
+  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  background: #f2f2ee;
+  color: #222;
+}
+
+.app {
+  display: grid;
+  height: 100vh;
+  grid-template-columns: 220px 1fr 320px;
+  grid-template-rows: auto 1fr;
+  grid-template-areas:
+    "scramble scramble scramble"
+    "best     timer    solves";
+}
+
+.scramble {
+  grid-area: scramble;
+  padding: 14px 20px;
+  font-size: 22px;
+  font-family: ui-monospace, Consolas, monospace;
+  text-align: center;
+  background: #e4e4dc;
+  border-bottom: 1px solid #cfcfc5;
+}
+
+.vs-best { grid-area: best; padding: 16px; border-right: 1px solid #cfcfc5; }
+.vs-best table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.vs-best th, .vs-best td { padding: 6px 4px; text-align: right; }
+.vs-best th[scope="row"] { text-align: left; font-weight: 600; }
+.vs-best thead th { font-weight: 400; color: #777; font-size: 13px; }
+
+.timer-area {
+  grid-area: timer;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  min-width: 0;
+}
+.time-row { display: flex; align-items: baseline; gap: 16px; }
+.time {
+  font-size: clamp(64px, 12vw, 160px);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  line-height: 1;
+}
+.time.cue-holding { color: #d32f2f; }
+.time.cue-ready { color: #2e7d32; }
+.diff { font-size: 28px; font-variant-numeric: tabular-nums; }
+.diff.faster { color: #2e7d32; }
+.diff.slower { color: #d32f2f; }
+.diff.same { color: #777; }
+
+.solve-actions { display: flex; gap: 6px; }
+.solve-actions button, .solve-detail button, .export {
+  font: inherit;
+  font-size: 14px;
+  padding: 3px 10px;
+  border: 1px solid #bbb;
+  border-radius: 4px;
+  background: #fff;
+  cursor: pointer;
+}
+
+.corner {
+  position: absolute;
+  right: 16px;
+  bottom: 16px;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 8px;
+}
+.inspection-toggle { font-size: 15px; user-select: none; }
+.cube-net {
+  display: grid;
+  grid-template-columns: repeat(12, 16px);
+  grid-template-rows: repeat(9, 16px);
+  gap: 2px;
+}
+.net-face { display: grid; grid-template-columns: repeat(3, 1fr); grid-template-rows: repeat(3, 1fr); gap: 2px; }
+.sticker { border: 1px solid #333; border-radius: 2px; }
+
+.solves {
+  grid-area: solves;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid #cfcfc5;
+  padding: 12px;
+  gap: 8px;
+}
+.summary { display: flex; flex-direction: column; gap: 4px; font-variant-numeric: tabular-nums; }
+.summary .export { align-self: flex-start; }
+.solve-detail { padding: 8px; background: #fff; border: 1px solid #cfcfc5; border-radius: 4px; display: flex; flex-direction: column; gap: 6px; }
+.solve-detail small { display: block; color: #666; font-family: ui-monospace, Consolas, monospace; }
+.solve-list-head, .solve-list-scroll table { width: 100%; border-collapse: collapse; table-layout: fixed; }
+.solve-list-head th { text-align: right; padding: 4px 6px; color: #777; font-weight: 400; font-size: 13px; border-bottom: 1px solid #cfcfc5; }
+.solve-list-scroll { flex: 1; overflow-y: auto; min-height: 0; }
+.solve-list-scroll td { text-align: right; padding: 4px 6px; font-variant-numeric: tabular-nums; cursor: pointer; }
+.solve-list-scroll tr:hover, .solve-list-scroll tr.selected { background: #e4e4dc; }
+.solve-list-head th:first-child, .solve-list-scroll td:first-child { width: 48px; color: #888; }
