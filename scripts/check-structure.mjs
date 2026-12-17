@@ -1,0 +1,84 @@
+// Layering check for src/. Each folder may import only what its rule allows.
+// Run by `npm run typecheck`; a violation fails the build with a message that
+// names the folder to import from instead.
+import { readdirSync, readFileSync, statSync } from "node:fs";
+import { join, posix, relative, sep } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const DOMAIN = ["timer", "cube", "stats", "parsing"];
+
+/** Which folders each rule forbids, and why in the message it prints. */
+const RULES = [
+  {
+    folders: DOMAIN,
+    forbid: ["app", "viz", "platform"],
+    message: (folder, target) =>
+      `${folder}/ is pure logic and must not import from ${target}/. Move the shared code into a domain folder (timer, cube, stats or parsing), or take the value as a parameter from app/.`,
+  },
+  {
+    folders: ["platform"],
+    forbid: ["app", "viz"],
+    message: (folder, target) =>
+      `${folder}/ is browser glue and must not import from ${target}/. Give the screen what it needs through AppDeps in main.tsx.`,
+  },
+  {
+    folders: ["viz"],
+    forbid: ["app", "platform"],
+    message: (folder, target) =>
+      `${folder}/ draws what it is given and must not import from ${target}/. Take the values as props from app/; shared formatting belongs in stats/.`,
+  },
+];
+
+const PURE_FOLDERS = DOMAIN;
+
+function walk(dir) {
+  return readdirSync(dir).flatMap((name) => {
+    const path = join(dir, name);
+    return statSync(path).isDirectory() ? walk(path) : /\.(ts|tsx)$/.test(name) ? [path] : [];
+  });
+}
+
+const IMPORT = /(?:\bimport\s[^'"`;]*?\sfrom\s*|\bexport\s[^'"`;]*?\sfrom\s*|\bimport\s*\(\s*|\bimport\s*)["']([^"']+)["']/g;
+
+/** Every violation under srcDir, as { file, line, message }. */
+export function checkStructure(srcDir) {
+  const violations = [];
+  for (const file of walk(srcDir)) {
+    const rel = relative(srcDir, file).split(sep).join("/");
+    const folder = rel.includes("/") ? rel.split("/")[0] : null;
+    const text = readFileSync(file, "utf8");
+    for (const match of text.matchAll(IMPORT)) {
+      const spec = match[1];
+      const line = text.slice(0, match.index).split("\n").length;
+      const problem = problemFor(folder, rel, spec);
+      if (problem) violations.push({ file: rel, line, message: problem });
+    }
+  }
+  return violations;
+}
+
+function problemFor(folder, rel, spec) {
+  if (!spec.startsWith(".")) {
+    if (folder && PURE_FOLDERS.includes(folder) && (spec === "react" || spec.startsWith("react/"))) {
+      return `${folder}/ is pure logic and must not import react. Keep the React code in app/ or viz/ and call the pure function from there.`;
+    }
+    return null;
+  }
+  const target = posix.normalize(posix.join(posix.dirname(rel), spec));
+  if (target.startsWith("..")) return null;
+  const targetFolder = target.includes("/") ? target.split("/")[0] : null;
+  if (!folder || !targetFolder) return null;
+  for (const rule of RULES) {
+    if (rule.folders.includes(folder) && rule.forbid.includes(targetFolder)) return rule.message(folder, targetFolder);
+  }
+  return null;
+}
+
+const isMain = process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1];
+if (isMain) {
+  const srcDir = fileURLToPath(new URL("../src", import.meta.url));
+  const violations = checkStructure(srcDir);
+  for (const v of violations) console.error(`src/${v.file}:${v.line}: ${v.message}`);
+  if (violations.length) process.exit(1);
+  console.log("structure: ok");
+}
