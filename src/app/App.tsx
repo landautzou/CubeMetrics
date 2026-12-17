@@ -1,10 +1,15 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
-import { computeStats, type Measures, type Penalty, type Solve } from "../stats/stats";
+import { computeStats, type Penalty, type Solve } from "../stats/stats";
 import { initialTimer, step, view, type TimerEvent, type TimerState } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
-import { CubeNet } from "./CubeNet";
+import { CubeNet } from "../viz/CubeNet";
+import { SolvePopup } from "../viz/SolvePopup";
+import { SolveList } from "../viz/SolveList";
+import { StatsPanel } from "../viz/StatsPanel";
+import { TimeDisplay } from "../viz/TimeDisplay";
+import { Topbar } from "../viz/Topbar";
 import { exportCstimer } from "../export/cstimer";
-import { formatAverage, formatDate, formatDiff, formatSingle, formatSolve } from "./format";
+import { formatDiff, formatSolve } from "./format";
 
 export interface AppDeps {
   /** Milliseconds from a monotonic clock. */
@@ -127,6 +132,9 @@ export function App({ deps }: { deps: AppDeps }) {
     setSolves((prev) => prev.filter((_, i) => i !== index));
     setSelected(null);
   };
+  const selectSolve = (index: number) => {
+    if (timer.phase === "idle") setSelected(index);
+  };
 
   // Renders run every 30ms while timing; only recompute when solves change.
   const stats = useMemo(() => computeStats(solves), [solves]);
@@ -141,81 +149,15 @@ export function App({ deps }: { deps: AppDeps }) {
 
   return (
     <div className="app">
-      <header className="topbar">
-        <div className="scramble">{scramble ?? "generating scramble…"}</div>
-        <div className="tools">
-          <button
-            type="button"
-            className="tool-button"
-            onClick={() => deps.download(exportFilename(new Date()), exportCstimer(solves))}
-          >
-            Export
-          </button>
-          <label className="inspection-toggle">
-            <input type="checkbox" checked={inspection} onChange={(e) => setInspection(e.target.checked)} />
-            Inspection
-          </label>
-        </div>
-      </header>
+      <Topbar
+        scramble={scramble}
+        inspection={inspection}
+        onInspection={setInspection}
+        onExport={() => deps.download(exportFilename(new Date()), exportCstimer(solves))}
+      />
       <aside className="stats" aria-label="Statistics">
-        <table className="vs-best" data-testid="vs-best">
-          <thead>
-            <tr>
-              <th />
-              <th scope="col">current</th>
-              <th scope="col">best</th>
-            </tr>
-          </thead>
-          <tbody>
-            {MEASURES.map(([key, label]) => (
-              <tr key={key}>
-                <th scope="row">{label}</th>
-                <td>{key === "single" ? formatSingleOrDash(stats.current.single) : formatAverage(stats.current[key])}</td>
-                <td>{key === "single" ? formatSingleOrDash(stats.best.single) : formatAverage(stats.best[key])}</td>
-              </tr>
-            ))}
-          </tbody>
-        </table>
-        <div className="summary">
-          <div>
-            solves: <span data-testid="count">{stats.count}</span>
-          </div>
-          <div>
-            mean: <span data-testid="mean">{formatAverage(stats.mean)}</span>
-          </div>
-        </div>
-        <div className="solve-list">
-          <table className="solve-list-head">
-            <thead>
-              <tr>
-                <th>#</th>
-                <th>time</th>
-                <th>ao5</th>
-                <th>ao12</th>
-              </tr>
-            </thead>
-          </table>
-          <div className="solve-list-scroll">
-            <table data-testid="solve-list">
-              <tbody>
-                {solves
-                  .map((solve, i) => (
-                    <tr
-                      key={i}
-                      onClick={() => timer.phase === "idle" && setSelected(i)}
-                      className={selected === i ? "selected" : undefined}
-                    >
-                      <td>{i + 1}</td>
-                      <td>{formatSolve(solve)}</td>
-                      <td>{formatAverage(stats.rows[i]!.ao5)}</td>
-                      <td>{formatAverage(stats.rows[i]!.ao12)}</td>
-                    </tr>
-                  ))
-                  .reverse()}
-              </tbody>
-            </table>
-          </div>
-        </div>
+        <StatsPanel stats={stats} />
+        <SolveList solves={solves} stats={stats} selected={selected} onSelect={selectSolve} />
       </aside>
       <main className="timer-area">
         <div className="time-row">
@@ -284,74 +226,4 @@ function loadSolves(storage: AppDeps["storage"]): Solve[] {
   } catch {
     return [];
   }
-}
-
-const MEASURES: [keyof Measures, string][] = [
-  ["single", "time"],
-  ["mo3", "mo3"],
-  ["ao5", "ao5"],
-  ["ao12", "ao12"],
-  ["ao100", "ao100"],
-];
-
-const formatSingleOrDash = (ms: number | null) => (ms === null ? "–" : formatSingle(ms));
-
-/** Digits in the seven-segment face; words ("solve", "DNF") and a +2's "+" in the 14-segment one. */
-function TimeDisplay({ text, cue }: { text: string; cue: string }) {
-  const time = /^([\d:.]+)(\+?)$/.exec(text);
-  return (
-    <div className={`time cue-${cue}${time ? "" : " word"}`} data-testid="time">
-      {time ? (
-        <>
-          {time[1]}
-          {time[2] && <span className="word">{time[2]}</span>}
-        </>
-      ) : (
-        text
-      )}
-    </div>
-  );
-}
-
-function SolvePopup(props: {
-  number: number;
-  solve: Solve;
-  onPenalty: (p: Penalty) => void;
-  onDelete: () => void;
-  onRetry: () => void;
-  onClose: () => void;
-}) {
-  const { number, solve } = props;
-  return (
-    <div className="backdrop" onClick={props.onClose}>
-      <div role="dialog" aria-modal="true" aria-label={`Solve ${number}`} className="popup" onClick={(e) => e.stopPropagation()}>
-        <div className="popup-title">
-          <strong>#{number}</strong>
-          <span data-testid="popup-time">{formatSolve(solve)}</span>
-        </div>
-        <div className="popup-penalties">
-          <div role="group" aria-label="Penalty">
-            {(["OK", "+2", "DNF"] as const).map((p) => (
-              <button key={p} type="button" className="link" aria-pressed={solve.penalty === p} onClick={() => props.onPenalty(p)}>
-                {p}
-              </button>
-            ))}
-          </div>
-          <button type="button" className="link delete" aria-label="Delete" title="Delete this solve" onClick={props.onDelete}>
-            X
-          </button>
-        </div>
-        <div className="popup-scramble">{solve.scramble}</div>
-        <div className="popup-date">{formatDate(solve.date)}</div>
-        <div className="popup-actions">
-          <button type="button" className="link" onClick={props.onRetry}>
-            Retry
-          </button>
-          <button type="button" className="link" data-testid="popup-ok" onClick={props.onClose}>
-            OK
-          </button>
-        </div>
-      </div>
-    </div>
-  );
 }
