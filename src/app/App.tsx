@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { computeStats, statTime, WINDOW, type Measures, type Penalty, type Solve } from "../stats/stats";
-import { initialTimer, step, view, type TimerEvent, type TimerOptions, type TimerState } from "../timer/timer";
+import { view } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
 import { exportCstimer } from "../export/cstimer";
@@ -16,6 +16,9 @@ import { SolvePopup } from "../viz/SolvePopup";
 import { RoundStatsDialog } from "../viz/RoundStatsDialog";
 import { OptionDialog } from "../viz/OptionDialog";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "./format";
+import { save } from "./persistence";
+import { useSolves } from "./useSolves";
+import { useTimer } from "./useTimer";
 
 export interface AppDeps {
   /** Milliseconds from a monotonic clock. */
@@ -42,11 +45,9 @@ type Dialog =
 const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
 export function App({ deps }: { deps: AppDeps }) {
-  const [solves, setSolves] = useState<Solve[]>(() => loadSolves(deps.storage));
+  const { solves, add: addSolve, edit: editSolve, remove: removeSolve } = useSolves(deps.storage);
   const [settings, setSettings] = useState<Settings>(() => loadSettings(deps.storage));
   const [scramble, setScramble] = useState<string | null>(null);
-  const [timer, setTimer] = useState<TimerState>(initialTimer);
-  const [, setFrame] = useState(0);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState<string | null>(null);
@@ -55,7 +56,6 @@ export function App({ deps }: { deps: AppDeps }) {
   const [randomFont] = useState(() => TIMER_FONTS[Math.floor(Math.random() * TIMER_FONTS.length)]!);
 
   // The window listeners read these; refs keep them current without re-subscribing.
-  const timerRef = useRef(timer);
   const scrambleRef = useRef(scramble);
   scrambleRef.current = scramble;
   const settingsRef = useRef(settings);
@@ -63,7 +63,6 @@ export function App({ deps }: { deps: AppDeps }) {
   const openRef = useRef({ dialog, menu });
   openRef.current = { dialog, menu };
 
-  useEffect(() => save(deps.storage, SOLVES_KEY, JSON.stringify(solves)), [solves, deps]);
   useEffect(() => save(deps.storage, SETTINGS_KEY, JSON.stringify(settings)), [settings, deps]);
 
   // cstimer's sizing: the root font is 2vh, times the zoom.
@@ -90,44 +89,14 @@ export function App({ deps }: { deps: AppDeps }) {
 
   useEffect(newScramble, [newScramble]);
 
-  const dispatch = useCallback(
-    (event: TimerEvent) => {
-      const s = settingsRef.current;
-      const options: TimerOptions = {
-        inspection: s.useIns === "n" ? "off" : s.useIns,
-        holdMs: Number(s.holdTime) * 1000,
-        stopKey: s.stopKey,
-      };
-      const out = step(timerRef.current, event, options);
-      timerRef.current = out.state;
-      setTimer(out.state);
-      for (const effect of out.effects) {
-        if (effect.type === "voice" && s.voice !== "none") deps.speak(`${effect.seconds} seconds`, s.voice, s.volume);
-        if (effect.type === "finish") {
-          const solve: Solve = {
-            ms: effect.ms,
-            penalty: effect.penalty,
-            scramble: scrambleRef.current ?? "",
-            date: Math.floor(Date.now() / 1000),
-          };
-          setSolves((prev) => [...prev, solve]);
-          newScramble();
-        }
-      }
+  const onFinish = useCallback(
+    (ms: number, penalty: Penalty) => {
+      addSolve({ ms, penalty, scramble: scrambleRef.current ?? "", date: Math.floor(Date.now() / 1000) });
+      newScramble();
     },
-    [newScramble, deps],
+    [addSolve, newScramble],
   );
-
-  // While the timer is doing anything, tick so the clock redraws and the voice alerts fire.
-  const active = timer.phase !== "idle";
-  useEffect(() => {
-    if (!active) return;
-    const id = setInterval(() => {
-      dispatch({ type: "tick", at: deps.now() });
-      setFrame((n) => n + 1);
-    }, 30);
-    return () => clearInterval(id);
-  }, [active, dispatch, deps]);
+  const { timer, timerRef, dispatch } = useTimer(deps, settings, onFinish);
 
   useEffect(() => {
     // One rule for everything that can be open: while the menu or a dialog is
@@ -173,10 +142,8 @@ export function App({ deps }: { deps: AppDeps }) {
     };
   }, [dispatch, deps]);
 
-  const editSolve = (index: number, patch: Partial<Solve>) =>
-    setSolves((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s)));
   const remove = (index: number) => {
-    setSolves((prev) => prev.filter((_, i) => i !== index));
+    removeSolve(index);
     setDialog(null);
   };
   /**
@@ -393,37 +360,3 @@ function exportFilename(d: Date): string {
   return `cstimer_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`;
 }
 
-const SOLVES_KEY = "cubemetrics.solves";
-
-const PENALTIES: readonly unknown[] = ["OK", "+2", "DNF"] satisfies Penalty[];
-
-function isSolve(value: unknown): value is Solve {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.ms === "number" &&
-    Number.isFinite(v.ms) &&
-    PENALTIES.includes(v.penalty) &&
-    typeof v.scramble === "string" &&
-    typeof v.date === "number" &&
-    (v.comment === undefined || typeof v.comment === "string")
-  );
-}
-
-/** Storage can be full or blocked (private browsing); keep the session running either way. */
-function save(storage: AppDeps["storage"], key: string, value: string) {
-  try {
-    storage.setItem(key, value);
-  } catch {
-    // nothing to do: the data stays in memory for this session
-  }
-}
-
-function loadSolves(storage: AppDeps["storage"]): Solve[] {
-  try {
-    const parsed: unknown = JSON.parse(storage.getItem(SOLVES_KEY) ?? "[]");
-    return Array.isArray(parsed) ? parsed.filter(isSolve) : [];
-  } catch {
-    return [];
-  }
-}
