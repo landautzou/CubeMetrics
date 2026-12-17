@@ -4,8 +4,8 @@ import { download } from "./download";
 describe("download", () => {
   beforeEach(() => {
     vi.useFakeTimers();
-    URL.createObjectURL = vi.fn(() => "blob:saved-file");
-    URL.revokeObjectURL = vi.fn();
+    URL.createObjectURL = vi.fn<typeof URL.createObjectURL>(() => "blob:saved-file");
+    URL.revokeObjectURL = vi.fn<typeof URL.revokeObjectURL>();
   });
 
   afterEach(() => {

@@ -20,7 +20,7 @@ describe("speak", () => {
     const synth = {
       getVoices: () => voices,
       addEventListener: (_: string, handler: () => void) => (onVoicesChanged = handler),
-      cancel: vi.fn(),
+      cancel: vi.fn<() => void>(),
       speak: vi.fn<(u: FakeUtterance) => void>(),
     };
     vi.stubGlobal("speechSynthesis", synth);

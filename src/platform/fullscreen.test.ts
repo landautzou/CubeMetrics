@@ -8,7 +8,7 @@ describe("toggleFullscreen", () => {
   });
 
   it("stays as it is when the browser refuses to go fullscreen", async () => {
-    const request = vi.fn(() => Promise.reject(new Error("not allowed in this frame")));
+    const request = vi.fn<() => Promise<void>>(() => Promise.reject(new Error("not allowed in this frame")));
     document.documentElement.requestFullscreen = request;
 
     expect(() => toggleFullscreen()).not.toThrow();

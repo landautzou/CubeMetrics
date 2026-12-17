@@ -52,7 +52,7 @@ const PALETTES = (
   "#000#fff#ccc#ddd#555#fff#888 #fff#227#9c3#563#580#dad#000 #9aa#023#034#b80#28d#678#034 #678#ffe#eed#ffe#28d#678#eed"
 )
   .split(" ")
-  .map((p) => p.match(/#[0-9a-f]{3}/gi)!.map((c) => "#" + [...c.slice(1)].map((x) => x + x).join("")));
+  .map((p) => p.match(/#[0-9a-f]{3}/gi)!.map((c) => "#" + c.slice(1).replace(/./g, "$&$&")));
 export const THEME_NAMES = [
   "Style 1",
   "Style 2",
