@@ -179,17 +179,26 @@ export function App({ deps }: { deps: AppDeps }) {
     setSolves((prev) => prev.filter((_, i) => i !== index));
     setDialog(null);
   };
-  /** A row opens its popup in every phase but a running solve; a hold or inspection is cancelled first. */
+  /**
+   * Before anything opens over the timer: refused while a solve runs (keys
+   * couldn't stop it behind a dialog); a hold, arming or inspection is
+   * cancelled, as Escape would.
+   */
+  const claimTimer = useCallback(() => {
+    const phase = timerRef.current.phase;
+    if (phase === "solving") return false;
+    if (phase !== "idle") dispatch({ type: "escape", at: deps.now() });
+    return true;
+  }, [dispatch, deps]);
   const openSolve = useCallback(
     (index: number) => {
-      const phase = timerRef.current.phase;
-      if (phase === "solving") return;
-      if (phase !== "idle") dispatch({ type: "escape", at: deps.now() });
-      setDialog({ type: "solve", index });
+      if (claimTimer()) setDialog({ type: "solve", index });
     },
-    [dispatch, deps],
+    [claimTimer],
   );
   const toggleSort = useCallback((col: SortKey) => setSort((s) => (s === col ? null : col)), []);
+  // A refused clipboard (no permission, page not focused) just copies nothing.
+  const copy = (text: string) => void deps.clipboard(text).catch(() => {});
   const exportAll = () => deps.download(exportFilename(new Date()), exportCstimer(solves));
 
   const format: TimeFormat = useMemo(
@@ -211,7 +220,7 @@ export function App({ deps }: { deps: AppDeps }) {
 
   const openStats = (kind: keyof Measures, which: "current" | "best") => {
     const start = which === "current" ? solves.length - WINDOW[kind] : stats.bestAt[kind];
-    if (stats[which][kind] !== null && start !== null) setDialog({ type: "stats", kind, start });
+    if (stats[which][kind] !== null && start !== null && claimTimer()) setDialog({ type: "stats", kind, start });
   };
   const windowSolves = (d: { kind: RoundKind; start: number }) => solves.slice(d.start, d.start + WINDOW[d.kind]);
 
@@ -246,7 +255,7 @@ export function App({ deps }: { deps: AppDeps }) {
 
   return (
     <div className="cm" style={vars} data-testid="app" onClick={() => setMenu(false)}>
-      <Topbar scramble={scramble} settings={settings} style={hide} menuOpen={menu} onMenu={() => setMenu((m) => !m)} />
+      <Topbar scramble={scramble} settings={settings} style={hide} menuOpen={menu} onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))} />
       {menu && (
         <Menu
           onExport={() => {
@@ -308,7 +317,7 @@ export function App({ deps }: { deps: AppDeps }) {
           onPenalty={(penalty: Penalty) => editSolve(dialog.index, { penalty })}
           onComment={(comment) => editSolve(dialog.index, { comment })}
           onDelete={() => remove(dialog.index)}
-          onCopy={(text) => void deps.clipboard(text)}
+          onCopy={copy}
           onOpenUrl={deps.openUrl}
           onOneSolve={() => setDialog({ type: "stats", kind: "single", start: dialog.index })}
           onRetry={() => {
@@ -328,7 +337,7 @@ export function App({ deps }: { deps: AppDeps }) {
             printDate: settings.printDate,
             today: deps.today(),
           })}
-          onCopy={(text) => void deps.clipboard(text)}
+          onCopy={copy}
           onExportCsv={() => deps.download(csvFilename(new Date()), exportCsv(windowSolves(dialog), format))}
           onClose={() => setDialog(null)}
         />

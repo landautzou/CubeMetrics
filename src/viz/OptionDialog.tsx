@@ -82,23 +82,8 @@ export function OptionDialog(props: {
             </select>
           </label>
         );
-      case "stepper": {
-        const n = value as number;
-        const clamp = (x: number) => Math.min(row.max, Math.max(row.min, Math.round(x)));
-        return (
-          <>
-            {row.label}{" "}
-            <input type="button" value="-" aria-label={`${row.label} -`} onClick={() => set(row.key, clamp(n - 1))} />
-            <input
-              type="text"
-              aria-label={row.label}
-              value={n}
-              onChange={(e) => set(row.key, clamp(Number(e.target.value) || row.min))}
-            />
-            <input type="button" value="+" aria-label={`${row.label} +`} onClick={() => set(row.key, clamp(n + 1))} />
-          </>
-        );
-      }
+      case "stepper":
+        return <Stepper row={row} value={value as number} onChange={(n) => set(row.key, n)} />;
       case "color":
         return (
           <label>
@@ -185,5 +170,40 @@ export function OptionDialog(props: {
         <input type="button" value="EXPORT" onClick={props.onExport} />
       </div>
     </div>
+  );
+}
+
+/**
+ * A number with − / +. Typing keeps a draft, so the box can be cleared and
+ * retyped; a whole number in range applies at once, anything else is
+ * clamped (or dropped) when the box loses focus or Enter is pressed.
+ */
+function Stepper({ row, value, onChange }: { row: Extract<OptionRow, { kind: "stepper" }>; value: number; onChange: (n: number) => void }) {
+  const [draft, setDraft] = useState<string | null>(null);
+  const clamp = (x: number) => Math.min(row.max, Math.max(row.min, Math.round(x)));
+  const commit = () => {
+    if (draft === null) return;
+    const n = Number(draft);
+    if (draft.trim() && Number.isFinite(n)) onChange(clamp(n));
+    setDraft(null);
+  };
+  return (
+    <>
+      {row.label}{" "}
+      <input type="button" value="-" aria-label={`${row.label} -`} onClick={() => onChange(clamp(value - 1))} />
+      <input
+        type="text"
+        aria-label={row.label}
+        value={draft ?? String(value)}
+        onChange={(e) => {
+          setDraft(e.target.value);
+          const n = Number(e.target.value);
+          if (e.target.value.trim() && Number.isInteger(n) && n >= row.min && n <= row.max) onChange(n);
+        }}
+        onBlur={commit}
+        onKeyDown={(e) => e.key === "Enter" && commit()}
+      />
+      <input type="button" value="+" aria-label={`${row.label} +`} onClick={() => onChange(clamp(value + 1))} />
+    </>
   );
 }
