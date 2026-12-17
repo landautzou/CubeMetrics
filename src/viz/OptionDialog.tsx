@@ -1,0 +1,189 @@
+import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { OPTION_TABS, themeColors, type OptionRow, type Settings, type Tab } from "../settings/settings";
+
+const COLOR_KEYS = new Set(["cFont", "cBg", "cBoard", "cButton", "cLink", "cPb", "cTimer"]);
+
+/**
+ * cstimer's OPTION dialog: tabs on the left jump to their section in one
+ * scrolling panel and follow the scroll. Every change applies at once.
+ */
+export function OptionDialog(props: {
+  settings: Settings;
+  onChange: (patch: Partial<Settings>) => void;
+  onReset: () => void;
+  onExport: () => void;
+  onFullscreen: () => void;
+  onClose: () => void;
+}) {
+  const { settings } = props;
+  const [active, setActive] = useState<Tab>("global");
+  const [help, setHelp] = useState<string | null>(null);
+  const panel = useRef<HTMLDivElement>(null);
+  const heads = useRef<Partial<Record<Tab, HTMLTableRowElement | null>>>({});
+  // While a tab click scrolls the panel, the scroll must not move the active tab.
+  const jumping = useRef(false);
+
+  /** A section header's position inside the scrolling panel. */
+  const headTop = (tab: Tab) => {
+    const p = panel.current!;
+    return heads.current[tab]!.getBoundingClientRect().top - p.getBoundingClientRect().top + p.scrollTop;
+  };
+  const jump = (tab: Tab) => {
+    jumping.current = true;
+    // No scrollend arrives if the panel can't move; don't stay stuck.
+    setTimeout(() => (jumping.current = false), 1000);
+    panel.current?.scrollTo?.({ top: headTop(tab), behavior: "smooth" });
+    setActive(tab);
+  };
+  useLayoutEffect(() => {
+    panel.current?.scrollTo?.({ top: 0 });
+  }, []);
+  const onScroll = () => {
+    if (jumping.current) return;
+    const p = panel.current!;
+    let current: Tab = "global";
+    for (const { tab } of OPTION_TABS) if (headTop(tab) <= p.scrollTop + 4) current = tab;
+    // At the very bottom the last section can't reach the top; it is still the one in view.
+    if (p.scrollTop > 0 && p.scrollTop + p.clientHeight >= p.scrollHeight - 2) current = OPTION_TABS.at(-1)!.tab;
+    setActive(current);
+  };
+
+  // A colour picked by hand means the theme is no longer a built-in one.
+  const set = (key: keyof Settings, value: unknown) =>
+    props.onChange({ [key]: value, ...(COLOR_KEYS.has(key) ? { theme: "manual" } : {}) } as Partial<Settings>);
+
+  const control = (row: OptionRow): ReactNode => {
+    const value = settings[row.key];
+    switch (row.kind) {
+      case "check":
+        return (
+          <label>
+            <input type="checkbox" checked={value as boolean} onChange={(e) => set(row.key, e.target.checked)} />
+            {row.label}
+          </label>
+        );
+      case "select":
+        return (
+          <label>
+            {row.label}{" "}
+            <select
+              value={String(value)}
+              onChange={(e) =>
+                row.key === "theme" && e.target.value !== "manual"
+                  ? props.onChange({ theme: e.target.value, ...themeColors(Number(e.target.value)) })
+                  : set(row.key, e.target.value)
+              }
+            >
+              {row.choices.map(([v, label]) => (
+                <option key={v} value={v}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
+        );
+      case "stepper": {
+        const n = value as number;
+        const clamp = (x: number) => Math.min(row.max, Math.max(row.min, Math.round(x)));
+        return (
+          <>
+            {row.label}{" "}
+            <input type="button" value="-" aria-label={`${row.label} -`} onClick={() => set(row.key, clamp(n - 1))} />
+            <input
+              type="text"
+              aria-label={row.label}
+              value={n}
+              onChange={(e) => set(row.key, clamp(Number(e.target.value) || row.min))}
+            />
+            <input type="button" value="+" aria-label={`${row.label} +`} onClick={() => set(row.key, clamp(n + 1))} />
+          </>
+        );
+      }
+      case "color":
+        return (
+          <label>
+            {row.label} <input type="color" value={value as string} onChange={(e) => set(row.key, e.target.value)} />
+          </label>
+        );
+      case "colors":
+        return (
+          <>
+            {row.label}{" "}
+            {settings.cTimer.map((c, i) => (
+              <input
+                key={i}
+                type="color"
+                aria-label={`Timer colour ${i + 1}`}
+                value={c}
+                onChange={(e) => set("cTimer", settings.cTimer.map((x, j) => (j === i ? e.target.value : x)))}
+              />
+            ))}
+          </>
+        );
+    }
+  };
+
+  return (
+    <div className="cm-dialog cm-dialog-option" role="dialog" aria-modal="true" aria-label="OPTION">
+      <button type="button" className="cm-corner cm-linkbtn" aria-label="Fullscreen" title="Fullscreen" onClick={props.onFullscreen}>
+        ⇱
+      </button>
+      <div className="cm-title">OPTION</div>
+      <div className="cm-option-body">
+        <div className="cm-tabs">
+          {OPTION_TABS.map(({ tab }) => (
+            <div key={tab} className={`cm-tab${active === tab ? " cm-tab-on" : ""}`} onClick={() => jump(tab)}>
+              {tab}
+            </div>
+          ))}
+        </div>
+        <div
+          className="cm-tab-value"
+          ref={panel}
+          onScroll={onScroll}
+          onScrollEnd={() => (jumping.current = false)}
+          onWheel={() => (jumping.current = false)}
+        >
+          <table className="cm-opttable">
+            {OPTION_TABS.map(({ tab, icon, title, rows }) => (
+              <tbody key={tab}>
+                <tr ref={(el) => void (heads.current[tab] = el)}>
+                  <th>
+                    <span className="icon" aria-hidden="true">
+                      {icon}
+                    </span>{" "}
+                    {title}
+                  </th>
+                </tr>
+                {rows.map((row, i) => {
+                  const id = `${tab}-${i}`;
+                  return (
+                    <tr key={id} className={i % 2 ? "" : "cm-shade"}>
+                      <td>
+                        {control(row)}
+                        {row.help && (
+                          <>
+                            {" "}
+                            <button type="button" className="cm-linkbtn cm-link" onClick={() => setHelp(help === id ? null : id)}>
+                              [?]
+                            </button>
+                          </>
+                        )}
+                        {help === id && <div className="cm-help">{row.help}</div>}
+                      </td>
+                    </tr>
+                  );
+                })}
+              </tbody>
+            ))}
+          </table>
+        </div>
+      </div>
+      <div className="cm-buttons">
+        <input type="button" value="OK" onClick={props.onClose} />
+        <input type="button" value="Reset" onClick={props.onReset} />
+        <input type="button" value="EXPORT" onClick={props.onExport} />
+      </div>
+    </div>
+  );
+}

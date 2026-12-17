@@ -1,46 +1,70 @@
-import type { Solve, Stats } from "../stats/stats";
-import { formatAverage, formatSolve } from "../app/format";
+import { memo } from "react";
+import type { Row, Solve } from "../stats/stats";
+import type { SortKey } from "../stats/query";
+import { formatAverage, formatSolve, type TimeFormat } from "../app/format";
 
-/** Newest solve first; clicking a row calls onSelect with that solve's index in the session. */
-export function SolveList({
-  solves,
-  stats,
-  selected,
-  onSelect,
-}: {
+/**
+ * The solve table: a magnifying glass that opens the search box, sortable
+ * time / ao5 / ao12 headers, and one row per shown solve. Memoised, because
+ * the timer re-renders the page every 30 ms while it runs.
+ */
+export const SolveList = memo(function SolveList(props: {
   solves: Solve[];
-  stats: Stats;
-  selected: number | null;
-  onSelect: (index: number) => void;
+  rows: Row[];
+  /** Solve indices to show, in order. */
+  order: number[];
+  pbs: Set<number>;
+  format: TimeFormat;
+  search: string | null;
+  sort: SortKey;
+  onSearch: (query: string | null) => void;
+  onSort: (col: SortKey) => void;
+  onOpen: (index: number) => void;
 }) {
+  const { solves, rows, format, search, sort } = props;
   return (
-    <div className="solve-list">
-      <table className="solve-list-head">
+    <div className="cm-list">
+      <table className="cm-times">
         <thead>
           <tr>
-            <th>#</th>
-            <th>time</th>
-            <th>ao5</th>
-            <th>ao12</th>
+            <th className="cm-search-cell">
+              <button type="button" className="cm-linkbtn" aria-label="Search solves" title="Search solves" onClick={() => props.onSearch(search === null ? "" : null)}>
+                ⌕
+              </button>
+            </th>
+            {(["time", "ao5", "ao12"] as const).map((col) => (
+              <th key={col} scope="col" className={`cm-click${sort === col ? " cm-sorted" : ""}`} onClick={() => props.onSort(col)}>
+                {col}
+                {sort === col && <span className="cm-sort-mark">▴</span>}
+              </th>
+            ))}
           </tr>
+          {search !== null && (
+            <tr className="cm-search-row">
+              <th colSpan={4}>
+                <input
+                  type="search"
+                  autoFocus
+                  value={search}
+                  placeholder="#, time, DNF, scramble, date…"
+                  onChange={(e) => props.onSearch(e.target.value)}
+                />
+                <span className="cm-search-count">{props.order.length}</span>
+              </th>
+            </tr>
+          )}
         </thead>
+        <tbody data-testid="solve-list">
+          {props.order.map((i) => (
+            <tr key={i} onClick={() => props.onOpen(i)}>
+              <td>{i + 1}</td>
+              <td className={props.pbs.has(i) ? "cm-pb" : undefined}>{formatSolve(solves[i]!, format)}</td>
+              <td>{formatAverage(rows[i]!.ao5, format)}</td>
+              <td>{formatAverage(rows[i]!.ao12, format)}</td>
+            </tr>
+          ))}
+        </tbody>
       </table>
-      <div className="solve-list-scroll">
-        <table data-testid="solve-list">
-          <tbody>
-            {solves
-              .map((solve, i) => (
-                <tr key={i} onClick={() => onSelect(i)} className={selected === i ? "selected" : undefined}>
-                  <td>{i + 1}</td>
-                  <td>{formatSolve(solve)}</td>
-                  <td>{formatAverage(stats.rows[i]!.ao5)}</td>
-                  <td>{formatAverage(stats.rows[i]!.ao12)}</td>
-                </tr>
-              ))
-              .reverse()}
-          </tbody>
-        </table>
-      </div>
     </div>
   );
-}
+});

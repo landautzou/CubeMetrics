@@ -1,11 +1,16 @@
-import { initialTimer, step, view, type Effect, type TimerEvent, type TimerState } from "./timer";
+import { initialTimer, step, view, type Effect, type TimerEvent, type TimerOptions, type TimerState } from "./timer";
+import { DEFAULT_FORMAT } from "../app/format";
 
-/** Feed events in order; collect every effect. */
-function run(events: TimerEvent[], inspection: boolean, from: TimerState = initialTimer) {
+const DEFAULT_OPTIONS: TimerOptions = { inspection: "off", holdMs: 300, stopKey: "any" };
+
+/** Feed events in order; collect every effect. `true` means inspection that starts on release. */
+function run(events: TimerEvent[], options: boolean | Partial<TimerOptions>, from: TimerState = initialTimer) {
+  const opts: TimerOptions =
+    typeof options === "boolean" ? { ...DEFAULT_OPTIONS, inspection: options ? "up" : "off" } : { ...DEFAULT_OPTIONS, ...options };
   let state = from;
   const effects: Effect[] = [];
   for (const event of events) {
-    const out = step(state, event, { inspection });
+    const out = step(state, event, opts);
     state = out.state;
     effects.push(...out.effects);
   }
@@ -15,7 +20,10 @@ const down = (at: number): TimerEvent => ({ type: "down", at });
 const up = (at: number): TimerEvent => ({ type: "up", at });
 const tick = (at: number): TimerEvent => ({ type: "tick", at });
 const escape = (at: number): TimerEvent => ({ type: "escape", at });
-const otherKey = (at: number): TimerEvent => ({ type: "key", at });
+const otherKey = (at: number): TimerEvent => ({ type: "key", at, letter: false });
+const letter = (at: number): TimerEvent => ({ type: "key", at, letter: true });
+/** The display in the default "0.1s" timer update mode. */
+const show = (state: TimerState, now: number) => view(state, now, { update: "c", format: DEFAULT_FORMAT });
 const blur = (at: number): TimerEvent => ({ type: "blur", at });
 
 describe("timer without inspection", () => {
@@ -30,11 +38,29 @@ describe("timer without inspection", () => {
     expect(state.phase).toBe("holding"); // the press at 5s is a fresh hold, not a stop
   });
 
-  it("shows 'solve' instead of the running time, and a ready cue once held long enough", () => {
-    expect(view(run([down(0)], false).state, 299)).toEqual({ text: null, cue: "holding" });
-    expect(view(run([down(0)], false).state, 300)).toEqual({ text: null, cue: "ready" });
-    expect(view(run([down(0), up(600)], false).state, 7_000)).toEqual({ text: "solve", cue: "none" });
-    expect(view(initialTimer, 0)).toEqual({ text: null, cue: "none" });
+  it("shows a ready cue once held long enough, then the running time in tenths", () => {
+    expect(show(run([down(0)], false).state, 299)).toEqual({ text: null, cue: "holding" });
+    expect(show(run([down(0)], false).state, 300)).toEqual({ text: null, cue: "ready" });
+    expect(show(run([down(0), up(600)], false).state, 7_659)).toEqual({ text: "7.0", cue: "none" });
+    expect(show(initialTimer, 0)).toEqual({ text: null, cue: "none" });
+  });
+
+  it("waits for the hold time the settings ask for", () => {
+    expect(run([down(0), up(549)], { holdMs: 550 }).state.phase).toBe("idle");
+    expect(run([down(0), up(550)], { holdMs: 550 }).state.phase).toBe("solving");
+    expect(run([down(0), up(1)], { holdMs: 0 }).state.phase).toBe("solving");
+    expect(show(run([down(0)], { holdMs: 1_000 }).state, 999).cue).toBe("holding");
+  });
+
+  it.each([
+    ["u", "61.23 s as 1:01.23", "1:01.23"],
+    ["c", "61.23 s in tenths", "1:01.2"],
+    ["s", "61.23 s in whole seconds", "1:01"],
+    ["i", "'solve' instead of the clock", "solve"],
+    ["n", "'solve' instead of the clock", "solve"],
+  ] as const)("in timer update mode %s shows %s", (update, _label, text) => {
+    const { state } = run([down(0), up(300)], false);
+    expect(view(state, 300 + 61_234, { update, format: DEFAULT_FORMAT }).text).toBe(text);
   });
 });
 
@@ -42,21 +68,37 @@ describe("timer with inspection", () => {
   const inspecting = () => run([down(0), up(100)], true).state; // inspection starts at 100
 
   it("counts down from 15 after one press, then shows +2 and DNF", () => {
-    expect(view(inspecting(), 100).text).toBe("15");
-    expect(view(inspecting(), 1_099).text).toBe("15");
-    expect(view(inspecting(), 1_100).text).toBe("14");
-    expect(view(inspecting(), 15_099).text).toBe("1");
-    expect(view(inspecting(), 15_100).text).toBe("+2");
-    expect(view(inspecting(), 17_099).text).toBe("+2");
-    expect(view(inspecting(), 17_100).text).toBe("DNF");
+    expect(show(inspecting(), 100).text).toBe("15");
+    expect(show(inspecting(), 1_099).text).toBe("15");
+    expect(show(inspecting(), 1_100).text).toBe("14");
+    expect(show(inspecting(), 15_099).text).toBe("1");
+    expect(show(inspecting(), 15_100).text).toBe("+2");
+    expect(show(inspecting(), 17_099).text).toBe("+2");
+    expect(show(inspecting(), 17_100).text).toBe("DNF");
   });
 
-  it("dings once at 10s into inspection (5s left), even while holding", () => {
-    const dings = (events: TimerEvent[]) =>
-      run([down(0), up(100), ...events], true).effects.filter((e) => e.type === "ding").length;
-    expect(dings([tick(5_000), tick(10_099)])).toBe(0);
-    expect(dings([tick(5_000), tick(10_100), tick(10_200), tick(12_000)])).toBe(1);
-    expect(dings([down(9_000), tick(10_150), tick(10_300)])).toBe(1);
+  it("calls out 8 and 12 seconds of inspection once each, even while holding", () => {
+    const voices = (events: TimerEvent[]) => run([down(0), up(100), ...events], true).effects.filter((e) => e.type === "voice");
+    expect(voices([tick(5_000), tick(8_099)])).toEqual([]);
+    expect(voices([tick(8_100), tick(8_200), tick(12_100), tick(12_500)])).toEqual([
+      { type: "voice", seconds: 8 },
+      { type: "voice", seconds: 12 },
+    ]);
+    expect(voices([down(7_000), tick(8_150), tick(12_150)])).toHaveLength(2);
+    // A late tick past both marks says only the latest one.
+    expect(voices([tick(13_000)])).toEqual([{ type: "voice", seconds: 12 }]);
+  });
+
+  it("says nothing once the solve has started", () => {
+    const { effects } = run([down(0), up(100), down(1_000), up(1_400), tick(9_000), tick(13_000)], true);
+    expect(effects.filter((e) => e.type === "voice")).toEqual([]);
+  });
+
+  it("can start inspection as space goes down, ignoring that press's release", () => {
+    const { state } = run([down(0), up(400)], { inspection: "down" });
+    expect(state).toMatchObject({ phase: "inspecting", inspectionAt: 0 });
+    const { effects } = run([down(0), up(400), down(3_000), up(3_400), down(13_400)], { inspection: "down" });
+    expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK" }]);
   });
 
   it.each([
@@ -69,15 +111,16 @@ describe("timer with inspection", () => {
     expect(effects.filter((e) => e.type === "finish")).toEqual([{ type: "finish", ms: 10_000, penalty }]);
   });
 
-  it("goes back to the running countdown after a hold shorter than 0.5s", () => {
+  it("goes back to the running countdown after a hold shorter than the hold time", () => {
     const { state } = run([down(0), up(100), down(3_000), up(3_200)], true);
-    expect(view(state, 5_100).text).toBe("10");
+    expect(show(state, 5_100).text).toBe("10");
   });
 
-  it("shows 'solve' instead of the countdown while space is held", () => {
+  it("keeps counting down while space is held, in the hold and then the ready colour", () => {
     const { state } = run([down(0), up(100), down(3_000)], true);
-    expect(view(state, 3_200)).toEqual({ text: "solve", cue: "holding" });
-    expect(view(state, 3_300)).toEqual({ text: "solve", cue: "ready" });
+    expect(show(state, 3_200)).toEqual({ text: "12", cue: "holding" });
+    expect(show(state, 3_300)).toEqual({ text: "12", cue: "ready" });
+    expect(show(state, 15_200)).toEqual({ text: "+2", cue: "ready" });
   });
 
   it("does not start inspection when the stopping press is let go", () => {
@@ -106,6 +149,20 @@ describe("escape and other keys", () => {
       const { effects } = run([down(0), up(300), stop(10_300)], false);
       expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK" }]);
     }
+  });
+
+  it.each([
+    ["any", [true, true, true]],
+    ["letters", [true, true, false]],
+    ["space", [true, false, false]],
+  ] as const)("with stop key '%s', stops on [space, a letter, another key]: %j", (stopKey, stops) => {
+    const finished = (stop: TimerEvent) =>
+      run([down(0), up(300), stop], { stopKey }).effects.some((e) => e.type === "finish");
+    expect([finished(down(5_000)), finished(letter(5_000)), finished(otherKey(5_000))]).toEqual(stops);
+  });
+
+  it("always lets escape stop a running solve", () => {
+    expect(run([down(0), up(300), escape(5_000)], { stopKey: "space" }).effects).toHaveLength(1);
   });
 
   it("never starts anything from a key other than space", () => {

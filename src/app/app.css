@@ -1,190 +1,276 @@
-/* Fonts follow cstimer: Arial for text, Impact for popup titles, a
-   seven-segment LCD face for the timer (DSEG7, SIL Open Font License). */
-@font-face {
-  font-family: "DSEG7";
-  src: url("dseg/fonts/DSEG7-Classic/DSEG7Classic-Bold.woff2") format("woff2");
-  font-weight: normal;
-  font-style: normal;
-  font-display: block;
-}
+/* The cstimer look. Sizes, fonts and colours follow cstimer's style.css; the
+   colours are CSS variables set from the colour settings. The timer fonts
+   ('lcd' to 'lcd5') and the iconfont are cstimer's own. */
+@font-face { font-family: "lcd"; src: url("./fonts/lcd.woff") format("woff"); }
+@font-face { font-family: "lcd2"; src: url("./fonts/lcd2.woff") format("woff"); }
+@font-face { font-family: "lcd3"; src: url("./fonts/lcd3.woff") format("woff"); }
+@font-face { font-family: "lcd4"; src: url("./fonts/lcd4.woff") format("woff"); }
+@font-face { font-family: "lcd5"; src: url("./fonts/lcd5.woff") format("woff"); }
+@font-face { font-family: "iconfont"; src: url("./fonts/iconfont.woff") format("woff"); }
 
-/* Seven segments can't draw letters ("solve" comes out as "boLUE"), so
-   words use the 14-segment face from the same family. */
-@font-face {
-  font-family: "DSEG14";
-  src: url("dseg/fonts/DSEG14-Classic/DSEG14Classic-Bold.woff2") format("woff2");
-  font-weight: normal;
-  font-style: normal;
-  font-display: block;
-}
-
-* { box-sizing: border-box; }
-html, body, #root { margin: 0; height: 100%; }
-body {
-  font-family: Arial, sans-serif;
-  background: #f2f2ee;
-  color: #000;
+.cm {
+  --line: color-mix(in srgb, var(--font) 16%, transparent);
+  --field: color-mix(in srgb, var(--board) 45%, #fff);
+  position: fixed;
+  inset: 0;
+  display: grid;
+  grid-template-columns: 13.5rem minmax(0, 1fr) auto;
+  grid-template-rows: auto minmax(0, 1fr) auto;
+  background: var(--bg);
+  color: var(--font);
+  font: 1rem Arial, sans-serif;
   overflow: hidden;
 }
+html, body, #root { margin: 0; height: 100%; }
+body { overflow: hidden; }
+.cm * { box-sizing: border-box; }
+.cm .icon { font-family: iconfont; font-style: normal; }
+.cm-board { background: var(--board); }
+.cm-hide { visibility: hidden; }
+.cm-click { cursor: pointer; color: var(--link); border-radius: 0.15em; }
+.cm-link { cursor: pointer; color: var(--link); text-decoration: none; }
+.cm-link:hover, .cm-click:hover { text-decoration: underline; }
+/* Buttons that look like cstimer's links and icons. */
+.cm-linkbtn { all: unset; cursor: pointer; color: var(--link); }
+.cm-linkbtn:hover { text-decoration: underline; }
+.cm-linkbtn:focus-visible { outline: 0.1rem dotted var(--link); }
+.cm-pb { color: var(--pb); font-weight: bold; }
 
-.app {
-  display: grid;
-  height: 100vh;
-  grid-template-columns: 290px 1fr;
-  grid-template-rows: auto minmax(0, 1fr);
-  grid-template-areas:
-    "top   top"
-    "stats timer";
-}
-
-/* ---- top bar: scramble, with Export and Inspection at the right ---- */
-.topbar {
-  grid-area: top;
+/* ---------- top bar ---------- */
+.cm-top {
+  grid-column: 1 / -1;
+  grid-row: 1;
   position: relative;
-  background: #e4e4dc;
-  border-bottom: 1px solid #cfcfc5;
-  padding: 16px 190px;
-  min-height: 72px;
+  display: flex;
+  align-items: center;
+  min-height: 5rem;
+  padding: 0.5rem 13.5rem;
+  border-bottom: 0.15rem solid var(--line);
+  z-index: 2;
 }
-.scramble {
-  font-family: ui-monospace, Consolas, "Lucida Console", monospace;
-  font-size: 28px;
-  text-align: center;
-  word-spacing: 0.15em;
-}
-.tools {
+.cm-scramble { width: 100%; line-height: 1.25; white-space: pre-wrap; }
+.cm-burger {
   position: absolute;
-  top: 10px;
-  right: 14px;
+  left: 0.5rem;
+  top: 50%;
+  transform: translateY(-50%);
+  width: 2.8rem;
+  height: 2.8rem;
   display: flex;
   flex-direction: column;
-  align-items: flex-end;
-  gap: 6px;
-}
-.tool-button {
-  font: inherit;
-  font-size: 15px;
-  padding: 3px 12px;
-  border: 1px solid #999;
-  border-radius: 3px;
-  background: #fff;
+  justify-content: center;
+  gap: 0.42rem;
+  padding: 0 0.6rem;
+  background: var(--button);
+  border: 0.1rem outset var(--button);
+  border-radius: 0.35rem;
   cursor: pointer;
 }
-.inspection-toggle { font-size: 15px; user-select: none; cursor: pointer; }
+.cm-burger span { display: block; height: 0.25rem; border-radius: 0.1rem; background: var(--font); }
+.cm-burger[aria-expanded="true"] { border-style: inset; }
 
-/* ---- left column: vs best, count/mean, then the scrolling solve list ---- */
-.stats {
-  grid-area: stats;
+.cm-menu {
+  position: absolute;
+  left: 0.5rem;
+  top: 4.6rem;
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  padding: 0.3rem;
+  border: 0.15rem outset var(--board);
+  border-radius: 0.35rem;
+  box-shadow: 0 0.2rem 0.6rem rgba(0, 0, 0, 0.2);
+  min-width: 10rem;
+}
+.cm-menu-item {
+  all: unset;
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  padding: 0.45rem 0.6rem;
+  font-size: 1.1rem;
+  cursor: pointer;
+  border-radius: 0.25rem;
+}
+.cm-menu-item .icon { font-size: 1.6rem; }
+.cm-menu-item:hover { background: color-mix(in srgb, var(--button) 60%, transparent); }
+
+/* ---------- left column ---------- */
+.cm-stats {
+  grid-column: 1;
+  grid-row: 2 / 4;
   display: flex;
   flex-direction: column;
   min-height: 0;
-  padding: 12px 14px;
-  gap: 10px;
-  border-right: 1px solid #cfcfc5;
+  padding: 0.3rem;
+  gap: 0.3rem;
+  border-right: 0.15rem solid var(--line);
+  text-align: center;
 }
-.vs-best { border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.vs-best th, .vs-best td { padding: 5px 8px; text-align: right; }
-.vs-best th { font-weight: 700; color: #000; }
-.vs-best th[scope="row"] { text-align: left; padding-left: 0; }
-.vs-best td { color: #1a5fb4; }
+.cm-vs { width: 100%; border: 0.1rem dashed var(--line); border-spacing: 0; padding: 0.2rem 0; }
+.cm-vs th, .cm-vs td { padding: 0.3rem 0.2rem; font-weight: normal; }
+.cm-vs th { font-weight: bold; }
+.cm-vs td { color: var(--link); }
+.cm-summary { border: 0.1rem dashed var(--line); padding: 0.3rem; font-weight: bold; font-size: 1.2rem; line-height: 1.3; }
+.cm-list { flex: 1; min-height: 0; overflow-y: auto; scrollbar-width: none; }
+.cm-times { width: 100%; border-collapse: collapse; white-space: nowrap; }
+.cm-times th, .cm-times td { border: 0.1rem solid var(--line); padding: 0.3rem 0.15rem; }
+.cm-times thead th { position: sticky; top: 0; background: var(--board); font-weight: bold; }
+.cm-times thead tr:first-child th { box-shadow: inset 0 -0.1rem 0 var(--line); }
+.cm-search-cell { font-size: 1.1rem; }
+.cm-sorted { text-decoration: underline; }
+.cm-sort-mark { font-size: 0.7em; margin-left: 0.1em; }
+.cm-search-row th { top: 2.1rem !important; padding: 0.2rem !important; }
+.cm-search-row input { width: calc(100% - 2.4rem) !important; text-align: left !important; cursor: text !important; }
+.cm-search-count { display: inline-block; width: 2.2rem; font-size: 0.8rem; font-weight: normal; }
+.cm-times tbody tr { cursor: pointer; }
+.cm-times tbody tr:hover { background: color-mix(in srgb, var(--button) 45%, transparent); }
 
-.summary { text-align: center; font-size: 15px; line-height: 1.5; font-variant-numeric: tabular-nums; }
-.summary span { color: #1a5fb4; }
-
-.solve-list { flex: 1; min-height: 0; display: flex; flex-direction: column; }
-.solve-list-head, .solve-list-scroll table { border-collapse: collapse; font-variant-numeric: tabular-nums; }
-.solve-list th, .solve-list td { padding: 4px 8px; text-align: right; }
-.solve-list th:nth-child(1), .solve-list td:nth-child(1) { width: 3em; }
-.solve-list th:nth-child(n + 2), .solve-list td:nth-child(n + 2) { width: 5em; }
-.solve-list-head th { font-weight: 700; border-bottom: 2px solid #999; }
-.solve-list-scroll { flex: 1; min-height: 0; overflow-y: auto; }
-.solve-list-scroll tr { border-bottom: 1px solid #cfcfc5; cursor: pointer; }
-.solve-list-scroll td:nth-child(1) { color: #777; }
-.solve-list-scroll td:nth-child(2) { color: #1a5fb4; }
-.solve-list-scroll tr:hover, .solve-list-scroll tr.selected { background: #e4e4dc; }
-
-/* ---- timer ---- */
-.timer-area {
-  grid-area: timer;
-  display: flex;
-  align-items: center;
-  justify-content: center;
+/* ---------- timer: time centred between column and net, diff hangs right ---------- */
+.cm-timer-area {
+  grid-column: 2;
+  grid-row: 2 / 4;
+  container-type: inline-size;
+  display: grid;
+  place-items: center;
   min-width: 0;
 }
-.time-row { display: flex; align-items: baseline; gap: 18px; }
-.time {
-  font-family: "DSEG7", monospace;
-  font-size: clamp(96px, 15vw, 230px);
+.cm-timer {
+  display: grid;
+  grid-template-columns: auto auto auto;
+  align-items: baseline;
+  font-family: var(--timer-font), Arial;
+  font-size: min(calc(var(--timer-size) * 1rem), calc(100cqw / 3));
   line-height: 1;
+  white-space: nowrap;
 }
-.time.word, .time .word { font-family: "DSEG14", monospace; }
-.time.cue-holding { color: #d32f2f; }
-.time.cue-ready { color: #2e7d32; }
-.diff { font-size: 30px; font-variant-numeric: tabular-nums; }
-.diff.faster { color: #2e7d32; }
-.diff.slower { color: #d32f2f; }
-.diff.same { color: #777; }
-
-/* ---- scramble net, bottom right of the page ---- */
-.net-corner { position: fixed; right: 16px; bottom: 16px; }
-.cube-net {
-  display: grid;
-  grid-template-columns: repeat(4, auto);
-  grid-template-rows: repeat(3, auto);
-  gap: 5px;
-}
-.net-face {
-  display: grid;
-  grid-template-columns: repeat(3, 22px);
-  grid-template-rows: repeat(3, 22px);
-  gap: 1px;
-  background: #222;
-  border: 1px solid #222;
-}
-
-/* ---- solve popup ---- */
-.backdrop {
-  position: fixed;
-  inset: 0;
-  background: rgba(0, 0, 0, 0.25);
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  z-index: 10;
-}
-.popup {
-  min-width: 340px;
-  max-width: 520px;
-  background: #fff;
-  border: 2px outset #ccc;
-  border-radius: 5px;
-  padding: 14px 18px;
-  text-align: center;
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.25);
+.cm-time { grid-column: 2; position: relative; }
+.cue-holding { color: var(--t1); }
+.cue-ready { color: var(--t2); }
+.cm-adp { font-size: 0.75em; }
+.cm-diff { grid-column: 3; font-family: Arial; font-size: 0.15em; }
+.cm-ghost { grid-column: 1; visibility: hidden; }
+.cm-insp { position: absolute; right: 0; top: -0.2em; font-size: 0.2em; opacity: 0.65; }
+.cm-avg {
+  grid-column: 2 / 4;
+  contain: inline-size;
   display: flex;
   flex-direction: column;
-  gap: 10px;
+  align-items: center;
+  font-family: Arial;
+  font-size: 0.2em;
+  line-height: 1.15;
+  margin-top: 0.25em;
 }
-.popup-title { font-family: Impact, "Arial Black", sans-serif; font-size: 26px; display: flex; justify-content: center; gap: 14px; }
-.popup-title strong { font-weight: 700; }
-.popup-penalties { display: flex; justify-content: center; align-items: center; gap: 18px; }
-.popup-penalties [role="group"] { display: flex; gap: 12px; }
-.popup-scramble { font-family: ui-monospace, Consolas, "Lucida Console", monospace; font-size: 17px; }
-.popup-date { color: #555; font-size: 14px; }
-.popup-actions { display: flex; justify-content: center; gap: 28px; margin-top: 4px; }
 
-/* cstimer-style clickable text instead of buttons */
-.link {
-  font: inherit;
-  font-family: Arial, sans-serif;
-  font-size: 17px;
-  background: none;
-  border: none;
-  padding: 2px 4px;
-  color: #1a5fb4;
-  cursor: pointer;
-  border-radius: 3px;
+/* ---------- cube net ---------- */
+.cm-net {
+  grid-column: 3;
+  grid-row: 3;
+  padding: 0.6rem;
+  border: 0.15rem solid var(--line);
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 0.35rem;
 }
-.link:hover { text-decoration: underline; }
-.link[aria-pressed="true"] { color: #000; font-weight: 700; background: #e4e4dc; }
-.link.delete { color: #c62828; font-weight: 700; }
+.cube-net { display: grid; grid-template-columns: repeat(4, auto); grid-template-rows: repeat(3, auto); }
+.cm .cube-net { gap: 0.3rem; }
+.net-face { display: grid; }
+.cm .net-face { grid-template-columns: repeat(3, 1.45rem); grid-template-rows: repeat(3, 1.45rem); gap: 1px; background: #333; border: 1px solid #333; }
+
+/* ---------- dialogs ---------- */
+/* Opaque: nothing of the page shows behind a popup. */
+.cm-gray { position: fixed; inset: 0; background: color-mix(in srgb, var(--bg) 72%, #000); z-index: 50; }
+.cm-dialog {
+  position: fixed;
+  z-index: 100;
+  display: flex;
+  flex-direction: column;
+  padding: 0.55rem;
+  text-align: center;
+  background: var(--board);
+  border: 0.15rem outset color-mix(in srgb, var(--board) 70%, #888);
+  border-radius: 0.35rem;
+  box-shadow: 0 0.15rem 0.6rem rgba(0, 0, 0, 0.3);
+}
+.cm-title { font-family: Impact, sans-serif; font-size: 1.5em; }
+.cm-buttons { display: flex; justify-content: center; gap: 12%; padding-top: 0.35rem; }
+.cm-dialog input[type="button"], .cm-dialog input[type="text"], .cm-dialog select, .cm-search-row input {
+  font: 1em Arial, sans-serif;
+  color: var(--font);
+  background: var(--field);
+  border: 0.1rem solid color-mix(in srgb, var(--font) 25%, transparent);
+  border-radius: 0.2rem;
+  padding: 0.1rem 0.35rem;
+  vertical-align: middle;
+  appearance: none;
+}
+.cm-dialog input[type="button"] { cursor: pointer; }
+.cm-buttons input[type="button"] { font-size: 1.1em; }
+.cm-dialog select { max-width: 9em; cursor: pointer; }
+.cm-dialog input[type="text"] { width: 2.8rem; text-align: center; }
+
+/* solve popup (cstimer's confirm-sized dialog, serif body) */
+.cm-dialog-solve { inset: 30% 30%; }
+.cm-solve-body { flex: 1; font-family: "Times New Roman", serif; font-size: 1.15em; display: flex; flex-direction: column; align-items: center; gap: 0.35rem; }
+.cm-solve-time { font-size: 2.4em; line-height: 1.1; }
+.cm-solve-penalties { margin-top: 0.6rem; }
+.cm-solve-penalties .cm-active { font-weight: bold; text-decoration: underline; }
+.cm-solve-penalties input[type="button"] { font-size: 0.95em; }
+.cm-solve-fields td:first-child { text-align: right; padding-right: 0.2rem; }
+.cm-solve-fields input[type="text"] { width: 10.5rem !important; text-align: left !important; font-size: 0.95em !important; }
+
+/* round statistics */
+.cm-dialog-stats { inset: 20% 20%; }
+.cm-dialog-stats textarea {
+  flex: 1;
+  margin-top: 0.4rem;
+  resize: none;
+  padding: 0.3rem;
+  font: 0.85rem Consolas, "Lucida Console", monospace;
+  line-height: 1.45;
+  color: var(--font);
+  background: transparent;
+  border: 0.1rem solid color-mix(in srgb, var(--font) 70%, transparent);
+  border-radius: 0.35rem;
+  white-space: pre;
+}
+
+/* OPTION */
+.cm-dialog-option { inset: 20% 25%; }
+.cm-corner { position: absolute; left: 0.9rem; top: 0.5rem; font-size: 1.4em; }
+.cm-option-body { flex: 1; min-height: 0; display: flex; gap: 0; }
+.cm-tabs { display: flex; flex-direction: column; justify-content: center; width: 5.6rem; }
+.cm-tab {
+  font-family: Impact, sans-serif;
+  text-align: center;
+  cursor: pointer;
+  margin: 0.35rem 0 0 0.35rem;
+  padding: 0 0.35rem;
+  border: 0.1rem outset color-mix(in srgb, var(--board) 60%, #888);
+  border-radius: 0.35rem 0 0 0.35rem;
+  white-space: nowrap;
+}
+.cm-tab-on { background: var(--button); border-style: inset; }
+.cm-tab-value {
+  flex: 1;
+  overflow-y: auto;
+  text-align: left;
+  border: 0.1rem solid var(--line);
+  border-radius: 0.35rem;
+  line-height: 150%;
+}
+.cm-opttable { width: 100%; border-collapse: collapse; }
+.cm-opttable th {
+  text-align: left;
+  padding: 0.6em;
+  font-size: 1.2em;
+  background: var(--button);
+  border-radius: 0 1.2em 1.2em 0;
+}
+.cm-opttable th .icon { font-weight: normal; font-size: 1em; }
+.cm-opttable td { padding: 0.2em 0.1em 0.2em 0.3em; }
+.cm-opttable tr.cm-shade td { background: color-mix(in srgb, var(--font) 6%, transparent); }
+.cm-opttable input[type="color"] { width: 3.6em; height: 1.6em; vertical-align: middle; padding: 0.1em; border: 0.1rem solid var(--line); background: var(--field); }
+.cm-opttable input[type="color"][aria-label^="Timer colour"] { width: 1.5em; }
+.cm-help { font-size: 0.85em; opacity: 0.8; padding: 0.1em 0 0.2em 1.4em; }

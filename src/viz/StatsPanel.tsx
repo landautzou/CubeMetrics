@@ -1,5 +1,5 @@
 import type { Measures, Stats } from "../stats/stats";
-import { formatAverage, formatSingle } from "../app/format";
+import { formatAverage, formatSingle, type TimeFormat } from "../app/format";
 
 const MEASURES: [keyof Measures, string][] = [
   ["single", "time"],
@@ -9,38 +9,41 @@ const MEASURES: [keyof Measures, string][] = [
   ["ao100", "ao100"],
 ];
 
-const formatSingleOrDash = (ms: number | null) => (ms === null ? "–" : formatSingle(ms));
-
-/** Current and best values, and the solve count and mean. */
-export function StatsPanel({ stats }: { stats: Stats }) {
+/** cstimer's current / best table. A value opens the solves behind it; "–" does nothing. */
+export function StatsPanel(props: {
+  stats: Stats;
+  format: TimeFormat;
+  onOpen: (kind: keyof Measures, which: "current" | "best") => void;
+}) {
+  const { stats, format } = props;
+  const cell = (kind: keyof Measures, which: "current" | "best") => {
+    const v = stats[which][kind];
+    const testId = `${which}-${kind}`;
+    if (v === null) return <td data-testid={testId}>–</td>;
+    return (
+      <td data-testid={testId} className="cm-click" onClick={() => props.onOpen(kind, which)}>
+        {kind === "single" ? formatSingle(v, format) : formatAverage(v, format)}
+      </td>
+    );
+  };
   return (
-    <>
-      <table className="vs-best" data-testid="vs-best">
-        <thead>
-          <tr>
-            <th />
-            <th scope="col">current</th>
-            <th scope="col">best</th>
+    <table className="cm-vs" data-testid="vs-best">
+      <thead>
+        <tr>
+          <th />
+          <th scope="col">current</th>
+          <th scope="col">best</th>
+        </tr>
+      </thead>
+      <tbody>
+        {MEASURES.map(([kind, label]) => (
+          <tr key={kind}>
+            <th scope="row">{label}</th>
+            {cell(kind, "current")}
+            {cell(kind, "best")}
           </tr>
-        </thead>
-        <tbody>
-          {MEASURES.map(([key, label]) => (
-            <tr key={key}>
-              <th scope="row">{label}</th>
-              <td>{key === "single" ? formatSingleOrDash(stats.current.single) : formatAverage(stats.current[key])}</td>
-              <td>{key === "single" ? formatSingleOrDash(stats.best.single) : formatAverage(stats.best[key])}</td>
-            </tr>
-          ))}
-        </tbody>
-      </table>
-      <div className="summary">
-        <div>
-          solves: <span data-testid="count">{stats.count}</span>
-        </div>
-        <div>
-          mean: <span data-testid="mean">{formatAverage(stats.mean)}</span>
-        </div>
-      </div>
-    </>
+        ))}
+      </tbody>
+    </table>
   );
 }
