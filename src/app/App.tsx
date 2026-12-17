@@ -17,6 +17,7 @@ import { RoundStatsDialog } from "../viz/RoundStatsDialog";
 import { OptionDialog } from "../viz/OptionDialog";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "./format";
 import { save } from "./persistence";
+import { downEvent, keyOwner, typing } from "./keys";
 import { useSolves } from "./useSolves";
 import { useTimer } from "./useTimer";
 
@@ -104,7 +105,8 @@ export function App({ deps }: { deps: AppDeps }) {
     // timer. Escape closes the topmost thing.
     const onKeyDown = (e: KeyboardEvent) => {
       const { dialog, menu } = openRef.current;
-      if (dialog || menu) {
+      const owner = keyOwner({ dialog: dialog !== null, menu }, typing());
+      if (owner === "overlay") {
         if (e.code === "Escape") {
           if (dialog) setDialog(null);
           else setMenu(false);
@@ -112,23 +114,19 @@ export function App({ deps }: { deps: AppDeps }) {
         if (e.code === "Space" && !typing()) e.preventDefault();
         return;
       }
-      if (typing()) {
+      if (owner === "text") {
         if (e.code === "Escape") setSearch(null);
         return;
       }
       if (e.code === "Space" || timerRef.current.phase === "solving") e.preventDefault();
       if (e.repeat) return;
-      const at = deps.now();
-      if (e.code === "Space") dispatch({ type: "down", at });
-      else if (e.code === "Escape") dispatch({ type: "escape", at });
-      else dispatch({ type: "key", at, letter: /^[a-z]$/i.test(e.key) });
+      dispatch(downEvent(e.code, e.key, deps.now()));
     };
     const onKeyUp = (e: KeyboardEvent) => {
       if (e.code !== "Space" || typing()) return;
       e.preventDefault();
       const { dialog, menu } = openRef.current;
-      if (dialog || menu) return;
-      dispatch({ type: "up", at: deps.now() });
+      if (keyOwner({ dialog: dialog !== null, menu }, false) === "timer") dispatch({ type: "up", at: deps.now() });
     };
     // Space released in another window never reaches us; drop any hold.
     const onBlur = () => dispatch({ type: "blur", at: deps.now() });
@@ -331,13 +329,6 @@ function netFacelets(scramble: string | null): string | null {
   } catch {
     return null;
   }
-}
-
-/** True while a text box (the search box, a comment) has the keyboard. */
-function typing(): boolean {
-  const el = document.activeElement;
-  if (el instanceof HTMLTextAreaElement) return !el.readOnly;
-  return el instanceof HTMLInputElement && ["text", "search"].includes(el.type) && !el.readOnly;
 }
 
 /** Solves that were the fastest so far when they were done. */
