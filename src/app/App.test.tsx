@@ -257,4 +257,34 @@ describe("App", () => {
       vi.useRealTimers();
     }
   });
+
+  it("drops a held start when the window loses focus", async () => {
+    const { key, at } = setup();
+    await screen.findByText("R U R' U'");
+    key("keyDown", 1_000);
+    at(1_500);
+    act(() => void fireEvent.blur(window));
+    expect(screen.getByTestId("time")).toHaveClass("cue-none");
+  });
+
+  it("gets a fresh scramble when retrying a solve that never had one", async () => {
+    let resolveFirst: (s: string) => void = () => {};
+    const next = vi
+      .fn<() => Promise<string>>()
+      .mockReturnValueOnce(new Promise((r) => (resolveFirst = r)))
+      .mockResolvedValue("D2 B");
+    const { solve } = setup({ nextScramble: next });
+    solve(1_000, 9_000); // before any scramble arrived
+    await act(async () => resolveFirst("late"));
+    fireEvent.click(within(screen.getByTestId("solve-list")).getByText("9.00"));
+    fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+    expect(await within(screen.getByRole("banner")).findByText("D2 B")).toBeInTheDocument();
+  });
+
+  it("skips malformed saved solves instead of failing to load", () => {
+    const good = { ms: 9_000, penalty: "OK", scramble: "R", date: 1_800_000_000 };
+    setup({}, { "cubemetrics.solves": JSON.stringify([null, { ms: 1 }, good, { ...good, penalty: "+3" }]) });
+    expect(screen.getByTestId("count")).toHaveTextContent("1");
+    expect(within(screen.getByTestId("solve-list")).getByText("9.00")).toBeInTheDocument();
+  });
 });

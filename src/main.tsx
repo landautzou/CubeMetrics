@@ -24,8 +24,25 @@ function ding() {
 function download(filename: string, text: string) {
   const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
   const a = Object.assign(document.createElement("a"), { href: url, download: filename });
+  // Firefox and Safari want the link in the page, and need the URL alive
+  // until the download has started.
+  document.body.append(a);
   a.click();
-  URL.revokeObjectURL(url);
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** localStorage throws on access when storage is disabled; fall back to memory. */
+function browserStorage(): AppDeps["storage"] {
+  try {
+    const probe = "cubemetrics.probe";
+    localStorage.setItem(probe, probe);
+    localStorage.removeItem(probe);
+    return localStorage;
+  } catch {
+    const memory = new Map<string, string>();
+    return { getItem: (k) => memory.get(k) ?? null, setItem: (k, v) => void memory.set(k, v) };
+  }
 }
 
 const deps: AppDeps = {
@@ -37,7 +54,7 @@ const deps: AppDeps = {
     const { randomScrambleForEvent } = await import("cubing/scramble");
     return (await randomScrambleForEvent("333")).toString();
   },
-  storage: localStorage,
+  storage: browserStorage(),
   ding,
   download,
 };

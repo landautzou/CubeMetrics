@@ -16,6 +16,7 @@ const up = (at: number): TimerEvent => ({ type: "up", at });
 const tick = (at: number): TimerEvent => ({ type: "tick", at });
 const escape = (at: number): TimerEvent => ({ type: "escape", at });
 const otherKey = (at: number): TimerEvent => ({ type: "key", at });
+const blur = (at: number): TimerEvent => ({ type: "blur", at });
 
 describe("timer without inspection", () => {
   it("starts on release after a 0.3s hold and stops on the next press", () => {
@@ -112,5 +113,27 @@ describe("escape and other keys", () => {
     expect(idle.state.phase).toBe("idle");
     const inspecting = run([down(0), up(100), otherKey(2_000)], true);
     expect(inspecting.state.phase).toBe("inspecting");
+  });
+});
+
+describe("losing focus", () => {
+  // The page never sees space go up if focus leaves while it is held.
+  it("drops a hold without starting, back to idle or to the running inspection", () => {
+    expect(run([down(0), blur(400), up(500)], false).state.phase).toBe("idle");
+    const inspecting = run([down(0), up(100), down(2_000), blur(2_400)], true).state;
+    expect(inspecting).toMatchObject({ phase: "inspecting", inspectionAt: 100 });
+    expect(run([down(0), blur(50)], true).state.phase).toBe("idle"); // arming
+  });
+
+  it("leaves a running solve alone", () => {
+    const { effects } = run([down(0), up(300), blur(1_000), down(10_300)], false);
+    expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK" }]);
+  });
+});
+
+describe("recorded times", () => {
+  it("are whole milliseconds, as cstimer stores them", () => {
+    const { effects } = run([down(0), up(300.4), down(10_646.0000001)], false);
+    expect(effects).toEqual([{ type: "finish", ms: 10_346, penalty: "OK" }]);
   });
 });
