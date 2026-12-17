@@ -301,25 +301,9 @@ function valid(row: OptionRow, v: unknown): boolean {
   }
 }
 
-export const SETTINGS_KEY = "cubemetrics.settings";
-const OLD_INSPECTION_KEY = "cubemetrics.inspection";
-
-type SettingsStorage = Pick<Storage, "getItem" | "removeItem">;
-
-export function loadSettings(storage: SettingsStorage): Settings {
-  let saved: Record<string, unknown> = {};
-  try {
-    const parsed: unknown = JSON.parse(storage.getItem(SETTINGS_KEY) ?? "{}");
-    if (parsed && typeof parsed === "object" && !Array.isArray(parsed)) saved = parsed as Record<string, unknown>;
-  } catch {}
-  const old = storage.getItem(OLD_INSPECTION_KEY);
-  if (old !== null) {
-    if (!("useIns" in saved)) saved.useIns = old === "on" ? "up" : "n";
-    try {
-      storage.removeItem(OLD_INSPECTION_KEY);
-    } catch {}
-  }
+export function settingsFrom(saved: unknown): Settings {
+  const record = typeof saved === "object" && saved !== null ? (saved as Record<string, unknown>) : {};
   const settings = { ...DEFAULTS } as Record<SettingKey, unknown>;
-  for (const [key, row] of ROWS) if (valid(row, saved[key])) settings[key] = saved[key];
+  for (const [key, row] of ROWS) if (valid(row, record[key])) settings[key] = record[key];
   return settings as Settings;
 }

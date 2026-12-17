@@ -4,7 +4,7 @@ import { view } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
 import { exportCstimer } from "../formats/cstimer";
-import { DEFAULTS, SETTINGS_KEY, loadSettings, type Settings } from "../settings/settings";
+import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
 import { Menu, Topbar } from "../viz/Topbar";
 import { StatsPanel } from "../viz/StatsPanel";
@@ -13,7 +13,7 @@ import { TimeDisplay } from "../viz/TimeDisplay";
 import { SolvePopup } from "../viz/SolvePopup";
 import { OptionDialog } from "../viz/OptionDialog";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
-import { save } from "./persistence";
+import { loadSettings, saveSettings, type Store } from "./savedData";
 import { useSolves } from "./useSolves";
 import { useTimer } from "./useTimer";
 import { useGlobalKeys } from "./useGlobalKeys";
@@ -22,7 +22,7 @@ import { RoundDialog, type OpenRound } from "./RoundDialog";
 export interface AppDeps {
   now: () => number;
   nextScramble: () => Promise<string>;
-  storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
+  storage: Store;
   speak: (text: string, voice: "male" | "female", volume: number) => void;
   download: (filename: string, text: string) => void;
   clipboard: (text: string) => Promise<void>;
@@ -51,7 +51,7 @@ export function App({ deps }: { deps: AppDeps }) {
     scrambleRef.current = scramble;
   });
 
-  useEffect(() => save(deps.storage, SETTINGS_KEY, JSON.stringify(settings)), [settings, deps]);
+  useEffect(() => saveSettings(deps.storage, settings), [settings, deps]);
 
   useLayoutEffect(() => {
     document.documentElement.style.fontSize = `${2 * Number(settings.zoom)}vh`;

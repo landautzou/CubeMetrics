@@ -1,10 +1,10 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Solve } from "../stats/stats";
-import { loadSolves, save, SOLVES_KEY, type Store } from "./persistence";
+import { loadSolves, saveSolves, type Store } from "./savedData";
 
 export function useSolves(storage: Store) {
   const [solves, setSolves] = useState<Solve[]>(() => loadSolves(storage));
-  useEffect(() => save(storage, SOLVES_KEY, JSON.stringify(solves)), [solves, storage]);
+  useEffect(() => saveSolves(storage, solves), [solves, storage]);
 
   const add = useCallback((solve: Solve) => setSolves((prev) => [...prev, solve]), []);
   const edit = useCallback(

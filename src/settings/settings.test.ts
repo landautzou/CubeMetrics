@@ -1,18 +1,8 @@
-import { DEFAULTS, OPTION_TABS, SETTINGS_KEY, loadSettings, themeColors } from "./settings";
-
-function storage(saved: Record<string, string>) {
-  const store = new Map(Object.entries(saved));
-  return {
-    store,
-    getItem: (k: string) => store.get(k) ?? null,
-    setItem: (k: string, v: string) => void store.set(k, v),
-    removeItem: (k: string) => void store.delete(k),
-  };
-}
+import { DEFAULTS, OPTION_TABS, settingsFrom, themeColors } from "./settings";
 
 describe("settings", () => {
   it("starts from the user's cstimer defaults", () => {
-    const s = loadSettings(storage({}));
+    const s = settingsFrom(undefined);
     expect(s).toEqual(DEFAULTS);
     expect(s).toMatchObject({
       useIns: "n",
@@ -36,7 +26,7 @@ describe("settings", () => {
       cTimer: ["#000000"],
       extra: 1,
     };
-    const s = loadSettings(storage({ [SETTINGS_KEY]: JSON.stringify(saved) }));
+    const s = settingsFrom(saved);
     expect(s.useMilli).toBe(true);
     expect(s.timerSize).toBe(35);
     expect(s.cBg).toBe("#123456");
@@ -47,18 +37,10 @@ describe("settings", () => {
     expect(s).not.toHaveProperty("extra");
   });
 
-  it("loads the defaults from damaged saved settings", () => {
-    expect(loadSettings(storage({ [SETTINGS_KEY]: "{oops" }))).toEqual(DEFAULTS);
-    expect(loadSettings(storage({ [SETTINGS_KEY]: "[1,2]" }))).toEqual(DEFAULTS);
-  });
-
-  it("carries the old inspection switch into the new setting once, then forgets it", () => {
-    const on = storage({ "cubemetrics.inspection": "on" });
-    expect(loadSettings(on).useIns).toBe("up");
-    expect(on.store.has("cubemetrics.inspection")).toBe(false);
-    expect(loadSettings(storage({ "cubemetrics.inspection": "off" })).useIns).toBe("n");
-    const both = storage({ "cubemetrics.inspection": "on", [SETTINGS_KEY]: JSON.stringify({ useIns: "down" }) });
-    expect(loadSettings(both).useIns).toBe("down");
+  it("gives the defaults for anything that is not a settings object", () => {
+    expect(settingsFrom(null)).toEqual(DEFAULTS);
+    expect(settingsFrom([1, 2])).toEqual(DEFAULTS);
+    expect(settingsFrom("useMilli")).toEqual(DEFAULTS);
   });
 
   it("offers every setting in the OPTION dialog, each default being one of its choices", () => {
