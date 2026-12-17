@@ -1,4 +1,4 @@
-import type { Penalty, Solve } from "../stats/stats";
+import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
 import { formatDate, formatSolve, type TimeFormat } from "../stats/format";
 
 export function SolvePopup(props: {
@@ -19,18 +19,29 @@ export function SolvePopup(props: {
   const date = formatDate(solve.date);
   const algUrl = `https://alg.cubing.net/?setup=${encodeURIComponent(solve.scramble)}`;
   return (
-    <div className="cm-dialog cm-dialog-solve" role="dialog" aria-modal="true" aria-label={`Solves No. ${props.number}`}>
+    <div
+      className="cm-dialog cm-dialog-solve"
+      role="dialog"
+      aria-modal="true"
+      aria-label={`Solves No. ${props.number}`}
+    >
       <div className="cm-title">Solves No. {props.number}</div>
       <div className="cm-solve-body">
         <div className="cm-solve-time" data-testid="popup-time">
           {time}
         </div>
         <div className="cm-solve-penalties">
-          <button type="button" className="cm-linkbtn cm-copy" aria-label="Copy" title="Copy" onClick={() => props.onCopy(`${time}   ${solve.scramble}   @${date}`)}>
+          <button
+            type="button"
+            className="cm-linkbtn cm-copy"
+            aria-label="Copy"
+            title="Copy"
+            onClick={() => props.onCopy(`${time}   ${solve.scramble}   @${date}`)}
+          >
             📋
           </button>
           <span role="group" aria-label="Penalty">
-            {(["OK", "+2", "DNF"] as const).map((p) => (
+            {PENALTIES.map((p) => (
               <span key={p}>
                 {" | "}
                 <button
@@ -54,7 +65,12 @@ export function SolvePopup(props: {
                 <label htmlFor="cm-comment">Comment</label>
               </td>
               <td>
-                <input id="cm-comment" type="text" value={solve.comment ?? ""} onChange={(e) => props.onComment(e.target.value)} />
+                <input
+                  id="cm-comment"
+                  type="text"
+                  value={solve.comment ?? ""}
+                  onChange={(e) => props.onComment(e.target.value)}
+                />
               </td>
             </tr>
             <tr>

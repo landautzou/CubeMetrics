@@ -1,16 +1,17 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App, type AppDeps } from "./App";
+import { App } from "./App";
+import type { Platform } from "../platform/browser";
 import { formatDate } from "../stats/format";
 
 const SETTINGS_KEY = "cubemetrics.settings";
 const SOLVES_KEY = "cubemetrics.solves";
 
-function setup(overrides: Partial<AppDeps> = {}, saved: Record<string, string> = {}) {
+function setup(overrides: Partial<Platform> = {}, saved: Record<string, string> = {}) {
   let clock = 0;
   const scrambles = ["R U R' U'", "F2 D L'", "B R2 U", "L D2 F'", "D2 B", "U2 F'"];
   const store = new Map(Object.entries(saved));
-  const deps: AppDeps = {
+  const deps: Platform = {
     now: () => clock,
     nextScramble: async () => scrambles.shift() ?? "U",
     storage: {
@@ -18,12 +19,12 @@ function setup(overrides: Partial<AppDeps> = {}, saved: Record<string, string> =
       setItem: (k, v) => void store.set(k, v),
       removeItem: (k) => void store.delete(k),
     },
-    speak: vi.fn(),
-    download: vi.fn(),
-    clipboard: vi.fn(async () => {}),
-    openUrl: vi.fn(),
-    confirm: vi.fn(() => true),
-    toggleFullscreen: vi.fn(),
+    speak: vi.fn<Platform["speak"]>(),
+    download: vi.fn<Platform["download"]>(),
+    clipboard: vi.fn<Platform["clipboard"]>(async () => {}),
+    openUrl: vi.fn<Platform["openUrl"]>(),
+    confirm: vi.fn<Platform["confirm"]>(() => true),
+    toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
     today: () => new Date(2026, 11, 17),
     ...overrides,
   };
@@ -262,7 +263,10 @@ describe("saved data", () => {
   });
 
   it("puts every setting back after Reset is confirmed", async () => {
-    const { deps } = setup({}, { [SETTINGS_KEY]: JSON.stringify({ useMilli: true }), [SOLVES_KEY]: savedSolves(9_870) });
+    const { deps } = setup(
+      {},
+      { [SETTINGS_KEY]: JSON.stringify({ useMilli: true }), [SOLVES_KEY]: savedSolves(9_870) },
+    );
     const dialog = openSettings();
     fireEvent.click(within(dialog).getByRole("button", { name: "Reset" }));
     expect(deps.confirm).toHaveBeenCalled();
@@ -289,7 +293,10 @@ describe("menu", () => {
     solve(1_000, 12_000);
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
-    expect(deps.download).toHaveBeenCalledWith(expect.stringMatching(/^cstimer_\d{8}_\d{6}\.txt$/), expect.stringContaining('"session1":[[[0,12000]'));
+    expect(deps.download).toHaveBeenCalledWith(
+      expect.stringMatching(/^cstimer_\d{8}_\d{6}\.txt$/),
+      expect.stringContaining('"session1":[[[0,12000]'),
+    );
     const dialog = openSettings();
     fireEvent.click(within(dialog).getByRole("button", { name: "EXPORT" }));
     expect(deps.download).toHaveBeenCalledTimes(2);
@@ -411,7 +418,11 @@ describe("left column", () => {
     expect(screen.getByTestId("best-single")).toHaveTextContent("11.00");
     expect(screen.getByTestId("current-ao5")).toHaveTextContent("13.00");
     expect(screen.getByTestId("current-ao12")).toHaveTextContent("–");
-    expect(within(listRows()[0]!).getAllByRole("cell").map((c) => c.textContent)).toEqual(["5", "14.00", "13.00", "–"]);
+    expect(
+      within(listRows()[0]!)
+        .getAllByRole("cell")
+        .map((c) => c.textContent),
+    ).toEqual(["5", "14.00", "13.00", "–"]);
   });
 
   it("searches by number, time, penalty, scramble, comment and date, and Escape shows all again", () => {
@@ -587,6 +598,22 @@ describe("Current Round Statistics", () => {
     );
   });
 
+  it("names both export files after the injected clock, not the system clock", () => {
+    const { deps } = setup(
+      { today: () => new Date(2026, 11, 17, 9, 5, 7) },
+      { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000) },
+    );
+    fireEvent.click(screen.getByTestId("current-mo3"));
+    fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    expect(vi.mocked(deps.download).mock.calls.map(([name]) => name)).toEqual([
+      "csTimerExport_20261217_090507.csv",
+      "cstimer_20261217_090507.txt",
+    ]);
+  });
+
   it("prints what the statistics settings ask for", () => {
     fiveSolves();
     setOption("Print scramble(s) in statistics", false);
@@ -630,7 +657,9 @@ describe("cube net", () => {
     const stickers = "URFDLB"
       .split("")
       .map((face) =>
-        Array.from(net.querySelectorAll(`[data-face="${face}"] [data-color]`), (el) => el.getAttribute("data-color")).join(""),
+        Array.from(net.querySelectorAll(`[data-face="${face}"] [data-color]`), (el) =>
+          el.getAttribute("data-color"),
+        ).join(""),
       )
       .join("");
     expect(stickers).toBe("UUFUUFUUF" + "RRRRRRRRR" + "FFDFFDFFD" + "DDBDDBDDB" + "LLLLLLLLL" + "UBBUBBUBB");

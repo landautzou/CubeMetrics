@@ -91,7 +91,12 @@ export function OptionDialog(props: {
                 type="color"
                 aria-label={`Timer colour ${i + 1}`}
                 value={c}
-                onChange={(e) => set("cTimer", settings.cTimer.map((x, j) => (j === i ? e.target.value : x)))}
+                onChange={(e) =>
+                  set(
+                    "cTimer",
+                    settings.cTimer.map((x, j) => (j === i ? e.target.value : x)),
+                  )
+                }
               />
             ))}
           </>
@@ -101,7 +106,13 @@ export function OptionDialog(props: {
 
   return (
     <div className="cm-dialog cm-dialog-option" role="dialog" aria-modal="true" aria-label="OPTION">
-      <button type="button" className="cm-corner cm-linkbtn" aria-label="Fullscreen" title="Fullscreen" onClick={props.onFullscreen}>
+      <button
+        type="button"
+        className="cm-corner cm-linkbtn"
+        aria-label="Fullscreen"
+        title="Fullscreen"
+        onClick={props.onFullscreen}
+      >
         ⇱
       </button>
       <div className="cm-title">OPTION</div>
@@ -140,7 +151,11 @@ export function OptionDialog(props: {
                         {row.help && (
                           <>
                             {" "}
-                            <button type="button" className="cm-linkbtn cm-link" onClick={() => setHelp(help === id ? null : id)}>
+                            <button
+                              type="button"
+                              className="cm-linkbtn cm-link"
+                              onClick={() => setHelp(help === id ? null : id)}
+                            >
                               [?]
                             </button>
                           </>
@@ -164,7 +179,15 @@ export function OptionDialog(props: {
   );
 }
 
-function Stepper({ row, value, onChange }: { row: Extract<OptionRow, { kind: "stepper" }>; value: number; onChange: (n: number) => void }) {
+function Stepper({
+  row,
+  value,
+  onChange,
+}: {
+  row: Extract<OptionRow, { kind: "stepper" }>;
+  value: number;
+  onChange: (n: number) => void;
+}) {
   const [draft, setDraft] = useState<string | null>(null);
   const clamp = (x: number) => Math.min(row.max, Math.max(row.min, Math.round(x)));
   const commit = () => {

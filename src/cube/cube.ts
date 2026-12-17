@@ -1,4 +1,3 @@
-
 export type Face = "U" | "R" | "F" | "D" | "L" | "B";
 
 type Vec = readonly [number, number, number];

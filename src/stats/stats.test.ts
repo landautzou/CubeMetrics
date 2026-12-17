@@ -1,4 +1,4 @@
-import { computeStats, trimmedIndices, type Solve } from "./stats";
+import { computeStats, findRound, personalBests, roundAt, type Solve } from "./stats";
 
 const solve = (ms: number, penalty: Solve["penalty"] = "OK"): Solve => ({
   ms,
@@ -38,13 +38,7 @@ describe("computeStats", () => {
   });
 
   it("applies +2 and DNF the way the WCA rules do", () => {
-    const stats = computeStats([
-      solve(10000),
-      solve(12000, "+2"),
-      solve(11000, "DNF"),
-      solve(9000),
-      solve(13000),
-    ]);
+    const stats = computeStats([solve(10000), solve(12000, "+2"), solve(11000, "DNF"), solve(9000), solve(13000)]);
     expect(stats.mean).toBe(11500);
     expect(stats.best.single).toBe(9000);
     expect(stats.current.mo3).toBe(Infinity);
@@ -71,26 +65,58 @@ describe("computeStats", () => {
 
   it("trims as many solves as the trimming settings say", () => {
     const five = times(1000, 2000, 3000, 4000, 10000);
-    const ao5 = (trimBetter: string, trimWorse: string) => computeStats(five, { trimBetter, trimWorse, milli: false }).current.ao5;
+    const ao5 = (trimBetter: string, trimWorse: string) =>
+      computeStats(five, { trimBetter, trimWorse, milli: false }).current.ao5;
     expect(ao5("0", "auto")).toBe(4000);
     expect(ao5("0", "1")).toBe(2500);
     expect(ao5("1", "0")).toBe(4750);
     expect(ao5("50%", "auto")).toBe(3000);
     expect(ao5("5", "auto")).toBe(3000);
-    expect(computeStats(times(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000), {
-      trimBetter: "50%", trimWorse: "auto", milli: false,
-    }).current.ao12).toBe(6500);
+    expect(
+      computeStats(times(1000, 2000, 3000, 4000, 5000, 6000, 7000, 8000, 9000, 10000, 11000, 12000), {
+        trimBetter: "50%",
+        trimWorse: "auto",
+        milli: false,
+      }).current.ao12,
+    ).toBe(6500);
     expect(computeStats(five).current.mo3).toBeCloseTo(17000 / 3);
   });
 
-  it("says where each best window starts, so its solves can be listed", () => {
-    const stats = computeStats(times(10000, 12000, 11000, 15000, 9000, 20000));
-    expect(stats.bestAt).toEqual({ single: 4, mo3: 0, ao5: 0, ao12: null, ao100: null });
+  it("finds the solves behind each best value", () => {
+    const history = times(10000, 12000, 11000, 15000, 9000, 20000);
+    const stats = computeStats(history);
+    expect(findRound(stats, "single", "best")).toMatchObject({ start: 4, solves: [history[4]], value: 9000 });
+    expect(findRound(stats, "mo3", "best")).toMatchObject({ start: 0, solves: history.slice(0, 3), value: 11000 });
+    expect(findRound(stats, "ao5", "best")).toMatchObject({ start: 0, solves: history.slice(0, 5) });
   });
 
-  it("names the solves an average drops: best first, then worst", () => {
-    expect(trimmedIndices([3310, 930, Infinity, 1310, 1810])).toEqual([1, 2]);
-    expect(trimmedIndices([1, 2, 3, 4, 5], { trimBetter: "0", trimWorse: "1", milli: false })).toEqual([4]);
+  it("finds the solves behind each current value", () => {
+    const history = times(10000, 12000, 11000, 15000, 9000, 20000);
+    const round = findRound(computeStats(history), "ao5", "current");
+    expect(round).toMatchObject({ measure: "ao5", start: 1, solves: history.slice(1), value: 38000 / 3 });
+  });
+
+  it("finds no round when there are too few solves", () => {
+    const stats = computeStats(times(10000, 12000, 11000));
+    expect(findRound(stats, "ao5", "current")).toBeNull();
+    expect(findRound(stats, "ao12", "best")).toBeNull();
+    expect(findRound(computeStats([]), "single", "current")).toBeNull();
+  });
+
+  it("marks the solves an average drops, and none in a mean", () => {
+    const ao5 = [solve(1319, "+2"), solve(933), solve(897, "DNF"), solve(1318), solve(1814)];
+    expect([...roundAt(computeStats(ao5), "ao5", 0).trimmed]).toEqual([1, 2]);
+    const worstOnly = computeStats(times(1, 2, 3, 4, 5), { trimBetter: "0", trimWorse: "1", milli: false });
+    expect([...roundAt(worstOnly, "ao5", 0).trimmed]).toEqual([4]);
+    expect([...roundAt(computeStats(ao5), "mo3", 0).trimmed]).toEqual([]);
+  });
+
+  it("marks each solve that beat every earlier one as a personal best", () => {
+    const stats = computeStats([solve(12000), solve(13000), solve(11000, "+2"), solve(9000, "DNF"), solve(11990)]);
+    expect([...personalBests(stats)]).toEqual([0, 4]);
+    const milli = { trimBetter: "5%", trimWorse: "auto", milli: true };
+    expect([...personalBests(computeStats([solve(12001), solve(12009)], milli))]).toEqual([0]);
+    expect([...personalBests(computeStats([solve(12001), solve(12009)]))]).toEqual([0]);
   });
   it("finds the best single in a history too long to pass to Math.min", () => {
     const history = Array.from({ length: 150_000 }, (_, i) => solve(10_000 + (i % 1000)));

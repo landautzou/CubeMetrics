@@ -1,11 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type { Penalty } from "../stats/stats";
 import type { Settings } from "../settings/settings";
 import { initialTimer, step, type TimerEvent, type TimerOptions, type TimerState } from "../timer/timer";
-import type { AppDeps } from "./App";
+import type { Platform } from "../platform/browser";
 
 export function useTimer(
-  deps: Pick<AppDeps, "now" | "speak">,
+  deps: Pick<Platform, "now" | "speak">,
   settings: Settings,
   onFinish: (ms: number, penalty: Penalty) => void,
 ) {
@@ -13,7 +13,9 @@ export function useTimer(
   const [, setFrame] = useState(0);
   const timerRef = useRef(timer);
   const settingsRef = useRef(settings);
-  settingsRef.current = settings;
+  useLayoutEffect(() => {
+    settingsRef.current = settings;
+  });
 
   const dispatch = useCallback(
     (event: TimerEvent) => {
@@ -44,5 +46,7 @@ export function useTimer(
     return () => clearInterval(id);
   }, [active, dispatch, deps]);
 
-  return { timer, timerRef, dispatch };
+  const currentPhase = useCallback(() => timerRef.current.phase, []);
+
+  return { timer, currentPhase, dispatch };
 }

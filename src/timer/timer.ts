@@ -14,8 +14,7 @@ interface Inspection {
 }
 
 export type TimerEvent =
-  | { type: "down" | "up" | "tick" | "escape" | "blur"; at: number }
-  | { type: "key"; at: number; letter: boolean };
+  { type: "down" | "up" | "tick" | "escape" | "blur"; at: number } | { type: "key"; at: number; letter: boolean };
 
 export type Effect = { type: "voice"; seconds: 8 | 12 } | { type: "finish"; ms: number; penalty: Penalty };
 
@@ -25,8 +24,8 @@ export interface TimerOptions {
   stopKey: "any" | "letters" | "space";
 }
 
-export const INSPECTION_MS = 15_000;
-export const DNF_AFTER_MS = 17_000;
+const INSPECTION_MS = 15_000;
+const DNF_AFTER_MS = 17_000;
 const VOICE_AT: readonly { ms: number; seconds: 8 | 12 }[] = [
   { ms: 8_000, seconds: 8 },
   { ms: 12_000, seconds: 12 },
@@ -51,20 +50,28 @@ function stops(event: TimerEvent, stopKey: TimerOptions["stopKey"]): boolean {
   return stopKey === "any" || (stopKey === "letters" && event.letter);
 }
 
-export function step(state: TimerState, event: TimerEvent, options: TimerOptions): { state: TimerState; effects: Effect[] } {
+export function step(
+  state: TimerState,
+  event: TimerEvent,
+  options: TimerOptions,
+): { state: TimerState; effects: Effect[] } {
   const stay = { state, effects: [] };
   if (event.type === "escape" && state.phase !== "solving") return { state: { phase: "idle" }, effects: [] };
   if (event.type === "blur") {
     if (state.phase === "arming") return { state: { phase: "idle" }, effects: [] };
     if (state.phase === "holding") {
-      return { state: state.inspection ? { phase: "inspecting", ...state.inspection } : { phase: "idle" }, effects: [] };
+      return {
+        state: state.inspection ? { phase: "inspecting", ...state.inspection } : { phase: "idle" },
+        effects: [],
+      };
     }
     return stay;
   }
   switch (state.phase) {
     case "idle":
       if (event.type !== "down") return stay;
-      if (options.inspection === "down") return { state: { phase: "inspecting", inspectionAt: event.at, spoken: 0 }, effects: [] };
+      if (options.inspection === "down")
+        return { state: { phase: "inspecting", inspectionAt: event.at, spoken: 0 }, effects: [] };
       if (options.inspection === "up") return { state: { phase: "arming" }, effects: [] };
       return { state: { phase: "holding", readyAt: event.at + options.holdMs, inspection: null }, effects: [] };
     case "arming":
@@ -73,7 +80,10 @@ export function step(state: TimerState, event: TimerEvent, options: TimerOptions
     case "inspecting": {
       if (event.type === "down") {
         const { inspectionAt, spoken } = state;
-        return { state: { phase: "holding", readyAt: event.at + options.holdMs, inspection: { inspectionAt, spoken } }, effects: [] };
+        return {
+          state: { phase: "holding", readyAt: event.at + options.holdMs, inspection: { inspectionAt, spoken } },
+          effects: [],
+        };
       }
       if (event.type !== "tick") return stay;
       const { spoken, effects } = voiceDue(state, event.at);
@@ -87,7 +97,10 @@ export function step(state: TimerState, event: TimerEvent, options: TimerOptions
       }
       if (event.type !== "up") return stay;
       if (event.at < state.readyAt) {
-        return { state: state.inspection ? { phase: "inspecting", ...state.inspection } : { phase: "idle" }, effects: [] };
+        return {
+          state: state.inspection ? { phase: "inspecting", ...state.inspection } : { phase: "idle" },
+          effects: [],
+        };
       }
       return {
         state: {
@@ -106,12 +119,12 @@ export function step(state: TimerState, event: TimerEvent, options: TimerOptions
   }
 }
 
-export interface TimerView {
+interface TimerView {
   text: string | null;
   cue: "none" | "holding" | "ready";
 }
 
-export interface TimerDisplay {
+interface TimerDisplay {
   update: "u" | "c" | "s" | "i" | "n";
   format: TimeFormat;
 }

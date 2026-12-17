@@ -1,0 +1,54 @@
+# CubeMetrics
+
+A personal 3x3 speedcubing timer in the style of csTimer: hold-and-release timing with WCA inspection, solves and averages saved in the browser, and csTimer-compatible exports.
+
+## Commands
+
+| Command          | What it does                                              |
+| ---------------- | --------------------------------------------------------- |
+| `npm run dev`    | Start the dev server                                      |
+| `npm test`       | Run the tests once                                        |
+| `npm run check`  | Format check, lint, type check and tests (the CI command) |
+| `npm run format` | Format every file with Prettier                           |
+| `npm run build`  | Lint, type check and build to `dist/`                     |
+
+Node 24 (see `.nvmrc`).
+
+## Project layout
+
+Everything lives in `src/`, one folder per concern. Tests sit next to the code they test.
+
+| Folder          | Holds                                                                                                                      | May import     |
+| --------------- | -------------------------------------------------------------------------------------------------------------------------- | -------------- |
+| `src/timer/`    | Timer state machine and its view. Pure.                                                                                    | domain folders |
+| `src/cube/`     | Cube model: scramble to facelets. Pure.                                                                                    | domain folders |
+| `src/stats/`    | Solves, penalties, averages, rounds, personal bests, time formatting, list query. Pure.                                    | domain folders |
+| `src/settings/` | Setting definitions, defaults, themes, validation. Pure.                                                                   | domain folders |
+| `src/formats/`  | csTimer and CSV file formats, round-stats text, export filenames. Pure.                                                    | domain folders |
+| `src/platform/` | The `Platform` contract and `createBrowserPlatform()`: clock, storage, scrambles, speech, download, clipboard, fullscreen. | domain folders |
+| `src/viz/`      | React components that draw what they are given.                                                                            | domain folders |
+| `src/app/`      | Screen composition, hooks, saved data (`savedData.ts`), key handling.                                                      | anything       |
+| `src/fixtures/` | Test data copied from csTimer.                                                                                             | —              |
+| `src/main.tsx`  | Entry file: creates the browser platform and renders the screen.                                                           | anything       |
+| `lint/`         | The local oxlint plugin that enforces this layout, and its tests.                                                          | —              |
+
+The domain folders are `timer`, `cube`, `stats`, `settings` and `formats`.
+
+## Enforced rules
+
+Each rule is enforced by a check, and each check's error message names the fix. When you add a rule, add a row here.
+
+| Rule                                                                                             | Enforced by                                                                   |
+| ------------------------------------------------------------------------------------------------ | ----------------------------------------------------------------------------- |
+| Code is formatted by Prettier (print width 120)                                                  | `npm run format:check`                                                        |
+| No likely bugs; React hooks follow the rules of hooks and list their dependencies                | oxlint `correctness` category and `react-hooks/*`                             |
+| No `any`, consistent type imports and array types, reasoned `@ts-expect-error` only              | oxlint `typescript/*` rules in `.oxlintrc.json`                               |
+| Strict types, including unchecked index access; no Node globals in browser code                  | `tsc` with `tsconfig.json` (src) and `tsconfig.node.json` (lint, vite config) |
+| Domain folders import no screen, drawing or browser code, and no React                           | `cubemetrics/layering`                                                        |
+| `platform/` imports no screen or drawing code; `viz/` imports no screen or browser code          | `cubemetrics/layering`                                                        |
+| cubing.js loads only through `import()` in `src/platform/browser.ts`                             | `cubemetrics/scramble-import`                                                 |
+| No comments in `src/` or `lint/`, except suppressions that state their reason                    | `cubemetrics/no-comments`                                                     |
+| Tests use the globals (`describe`, `it`, `expect`, `vi`) and never import from `vitest`          | oxlint `no-restricted-imports`                                                |
+| Saved solves and settings that fail validation are dropped, and the stored format stays readable | `src/app/savedData.test.ts`                                                   |
+
+Exceptions go on the offending line with a reason: `// oxlint-disable-next-line <rule> -- <reason>`.

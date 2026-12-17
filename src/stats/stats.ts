@@ -1,4 +1,6 @@
-export type Penalty = "OK" | "+2" | "DNF";
+export const PENALTIES = ["OK", "+2", "DNF"] as const;
+
+export type Penalty = (typeof PENALTIES)[number];
 
 export interface Solve {
   ms: number;
@@ -8,7 +10,7 @@ export interface Solve {
   comment?: string;
 }
 
-export type StatValue = number | null;
+type StatValue = number | null;
 
 export interface Measures {
   single: StatValue;
@@ -17,6 +19,8 @@ export interface Measures {
   ao12: StatValue;
   ao100: StatValue;
 }
+
+export type Measure = keyof Measures;
 
 export interface Row {
   time: number;
@@ -29,24 +33,34 @@ export interface Stats {
   mean: StatValue;
   current: Measures;
   best: Measures;
-  bestAt: Record<keyof Measures, number | null>;
+  bestAt: Record<Measure, number | null>;
   rows: Row[];
+  solves: Solve[];
+  options: StatsOptions;
 }
 
-export function effectiveTime(solve: Solve): number {
+export interface Round {
+  measure: Measure;
+  start: number;
+  solves: Solve[];
+  trimmed: ReadonlySet<number>;
+  value: StatValue;
+}
+
+function effectiveTime(solve: Solve): number {
   if (solve.penalty === "DNF") return Infinity;
   return solve.penalty === "+2" ? solve.ms + 2000 : solve.ms;
 }
 
-export interface StatsOptions {
+interface StatsOptions {
   trimBetter: string;
   trimWorse: string;
   milli: boolean;
 }
 
-export const WCA_STATS: StatsOptions = { trimBetter: "5%", trimWorse: "auto", milli: false };
+const WCA_STATS: StatsOptions = { trimBetter: "5%", trimWorse: "auto", milli: false };
 
-export function statTime(solve: Solve, milli: boolean): number {
+function statTime(solve: Solve, milli: boolean): number {
   const t = effectiveTime(solve);
   const unit = milli ? 1 : 10;
   return Number.isFinite(t) ? Math.floor(t / unit) * unit : t;
@@ -72,7 +86,7 @@ function trimCounts(size: number, options: StatsOptions): [number, number] {
 const byTime = (times: number[]) =>
   times.map((_, i) => i).sort((a, b) => (times[a] === times[b] ? a - b : times[a]! - times[b]!));
 
-export function trimmedIndices(times: number[], options: StatsOptions = WCA_STATS): number[] {
+function trimmedIndices(times: number[], options: StatsOptions): number[] {
   const [better, worse] = trimCounts(times.length, options);
   const order = byTime(times);
   return [...order.slice(0, better), ...order.slice(order.length - worse)].sort((a, b) => a - b);
@@ -98,12 +112,12 @@ function bestIndex(values: StatValue[]): number | null {
   return best;
 }
 
-export const WINDOW: Record<keyof Measures, number> = { single: 1, mo3: 3, ao5: 5, ao12: 12, ao100: 100 };
+const WINDOW: Record<Measure, number> = { single: 1, mo3: 3, ao5: 5, ao12: 12, ao100: 100 };
 
 export function computeStats(solves: Solve[], options: StatsOptions = WCA_STATS): Stats {
   const singles = solves.map((s) => statTime(s, options.milli));
   const average = (w: number[]) => trimmedAverage(w, options);
-  const series: Record<keyof Measures, StatValue[]> = {
+  const series: Record<Measure, StatValue[]> = {
     single: singles,
     mo3: rolling(singles, 3, mean),
     ao5: rolling(singles, 5, average),
@@ -112,8 +126,8 @@ export function computeStats(solves: Solve[], options: StatsOptions = WCA_STATS)
   };
   const current = {} as Measures;
   const best = {} as Measures;
-  const bestAt = {} as Record<keyof Measures, number | null>;
-  for (const k of Object.keys(series) as (keyof Measures)[]) {
+  const bestAt = {} as Record<Measure, number | null>;
+  for (const k of Object.keys(series) as Measure[]) {
     current[k] = series[k].at(-1) ?? null;
     const end = bestIndex(series[k]);
     best[k] = end === null ? null : series[k][end]!;
@@ -121,5 +135,33 @@ export function computeStats(solves: Solve[], options: StatsOptions = WCA_STATS)
   }
   const finished = singles.filter(Number.isFinite);
   const rows = singles.map((time, i) => ({ time, ao5: series.ao5[i] ?? null, ao12: series.ao12[i] ?? null }));
-  return { count: solves.length, mean: finished.length ? mean(finished) : null, current, best, bestAt, rows };
+  const overall = finished.length ? mean(finished) : null;
+  return { count: solves.length, mean: overall, current, best, bestAt, rows, solves, options };
+}
+
+export function roundAt(stats: Stats, measure: Measure, start: number): Round {
+  const solves = stats.solves.slice(start, start + WINDOW[measure]);
+  const isMean = measure === "single" || measure === "mo3";
+  const times = solves.map((s) => statTime(s, stats.options.milli));
+  const trimmed = new Set(isMean ? [] : trimmedIndices(times, stats.options));
+  const value = computeStats(solves, stats.options).current[measure];
+  return { measure, start, solves, trimmed, value };
+}
+
+export function findRound(stats: Stats, measure: Measure, which: "current" | "best"): Round | null {
+  const start = which === "current" ? stats.count - WINDOW[measure] : stats.bestAt[measure];
+  if (stats[which][measure] === null || start === null) return null;
+  return roundAt(stats, measure, start);
+}
+
+export function personalBests(stats: Stats): Set<number> {
+  const out = new Set<number>();
+  let best = Infinity;
+  stats.rows.forEach((row, i) => {
+    if (row.time < best) {
+      best = row.time;
+      out.add(i);
+    }
+  });
+  return out;
 }

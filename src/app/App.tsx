@@ -1,48 +1,32 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { computeStats, statTime, WINDOW, type Measures, type Penalty, type Solve } from "../stats/stats";
+import { computeStats, findRound, personalBests, roundAt, type Measure, type Penalty } from "../stats/stats";
 import { view } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
-import { exportCstimer } from "../parsing/cstimer";
-import { csvFilename, exportCsv } from "../parsing/csv";
-import { roundStatsText, type RoundKind } from "../parsing/roundStats";
-import { DEFAULTS, SETTINGS_KEY, loadSettings, type Settings } from "../settings/settings";
+import { exportCstimer } from "../formats/cstimer";
+import { cstimerFilename } from "../formats/filenames";
+import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
 import { Menu, Topbar } from "../viz/Topbar";
 import { StatsPanel } from "../viz/StatsPanel";
 import { SolveList } from "../viz/SolveList";
 import { TimeDisplay } from "../viz/TimeDisplay";
 import { SolvePopup } from "../viz/SolvePopup";
-import { RoundStatsDialog } from "../viz/RoundStatsDialog";
 import { OptionDialog } from "../viz/OptionDialog";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
-import { save } from "./persistence";
-import { downEvent, keyOwner, typing } from "./keys";
+import type { Platform } from "../platform/browser";
+import { loadSettings, saveSettings } from "./savedData";
 import { useSolves } from "./useSolves";
 import { useTimer } from "./useTimer";
-
-export interface AppDeps {
-  now: () => number;
-  nextScramble: () => Promise<string>;
-  storage: Pick<Storage, "getItem" | "setItem" | "removeItem">;
-  speak: (text: string, voice: "male" | "female", volume: number) => void;
-  download: (filename: string, text: string) => void;
-  clipboard: (text: string) => Promise<void>;
-  openUrl: (url: string) => void;
-  confirm: (message: string) => boolean;
-  toggleFullscreen: () => void;
-  today: () => Date;
-}
+import { useGlobalKeys } from "./useGlobalKeys";
+import { RoundDialog } from "./RoundDialog";
 
 type Dialog =
-  | { type: "solve"; index: number }
-  | { type: "stats"; kind: RoundKind; start: number }
-  | { type: "option" }
-  | null;
+  { type: "solve"; index: number } | { type: "stats"; measure: Measure; start: number } | { type: "option" } | null;
 
 const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
-export function App({ deps }: { deps: AppDeps }) {
+export function App({ deps }: { deps: Platform }) {
   const { solves, add: addSolve, edit: editSolve, remove: removeSolve } = useSolves(deps.storage);
   const [settings, setSettings] = useState<Settings>(() => loadSettings(deps.storage));
   const [scramble, setScramble] = useState<string | null>(null);
@@ -53,90 +37,63 @@ export function App({ deps }: { deps: AppDeps }) {
   const [randomFont] = useState(() => TIMER_FONTS[Math.floor(Math.random() * TIMER_FONTS.length)]!);
 
   const scrambleRef = useRef(scramble);
-  scrambleRef.current = scramble;
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
-  const openRef = useRef({ dialog, menu });
-  openRef.current = { dialog, menu };
+  useLayoutEffect(() => {
+    scrambleRef.current = scramble;
+  });
 
-  useEffect(() => save(deps.storage, SETTINGS_KEY, JSON.stringify(settings)), [settings, deps]);
+  useEffect(() => saveSettings(deps.storage, settings), [settings, deps]);
 
   useLayoutEffect(() => {
     document.documentElement.style.fontSize = `${2 * Number(settings.zoom)}vh`;
   }, [settings.zoom]);
 
   const scrambleRequest = useRef(0);
-  const newScramble = useCallback(() => {
+  const fetchScramble = useCallback(() => {
     const request = ++scrambleRequest.current;
-    setScramble(null);
     void deps.nextScramble().then((next) => {
       if (request === scrambleRequest.current) setScramble(next);
     });
   }, [deps]);
+  const newScramble = useCallback(() => {
+    setScramble(null);
+    fetchScramble();
+  }, [fetchScramble]);
   const retryScramble = (old: string) => {
     if (!old) return newScramble();
     scrambleRequest.current++;
     setScramble(old);
   };
 
-  useEffect(newScramble, [newScramble]);
+  useEffect(fetchScramble, [fetchScramble]);
 
   const onFinish = useCallback(
     (ms: number, penalty: Penalty) => {
-      addSolve({ ms, penalty, scramble: scrambleRef.current ?? "", date: Math.floor(Date.now() / 1000) });
+      addSolve({ ms, penalty, scramble: scrambleRef.current ?? "", date: Math.floor(deps.today().getTime() / 1000) });
       newScramble();
     },
-    [addSolve, newScramble],
+    [addSolve, newScramble, deps],
   );
-  const { timer, timerRef, dispatch } = useTimer(deps, settings, onFinish);
+  const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
 
-  useEffect(() => {
-    const onKeyDown = (e: KeyboardEvent) => {
-      const { dialog, menu } = openRef.current;
-      const owner = keyOwner({ dialog: dialog !== null, menu }, typing());
-      if (owner === "overlay") {
-        if (e.code === "Escape") {
-          if (dialog) setDialog(null);
-          else setMenu(false);
-        }
-        if (e.code === "Space" && !typing()) e.preventDefault();
-        return;
-      }
-      if (owner === "text") {
-        if (e.code === "Escape") setSearch(null);
-        return;
-      }
-      if (e.code === "Space" || timerRef.current.phase === "solving") e.preventDefault();
-      if (e.repeat) return;
-      dispatch(downEvent(e.code, e.key, deps.now()));
-    };
-    const onKeyUp = (e: KeyboardEvent) => {
-      if (e.code !== "Space" || typing()) return;
-      e.preventDefault();
-      const { dialog, menu } = openRef.current;
-      if (keyOwner({ dialog: dialog !== null, menu }, false) === "timer") dispatch({ type: "up", at: deps.now() });
-    };
-    const onBlur = () => dispatch({ type: "blur", at: deps.now() });
-    window.addEventListener("keydown", onKeyDown);
-    window.addEventListener("keyup", onKeyUp);
-    window.addEventListener("blur", onBlur);
-    return () => {
-      window.removeEventListener("keydown", onKeyDown);
-      window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", onBlur);
-    };
-  }, [dispatch, deps]);
+  useGlobalKeys({
+    open: { dialog: dialog !== null, menu },
+    closeOverlay: () => (dialog ? setDialog(null) : setMenu(false)),
+    clearSearch: () => setSearch(null),
+    dispatch,
+    currentPhase,
+    now: deps.now,
+  });
 
   const remove = (index: number) => {
     removeSolve(index);
     setDialog(null);
   };
   const claimTimer = useCallback(() => {
-    const phase = timerRef.current.phase;
+    const phase = currentPhase();
     if (phase === "solving") return false;
     if (phase !== "idle") dispatch({ type: "escape", at: deps.now() });
     return true;
-  }, [dispatch, deps]);
+  }, [dispatch, currentPhase, deps]);
   const openSolve = useCallback(
     (index: number) => {
       if (claimTimer()) setDialog({ type: "solve", index });
@@ -145,7 +102,7 @@ export function App({ deps }: { deps: AppDeps }) {
   );
   const toggleSort = useCallback((col: SortKey) => setSort((s) => (s === col ? null : col)), []);
   const copy = (text: string) => void deps.clipboard(text).catch(() => {});
-  const exportAll = () => deps.download(exportFilename(new Date()), exportCstimer(solves));
+  const exportAll = () => deps.download(cstimerFilename(deps.today()), exportCstimer(solves));
 
   const format: TimeFormat = useMemo(
     () => ({ milli: settings.useMilli, format: settings.timeFormat }),
@@ -161,13 +118,12 @@ export function App({ deps }: { deps: AppDeps }) {
     () => queryList(solves, stats.rows, search ?? "", sort, format),
     [solves, stats, search, sort, format],
   );
-  const pbs = useMemo(() => personalBests(solves, settings.useMilli), [solves, settings.useMilli]);
+  const pbs = useMemo(() => personalBests(stats), [stats]);
 
-  const openStats = (kind: keyof Measures, which: "current" | "best") => {
-    const start = which === "current" ? solves.length - WINDOW[kind] : stats.bestAt[kind];
-    if (stats[which][kind] !== null && start !== null && claimTimer()) setDialog({ type: "stats", kind, start });
+  const openStats = (measure: Measure, which: "current" | "best") => {
+    const round = findRound(stats, measure, which);
+    if (round && claimTimer()) setDialog({ type: "stats", measure, start: round.start });
   };
-  const windowSolves = (d: { kind: RoundKind; start: number }) => solves.slice(d.start, d.start + WINDOW[d.kind]);
 
   const last = stats.rows.at(-1);
   const previous = stats.rows.at(-2);
@@ -200,7 +156,13 @@ export function App({ deps }: { deps: AppDeps }) {
 
   return (
     <div className="cm" style={vars} data-testid="app" onClick={() => setMenu(false)}>
-      <Topbar scramble={scramble} settings={settings} style={hide} menuOpen={menu} onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))} />
+      <Topbar
+        scramble={scramble}
+        settings={settings}
+        style={hide}
+        menuOpen={menu}
+        onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))}
+      />
       {menu && (
         <Menu
           onExport={() => {
@@ -238,7 +200,11 @@ export function App({ deps }: { deps: AppDeps }) {
         text={display}
         cue={shown.cue}
         smallDecimals={settings.smallADP}
-        diff={diff === null ? null : { text: `(${formatDiff(diff, format)})`, sign: Math.sign(diff), mode: settings.showDiff }}
+        diff={
+          diff === null
+            ? null
+            : { text: `(${formatDiff(diff, format)})`, sign: Math.sign(diff), mode: settings.showDiff }
+        }
         averages={
           settings.showAvg && !hidden
             ? (["ao5", "ao12"] as const)
@@ -264,7 +230,7 @@ export function App({ deps }: { deps: AppDeps }) {
           onDelete={() => remove(dialog.index)}
           onCopy={copy}
           onOpenUrl={deps.openUrl}
-          onOneSolve={() => setDialog({ type: "stats", kind: "single", start: dialog.index })}
+          onOneSolve={() => setDialog({ type: "stats", measure: "single", start: dialog.index })}
           onRetry={() => {
             retryScramble(solves[dialog.index]!.scramble);
             setDialog(null);
@@ -273,17 +239,12 @@ export function App({ deps }: { deps: AppDeps }) {
         />
       )}
       {dialog?.type === "stats" && (
-        <RoundStatsDialog
-          text={roundStatsText(windowSolves(dialog), dialog.kind, {
-            stats: statsOptions,
-            format,
-            printScr: settings.printScr,
-            printComment: settings.printComment,
-            printDate: settings.printDate,
-            today: deps.today(),
-          })}
+        <RoundDialog
+          round={roundAt(stats, dialog.measure, dialog.start)}
+          settings={settings}
+          format={format}
+          deps={deps}
           onCopy={copy}
-          onExportCsv={() => deps.download(csvFilename(new Date()), exportCsv(windowSolves(dialog), format))}
           onClose={() => setDialog(null)}
         />
       )}
@@ -309,22 +270,3 @@ function netFacelets(scramble: string | null): string | null {
     return null;
   }
 }
-
-function personalBests(solves: Solve[], milli: boolean): Set<number> {
-  const out = new Set<number>();
-  let best = Infinity;
-  solves.forEach((s, i) => {
-    const t = statTime(s, milli);
-    if (t < best) {
-      best = t;
-      out.add(i);
-    }
-  });
-  return out;
-}
-
-function exportFilename(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `cstimer_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`;
-}
-

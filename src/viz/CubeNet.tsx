@@ -18,12 +18,7 @@ export function CubeNet({ facelets }: { facelets: string }) {
       {ORDER.map((face, f) => {
         const [col, row] = PLACE[face];
         return (
-          <div
-            key={face}
-            className="net-face"
-            data-face={face}
-            style={{ gridColumn: col + 1, gridRow: row + 1 }}
-          >
+          <div key={face} className="net-face" data-face={face} style={{ gridColumn: col + 1, gridRow: row + 1 }}>
             {facelets
               .slice(f * 9, f * 9 + 9)
               .split("")

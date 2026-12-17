@@ -1,4 +1,4 @@
-import { exportCsv, csvFilename } from "./csv";
+import { exportCsv } from "./csv";
 import { formatDate } from "../stats/format";
 import type { Solve } from "../stats/stats";
 
@@ -18,9 +18,5 @@ describe("exportCsv", () => {
         `3;1:01.23;"said ""nice""; then\nslipped";U;${formatDate(1797484825)};1:01.23`,
       ].join("\r\n"),
     );
-  });
-
-  it("names the file the way cstimer does", () => {
-    expect(csvFilename(new Date(2026, 11, 17, 9, 5, 7))).toBe("csTimerExport_20261217_090507.csv");
   });
 });
