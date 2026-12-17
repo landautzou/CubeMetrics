@@ -97,18 +97,18 @@ describe("cubemetrics/scramble-import", () => {
     const [f] = lint({ "src/main.tsx": 'export { randomScrambleForEvent } from "cubing/scramble";\n' });
     expect(f).toMatchObject({ rule: "scramble-import" });
     expect(f!.message).toMatch(
-      /^cubing\.js must load in its own chunk: import it only with import\(\) inside src\/platform\/scrambles\.ts/,
+      /^cubing\.js must load in its own chunk: import it only with import\(\) inside src\/platform\/browser\.ts/,
     );
   });
 
   it("flags a static import even inside the scramble loader", () => {
-    const [f] = lint({ "src/platform/scrambles.ts": 'export { randomScrambleForEvent } from "cubing/scramble";\n' });
+    const [f] = lint({ "src/platform/browser.ts": 'export { randomScrambleForEvent } from "cubing/scramble";\n' });
     expect(f).toMatchObject({ rule: "scramble-import" });
   });
 
   it("allows cubing.js only as a dynamic import in the scramble loader, and in tests", () => {
     const findings = lint({
-      "src/platform/scrambles.ts": 'export const load = () => import("cubing/scramble");\n',
+      "src/platform/browser.ts": 'export const load = () => import("cubing/scramble");\n',
       "src/cube/cube.oracle.test.ts": 'export { cube3x3x3 } from "cubing/puzzles";\n',
     });
     expect(findings).toEqual([]);

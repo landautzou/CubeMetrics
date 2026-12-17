@@ -1,16 +1,17 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
-import { App, type AppDeps } from "./App";
+import { App } from "./App";
+import type { Platform } from "../platform/browser";
 import { formatDate } from "../stats/format";
 
 const SETTINGS_KEY = "cubemetrics.settings";
 const SOLVES_KEY = "cubemetrics.solves";
 
-function setup(overrides: Partial<AppDeps> = {}, saved: Record<string, string> = {}) {
+function setup(overrides: Partial<Platform> = {}, saved: Record<string, string> = {}) {
   let clock = 0;
   const scrambles = ["R U R' U'", "F2 D L'", "B R2 U", "L D2 F'", "D2 B", "U2 F'"];
   const store = new Map(Object.entries(saved));
-  const deps: AppDeps = {
+  const deps: Platform = {
     now: () => clock,
     nextScramble: async () => scrambles.shift() ?? "U",
     storage: {
@@ -18,12 +19,12 @@ function setup(overrides: Partial<AppDeps> = {}, saved: Record<string, string> =
       setItem: (k, v) => void store.set(k, v),
       removeItem: (k) => void store.delete(k),
     },
-    speak: vi.fn<AppDeps["speak"]>(),
-    download: vi.fn<AppDeps["download"]>(),
-    clipboard: vi.fn<AppDeps["clipboard"]>(async () => {}),
-    openUrl: vi.fn<AppDeps["openUrl"]>(),
-    confirm: vi.fn<AppDeps["confirm"]>(() => true),
-    toggleFullscreen: vi.fn<AppDeps["toggleFullscreen"]>(),
+    speak: vi.fn<Platform["speak"]>(),
+    download: vi.fn<Platform["download"]>(),
+    clipboard: vi.fn<Platform["clipboard"]>(async () => {}),
+    openUrl: vi.fn<Platform["openUrl"]>(),
+    confirm: vi.fn<Platform["confirm"]>(() => true),
+    toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
     today: () => new Date(2026, 11, 17),
     ...overrides,
   };

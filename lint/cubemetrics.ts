@@ -13,7 +13,7 @@ const LAYERS = [
     folders: ["platform"],
     forbid: ["app", "viz"],
     message: (folder: string, target: string) =>
-      `${folder}/ is browser glue and must not import from ${target}/. Give the screen what it needs through AppDeps in main.tsx.`,
+      `${folder}/ is browser glue and must not import from ${target}/. Give the screen what it needs through the Platform contract in platform/browser.ts.`,
   },
   {
     folders: ["viz"],
@@ -23,7 +23,7 @@ const LAYERS = [
   },
 ];
 
-const SCRAMBLE_LOADER = "platform/scrambles.ts";
+const SCRAMBLE_LOADER = "platform/browser.ts";
 
 const COMMENT_MESSAGE =
   "comments are not allowed in src/ or lint/. Rename the thing, or extract a function, so the code says what the comment would have said. Two exceptions must state their reason: // @ts-expect-error <reason>, and // oxlint-disable-next-line <rule> -- <reason>.";

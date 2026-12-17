@@ -5,13 +5,13 @@ import { exportCsv } from "../formats/csv";
 import { csvFilename } from "../formats/filenames";
 import { roundStatsText } from "../formats/roundStats";
 import { RoundStatsDialog } from "../viz/RoundStatsDialog";
-import type { AppDeps } from "./App";
+import type { Platform } from "../platform/browser";
 
 export function RoundDialog(props: {
   round: Round;
   settings: Settings;
   format: TimeFormat;
-  deps: Pick<AppDeps, "download" | "today">;
+  deps: Pick<Platform, "download" | "today">;
   onCopy: (text: string) => void;
   onClose: () => void;
 }) {

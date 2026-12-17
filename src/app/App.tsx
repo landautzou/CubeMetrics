@@ -14,31 +14,19 @@ import { TimeDisplay } from "../viz/TimeDisplay";
 import { SolvePopup } from "../viz/SolvePopup";
 import { OptionDialog } from "../viz/OptionDialog";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
-import { loadSettings, saveSettings, type Store } from "./savedData";
+import type { Platform } from "../platform/browser";
+import { loadSettings, saveSettings } from "./savedData";
 import { useSolves } from "./useSolves";
 import { useTimer } from "./useTimer";
 import { useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
-
-export interface AppDeps {
-  now: () => number;
-  nextScramble: () => Promise<string>;
-  storage: Store;
-  speak: (text: string, voice: "male" | "female", volume: number) => void;
-  download: (filename: string, text: string) => void;
-  clipboard: (text: string) => Promise<void>;
-  openUrl: (url: string) => void;
-  confirm: (message: string) => boolean;
-  toggleFullscreen: () => void;
-  today: () => Date;
-}
 
 type Dialog =
   { type: "solve"; index: number } | { type: "stats"; measure: Measure; start: number } | { type: "option" } | null;
 
 const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
-export function App({ deps }: { deps: AppDeps }) {
+export function App({ deps }: { deps: Platform }) {
   const { solves, add: addSolve, edit: editSolve, remove: removeSolve } = useSolves(deps.storage);
   const [settings, setSettings] = useState<Settings>(() => loadSettings(deps.storage));
   const [scramble, setScramble] = useState<string | null>(null);

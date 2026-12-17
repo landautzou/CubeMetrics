@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from "react";
 import type { Solve } from "../stats/stats";
-import { loadSolves, saveSolves, type Store } from "./savedData";
+import type { Store } from "../platform/browser";
+import { loadSolves, saveSolves } from "./savedData";
 
 export function useSolves(storage: Store) {
   const [solves, setSolves] = useState<Solve[]>(() => loadSolves(storage));

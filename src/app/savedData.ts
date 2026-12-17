@@ -1,7 +1,6 @@
 import { PENALTIES, type Solve } from "../stats/stats";
 import { settingsFrom, type Settings } from "../settings/settings";
-
-export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+import type { Store } from "../platform/browser";
 
 const SOLVES_KEY = "cubemetrics.solves";
 const SETTINGS_KEY = "cubemetrics.settings";
