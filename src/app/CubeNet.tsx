@@ -10,7 +10,7 @@ const COLORS: Record<Face, string> = {
   B: "#1e62d6",
 };
 
-// Where each face sits in the cross-shaped net, in 3x3 blocks (column, row).
+// Where each face sits in the cross-shaped net (column, row), one cell per face.
 const PLACE: Record<Face, [number, number]> = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
 const ORDER: Face[] = ["U", "R", "F", "D", "L", "B"];
 
@@ -25,7 +25,7 @@ export function CubeNet({ facelets }: { facelets: string }) {
             key={face}
             className="net-face"
             data-face={face}
-            style={{ gridColumn: `${col * 3 + 1} / span 3`, gridRow: `${row * 3 + 1} / span 3` }}
+            style={{ gridColumn: col + 1, gridRow: row + 1 }}
           >
             {facelets
               .slice(f * 9, f * 9 + 9)

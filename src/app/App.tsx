@@ -4,7 +4,7 @@ import { initialTimer, step, view, type TimerEvent, type TimerState } from "../t
 import { scrambleToFacelets } from "../cube/cube";
 import { CubeNet } from "./CubeNet";
 import { exportCstimer } from "../export/cstimer";
-import { formatAverage, formatDiff, formatSingle, formatSolve } from "./format";
+import { formatAverage, formatDate, formatDiff, formatSingle, formatSolve } from "./format";
 
 export interface AppDeps {
   /** Milliseconds from a monotonic clock. */
@@ -22,6 +22,8 @@ export function App({ deps }: { deps: AppDeps }) {
   const [inspection, setInspection] = useState(() => deps.storage.getItem(INSPECTION_KEY) === "on");
   const [, setFrame] = useState(0);
   const [selected, setSelected] = useState<number | null>(null);
+  const selectedRef = useRef(selected);
+  selectedRef.current = selected;
   const inspectionRef = useRef(inspection);
   inspectionRef.current = inspection;
 
@@ -32,10 +34,20 @@ export function App({ deps }: { deps: AppDeps }) {
   useEffect(() => deps.storage.setItem(SOLVES_KEY, JSON.stringify(solves)), [solves, deps]);
   useEffect(() => deps.storage.setItem(INSPECTION_KEY, inspection ? "on" : "off"), [inspection, deps]);
 
+  // Each request gets a number; only the latest may set the scramble, so a
+  // retried scramble is not overwritten by a fetch that was still running.
+  const scrambleRequest = useRef(0);
   const newScramble = useCallback(() => {
+    const request = ++scrambleRequest.current;
     setScramble(null);
-    void deps.nextScramble().then(setScramble);
+    void deps.nextScramble().then((next) => {
+      if (request === scrambleRequest.current) setScramble(next);
+    });
   }, [deps]);
+  const retryScramble = (old: string) => {
+    scrambleRequest.current++;
+    setScramble(old);
+  };
 
   useEffect(newScramble, [newScramble]);
 
@@ -73,17 +85,33 @@ export function App({ deps }: { deps: AppDeps }) {
   }, [active, dispatch, deps]);
 
   useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
+    // Space starts and stops; Escape cancels before the start and stops a
+    // running solve; any other key stops a running solve and does nothing else.
+    const onKeyDown = (e: KeyboardEvent) => {
+      // The solve popup only opens while the timer is idle; while it is open,
+      // keys belong to it: Escape closes it and nothing starts the timer.
+      if (selectedRef.current !== null) {
+        if (e.code === "Space") e.preventDefault();
+        if (e.code === "Escape") setSelected(null);
+        return;
+      }
+      const solving = timerRef.current.phase === "solving";
+      if (e.code === "Space" || solving) e.preventDefault();
+      if (e.repeat) return;
+      const type = e.code === "Space" ? "down" : e.code === "Escape" ? "escape" : "key";
+      dispatch({ type, at: deps.now() });
+    };
+    const onKeyUp = (e: KeyboardEvent) => {
       if (e.code !== "Space") return;
       e.preventDefault();
-      if (e.repeat) return;
-      dispatch({ type: e.type === "keydown" ? "down" : "up", at: deps.now() });
+      if (selectedRef.current !== null) return;
+      dispatch({ type: "up", at: deps.now() });
     };
-    window.addEventListener("keydown", onKey);
-    window.addEventListener("keyup", onKey);
+    window.addEventListener("keydown", onKeyDown);
+    window.addEventListener("keyup", onKeyUp);
     return () => {
-      window.removeEventListener("keydown", onKey);
-      window.removeEventListener("keyup", onKey);
+      window.removeEventListener("keydown", onKeyDown);
+      window.removeEventListener("keyup", onKeyUp);
     };
   }, [dispatch, deps]);
 
@@ -98,6 +126,7 @@ export function App({ deps }: { deps: AppDeps }) {
   const shown = view(timer, deps.now());
   const last = stats.rows.at(-1);
   const previous = stats.rows.at(-2);
+  const display = shown.text ?? (solves.length ? formatSolve(solves.at(-1)!) : "0.00");
   const diff =
     shown.text === null && last && previous && Number.isFinite(last.time) && Number.isFinite(previous.time)
       ? last.time - previous.time
@@ -105,9 +134,24 @@ export function App({ deps }: { deps: AppDeps }) {
 
   return (
     <div className="app">
-      <header className="scramble">{scramble ?? "generating scramble…"}</header>
-      <section className="vs-best">
-        <table data-testid="vs-best">
+      <header className="topbar">
+        <div className="scramble">{scramble ?? "generating scramble…"}</div>
+        <div className="tools">
+          <button
+            type="button"
+            className="tool-button"
+            onClick={() => deps.download(exportFilename(new Date()), exportCstimer(solves))}
+          >
+            Export
+          </button>
+          <label className="inspection-toggle">
+            <input type="checkbox" checked={inspection} onChange={(e) => setInspection(e.target.checked)} />
+            Inspection
+          </label>
+        </div>
+      </header>
+      <aside className="stats" aria-label="Statistics">
+        <table className="vs-best" data-testid="vs-best">
           <thead>
             <tr>
               <th />
@@ -125,42 +169,7 @@ export function App({ deps }: { deps: AppDeps }) {
             ))}
           </tbody>
         </table>
-      </section>
-      <main className="timer-area">
-        <div className="time-row">
-          <div className={`time cue-${shown.cue}`} data-testid="time">
-            {shown.text ?? (solves.length ? formatSolve(solves.at(-1)!) : "0.00")}
-          </div>
-          {diff !== null && (
-            <span data-testid="diff" className={`diff ${diff < 0 ? "faster" : diff > 0 ? "slower" : "same"}`}>
-              {formatDiff(diff)}
-            </span>
-          )}
-        </div>
-        {shown.text === null && solves.length > 0 && (
-          <SolveActions
-            label="Last solve"
-            onPenalty={(p) => setPenalty(solves.length - 1, p)}
-            onDelete={() => remove(solves.length - 1)}
-          />
-        )}
-        <div className="corner">
-          <label className="inspection-toggle">
-            <input type="checkbox" checked={inspection} onChange={(e) => setInspection(e.target.checked)} />
-            Inspection
-          </label>
-          {scramble && <CubeNet facelets={scrambleToFacelets(scramble)} />}
-        </div>
-      </main>
-      <aside className="solves">
         <div className="summary">
-          <button
-            type="button"
-            className="export"
-            onClick={() => deps.download(exportFilename(new Date()), exportCstimer(solves))}
-          >
-            Export
-          </button>
           <div>
             solves: <span data-testid="count">{stats.count}</span>
           </div>
@@ -168,48 +177,63 @@ export function App({ deps }: { deps: AppDeps }) {
             mean: <span data-testid="mean">{formatAverage(stats.mean)}</span>
           </div>
         </div>
-        {selected !== null && solves[selected] && (
-          <div className="solve-detail">
-            <div>
-              #{selected + 1}: {formatSolve(solves[selected])} <small>{solves[selected].scramble}</small>
-            </div>
-            <SolveActions
-              label={`Solve ${selected + 1}`}
-              onPenalty={(p) => setPenalty(selected, p)}
-              onDelete={() => remove(selected)}
-            />
-            <button type="button" onClick={() => setSelected(null)}>
-              Close
-            </button>
+        <div className="solve-list">
+          <table className="solve-list-head">
+            <thead>
+              <tr>
+                <th>#</th>
+                <th>time</th>
+                <th>ao5</th>
+                <th>ao12</th>
+              </tr>
+            </thead>
+          </table>
+          <div className="solve-list-scroll">
+            <table data-testid="solve-list">
+              <tbody>
+                {solves
+                  .map((solve, i) => (
+                    <tr
+                      key={i}
+                      onClick={() => timer.phase === "idle" && setSelected(i)}
+                      className={selected === i ? "selected" : undefined}
+                    >
+                      <td>{i + 1}</td>
+                      <td>{formatSolve(solve)}</td>
+                      <td>{formatAverage(stats.rows[i]!.ao5)}</td>
+                      <td>{formatAverage(stats.rows[i]!.ao12)}</td>
+                    </tr>
+                  ))
+                  .reverse()}
+              </tbody>
+            </table>
           </div>
-        )}
-        <table className="solve-list-head">
-          <thead>
-            <tr>
-              <th>#</th>
-              <th>time</th>
-              <th>ao5</th>
-              <th>ao12</th>
-            </tr>
-          </thead>
-        </table>
-        <div className="solve-list-scroll">
-        <table data-testid="solve-list">
-          <tbody>
-            {solves
-              .map((solve, i) => (
-                <tr key={i} onClick={() => setSelected(i)} className={selected === i ? "selected" : undefined}>
-                  <td>{i + 1}</td>
-                  <td>{formatSolve(solve)}</td>
-                  <td>{formatAverage(stats.rows[i]!.ao5)}</td>
-                  <td>{formatAverage(stats.rows[i]!.ao12)}</td>
-                </tr>
-              ))
-              .reverse()}
-          </tbody>
-        </table>
         </div>
       </aside>
+      <main className="timer-area">
+        <div className="time-row">
+          <TimeDisplay text={display} cue={shown.cue} />
+          {diff !== null && (
+            <span data-testid="diff" className={`diff ${diff < 0 ? "faster" : diff > 0 ? "slower" : "same"}`}>
+              {formatDiff(diff)}
+            </span>
+          )}
+        </div>
+      </main>
+      {selected !== null && solves[selected] && (
+        <SolvePopup
+          number={selected + 1}
+          solve={solves[selected]}
+          onPenalty={(p) => setPenalty(selected, p)}
+          onDelete={() => remove(selected)}
+          onRetry={() => {
+            retryScramble(solves[selected]!.scramble);
+            setSelected(null);
+          }}
+          onClose={() => setSelected(null)}
+        />
+      )}
+      <div className="net-corner">{scramble && <CubeNet facelets={scrambleToFacelets(scramble)} />}</div>
     </div>
   );
 }
@@ -242,17 +266,62 @@ const MEASURES: [keyof Measures, string][] = [
 
 const formatSingleOrDash = (ms: number | null) => (ms === null ? "–" : formatSingle(ms));
 
-function SolveActions(props: { label: string; onPenalty: (p: Penalty) => void; onDelete: () => void }) {
+/** Digits in the seven-segment face; words ("solve", "DNF") and a +2's "+" in the 14-segment one. */
+function TimeDisplay({ text, cue }: { text: string; cue: string }) {
+  const time = /^([\d:.]+)(\+?)$/.exec(text);
   return (
-    <div role="group" aria-label={props.label} className="solve-actions">
-      {(["OK", "+2", "DNF"] as const).map((p) => (
-        <button key={p} type="button" onClick={() => props.onPenalty(p)}>
-          {p}
-        </button>
-      ))}
-      <button type="button" onClick={props.onDelete}>
-        Delete
-      </button>
+    <div className={`time cue-${cue}${time ? "" : " word"}`} data-testid="time">
+      {time ? (
+        <>
+          {time[1]}
+          {time[2] && <span className="word">{time[2]}</span>}
+        </>
+      ) : (
+        text
+      )}
+    </div>
+  );
+}
+
+function SolvePopup(props: {
+  number: number;
+  solve: Solve;
+  onPenalty: (p: Penalty) => void;
+  onDelete: () => void;
+  onRetry: () => void;
+  onClose: () => void;
+}) {
+  const { number, solve } = props;
+  return (
+    <div className="backdrop" onClick={props.onClose}>
+      <div role="dialog" aria-modal="true" aria-label={`Solve ${number}`} className="popup" onClick={(e) => e.stopPropagation()}>
+        <div className="popup-title">
+          <strong>#{number}</strong>
+          <span data-testid="popup-time">{formatSolve(solve)}</span>
+        </div>
+        <div className="popup-penalties">
+          <div role="group" aria-label="Penalty">
+            {(["OK", "+2", "DNF"] as const).map((p) => (
+              <button key={p} type="button" className="link" aria-pressed={solve.penalty === p} onClick={() => props.onPenalty(p)}>
+                {p}
+              </button>
+            ))}
+          </div>
+          <button type="button" className="link delete" aria-label="Delete" title="Delete this solve" onClick={props.onDelete}>
+            X
+          </button>
+        </div>
+        <div className="popup-scramble">{solve.scramble}</div>
+        <div className="popup-date">{formatDate(solve.date)}</div>
+        <div className="popup-actions">
+          <button type="button" className="link" onClick={props.onRetry}>
+            Retry
+          </button>
+          <button type="button" className="link" data-testid="popup-ok" onClick={props.onClose}>
+            OK
+          </button>
+        </div>
+      </div>
     </div>
   );
 }

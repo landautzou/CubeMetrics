@@ -20,6 +20,12 @@ function setup(overrides: Partial<AppDeps> = {}, saved: Record<string, string> =
     at(ms);
     act(() => void fireEvent[type](window, { code: "Space", key: " " }));
   };
+  /** Press and release any key by its KeyboardEvent code, e.g. "KeyA", "Escape". */
+  const press = (code: string, ms: number) => {
+    at(ms);
+    act(() => void fireEvent.keyDown(window, { code, key: code }));
+    act(() => void fireEvent.keyUp(window, { code, key: code }));
+  };
   /** Hold space for 0.6s from `start`, solve for `ms`, stop. */
   const solve = (start: number, ms: number) => {
     key("keyDown", start);
@@ -27,7 +33,7 @@ function setup(overrides: Partial<AppDeps> = {}, saved: Record<string, string> =
     key("keyDown", start + 600 + ms);
     key("keyUp", start + 700 + ms);
   };
-  return { ...utils, deps, store, at, key, solve };
+  return { ...utils, deps, store, at, key, press, solve };
 }
 
 describe("App", () => {
@@ -77,27 +83,6 @@ describe("App", () => {
     } finally {
       vi.useRealTimers();
     }
-  });
-
-  it("lets you give a penalty or delete, for the last solve or any row in the list", async () => {
-    const { solve } = setup();
-    await screen.findByText("R U R' U'");
-    solve(1_000, 12_000);
-    solve(20_000, 10_000);
-    const list = () => within(screen.getByTestId("solve-list"));
-
-    fireEvent.click(within(screen.getByRole("group", { name: "Last solve" })).getByRole("button", { name: "+2" }));
-    expect(screen.getByTestId("time")).toHaveTextContent("12.00+");
-    expect(list().getByText("12.00+")).toBeInTheDocument();
-
-    fireEvent.click(list().getByText("12.00"));
-    fireEvent.click(within(screen.getByRole("group", { name: "Solve 1" })).getByRole("button", { name: "DNF" }));
-    expect(list().getByText("DNF")).toBeInTheDocument();
-
-    fireEvent.click(list().getByText("DNF"));
-    fireEvent.click(within(screen.getByRole("group", { name: "Solve 1" })).getByRole("button", { name: "Delete" }));
-    expect(list().queryByText("DNF")).not.toBeInTheDocument();
-    expect(list().getAllByRole("row")).toHaveLength(1);
   });
 
   it("shows current vs best, the count and mean, and ao5/ao12 beside every solve", async () => {
@@ -162,5 +147,114 @@ describe("App", () => {
     expect(filename).toMatch(/^cstimer_\d{8}_\d{6}\.txt$/);
     const parsed = JSON.parse(text);
     expect(parsed.session1).toEqual([[[0, 12_345], "R U R' U'", "", expect.any(Number)]]);
+  });
+
+  it("stops a running solve with any key, and records it", async () => {
+    const { key, press } = setup();
+    await screen.findByText("R U R' U'");
+    ["KeyA", "Enter", "ShiftLeft", "Digit7"].forEach((code, i) => {
+      const start = i * 20_000 + 1_000;
+      key("keyDown", start);
+      key("keyUp", start + 400);
+      press(code, start + 400 + 5_000 + i * 10);
+    });
+    const times = within(screen.getByTestId("solve-list"))
+      .getAllByRole("row")
+      .map((r) => within(r).getAllByRole("cell")[1]!.textContent);
+    expect(times).toEqual(["5.03", "5.02", "5.01", "5.00"]);
+  });
+
+  it("cancels a held start with escape, but escape while running records the time", async () => {
+    const { key, press } = setup();
+    await screen.findByText("R U R' U'");
+    key("keyDown", 1_000);
+    press("Escape", 1_400);
+    key("keyUp", 1_500);
+    expect(screen.getByTestId("time")).toHaveTextContent("0.00");
+    expect(screen.getByTestId("count")).toHaveTextContent("0");
+
+    key("keyDown", 5_000);
+    key("keyUp", 5_400);
+    press("Escape", 12_400);
+    expect(screen.getByTestId("time")).toHaveTextContent("7.00");
+    expect(screen.getByTestId("count")).toHaveTextContent("1");
+  });
+
+  it("puts Export and Inspection in the scramble bar, and stats, count and solves in one column", async () => {
+    setup();
+    const bar = screen.getByRole("banner");
+    expect(await within(bar).findByText("R U R' U'")).toBeInTheDocument();
+    expect(within(bar).getByRole("button", { name: "Export" })).toBeInTheDocument();
+    expect(within(bar).getByLabelText("Inspection")).toBeInTheDocument();
+
+    const column = screen.getByRole("complementary", { name: "Statistics" });
+    const order = ["vs-best", "count", "mean", "solve-list"].map((id) => within(column).getByTestId(id));
+    for (let i = 1; i < order.length; i++) {
+      expect(order[i - 1]!.compareDocumentPosition(order[i]!) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+    }
+  });
+
+  it("keeps the timer area free of solve controls", async () => {
+    const { solve } = setup();
+    await screen.findByText("R U R' U'");
+    solve(1_000, 10_000);
+    expect(within(screen.getByRole("main")).queryAllByRole("button")).toEqual([]);
+  });
+
+  it("opens a popup for a clicked time to change its penalty, delete it, or retry its scramble", async () => {
+    vi.useFakeTimers({ toFake: ["Date"] });
+    vi.setSystemTime(new Date(2026, 11, 16, 21, 5, 9));
+    try {
+      const { solve, key } = setup();
+      await screen.findByText("R U R' U'");
+      solve(1_000, 12_000);
+      await screen.findByText("F2 D L'");
+      solve(20_000, 10_000);
+      const list = () => within(screen.getByTestId("solve-list"));
+
+      fireEvent.click(list().getByText("12.00"));
+      const popup = within(screen.getByRole("dialog", { name: "Solve 1" }));
+      expect(popup.getByText("#1").tagName).toBe("STRONG");
+      expect(popup.getByTestId("popup-time")).toHaveTextContent("12.00");
+      expect(popup.getByText("R U R' U'")).toBeInTheDocument();
+      expect(popup.getByText("2026-12-16 21:05:09")).toBeInTheDocument();
+
+      const penalty = within(popup.getByRole("group", { name: "Penalty" }));
+      expect(penalty.getByRole("button", { name: "OK" })).toHaveAttribute("aria-pressed", "true");
+      fireEvent.click(penalty.getByRole("button", { name: "+2" }));
+      expect(popup.getByTestId("popup-time")).toHaveTextContent("14.00+");
+      expect(list().getByText("14.00+")).toBeInTheDocument();
+      fireEvent.click(penalty.getByRole("button", { name: "DNF" }));
+      expect(list().getByText("DNF")).toBeInTheDocument();
+      fireEvent.click(penalty.getByRole("button", { name: "OK" }));
+      expect(list().getByText("12.00")).toBeInTheDocument();
+
+      // space does nothing while the popup is open; the OK at the bottom closes it
+      key("keyDown", 40_000);
+      key("keyUp", 40_500);
+      expect(screen.getByTestId("time")).toHaveTextContent(/^10\.00$/);
+      fireEvent.click(popup.getByTestId("popup-ok"));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      // Escape closes it too
+      fireEvent.click(list().getByText("12.00"));
+      act(() => void fireEvent.keyDown(window, { code: "Escape", key: "Escape" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+
+      // Retry puts that solve's scramble back up
+      fireEvent.click(list().getByText("12.00"));
+      fireEvent.click(screen.getByRole("button", { name: "Retry" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(within(screen.getByRole("banner")).getByText("R U R' U'")).toBeInTheDocument();
+
+      // the X deletes the solve
+      fireEvent.click(list().getByText("10.00"));
+      fireEvent.click(screen.getByRole("button", { name: "Delete" }));
+      expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+      expect(list().getAllByRole("row")).toHaveLength(1);
+      expect(list().getByText("12.00")).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
