@@ -1,7 +1,7 @@
 import { memo } from "react";
 import type { Row, Solve } from "../stats/stats";
 import type { SortKey } from "../stats/query";
-import { formatAverage, formatSolve, type TimeFormat } from "../app/format";
+import { formatAverage, formatSolve, type TimeFormat } from "../stats/format";
 
 /**
  * The solve table: a magnifying glass that opens the search box, sortable

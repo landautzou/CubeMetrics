@@ -1,5 +1,5 @@
 import type { Measures, Stats } from "../stats/stats";
-import { formatAverage, formatSingle, type TimeFormat } from "../app/format";
+import { formatAverage, formatSingle, type TimeFormat } from "../stats/format";
 
 const MEASURES: [keyof Measures, string][] = [
   ["single", "time"],

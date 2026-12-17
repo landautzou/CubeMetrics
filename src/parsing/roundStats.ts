@@ -1,5 +1,5 @@
 import { computeStats, trimmedIndices, statTime, type Measures, type Solve, type StatsOptions } from "../stats/stats";
-import { formatAverage, formatDate, formatSingle, formatStatSolve, type TimeFormat } from "../app/format";
+import { formatAverage, formatDate, formatSingle, formatStatSolve, type TimeFormat } from "../stats/format";
 
 export type RoundKind = keyof Measures;
 

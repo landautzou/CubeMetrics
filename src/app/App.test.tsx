@@ -1,7 +1,7 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App, type AppDeps } from "./App";
-import { formatDate } from "./format";
+import { formatDate } from "../stats/format";
 
 const SETTINGS_KEY = "cubemetrics.settings";
 const SOLVES_KEY = "cubemetrics.solves";

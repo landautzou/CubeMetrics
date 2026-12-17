@@ -1,5 +1,5 @@
 import type { Row, Solve } from "./stats";
-import { formatDate, formatSolve, type TimeFormat } from "../app/format";
+import { formatDate, formatSolve, type TimeFormat } from "../stats/format";
 
 /** A solve-list column the list can be sorted by, fastest first; null is newest first. */
 export type SortKey = "time" | "ao5" | "ao12" | null;
