@@ -27,3 +27,10 @@ export function formatAverage(ms: number | null): string {
   if (ms === null) return "–";
   return formatSingle(Math.round(ms / 10) * 10);
 }
+
+/** Unix seconds as local "YYYY-MM-DD HH:MM:SS". */
+export function formatDate(unixSeconds: number): string {
+  const d = new Date(unixSeconds * 1000);
+  const p = (n: number) => String(n).padStart(2, "0");
+  return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+}
