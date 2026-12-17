@@ -1,5 +1,5 @@
 import type { Penalty, Solve } from "../stats/stats";
-import { formatDate, formatSolve, type TimeFormat } from "../app/format";
+import { formatDate, formatSolve, type TimeFormat } from "../stats/format";
 
 /** cstimer's solve popup: "Solves No. N", the time, penalties, comment, scramble, date. */
 export function SolvePopup(props: {

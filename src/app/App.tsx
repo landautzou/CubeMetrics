@@ -15,7 +15,7 @@ import { TimeDisplay } from "../viz/TimeDisplay";
 import { SolvePopup } from "../viz/SolvePopup";
 import { RoundStatsDialog } from "../viz/RoundStatsDialog";
 import { OptionDialog } from "../viz/OptionDialog";
-import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "./format";
+import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
 import { save } from "./persistence";
 import { downEvent, keyOwner, typing } from "./keys";
 import { useSolves } from "./useSolves";

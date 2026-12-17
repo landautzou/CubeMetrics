@@ -1,5 +1,5 @@
 import { exportCsv, csvFilename } from "./csv";
-import { formatDate } from "../app/format";
+import { formatDate } from "../stats/format";
 import type { Solve } from "../stats/stats";
 
 const solves: Solve[] = [

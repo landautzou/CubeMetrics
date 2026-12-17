@@ -1,5 +1,5 @@
 import { initialTimer, step, view, type Effect, type TimerEvent, type TimerOptions, type TimerState } from "./timer";
-import { DEFAULT_FORMAT } from "../app/format";
+import { DEFAULT_FORMAT } from "../stats/format";
 
 const DEFAULT_OPTIONS: TimerOptions = { inspection: "off", holdMs: 300, stopKey: "any" };
 

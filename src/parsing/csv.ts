@@ -1,5 +1,5 @@
 import type { Solve } from "../stats/stats";
-import { formatDate, formatSingle, formatStatSolve, type TimeFormat } from "../app/format";
+import { formatDate, formatSingle, formatStatSolve, type TimeFormat } from "../stats/format";
 
 /** A field as cstimer writes it: quoted, with doubled quotes, only if it holds ";" or a line break. */
 const field = (value: string) => (/[;\n]/.test(value) ? `"${value.replace(/"/g, '""')}"` : value);

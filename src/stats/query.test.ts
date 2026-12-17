@@ -1,6 +1,6 @@
 import { queryList } from "./query";
 import { computeStats, type Solve } from "./stats";
-import { DEFAULT_FORMAT } from "../app/format";
+import { DEFAULT_FORMAT } from "../stats/format";
 
 // Dates are local times, so the date search works in any time zone.
 const at = (day: number, h: number, m: number) => new Date(2026, 11, day, h, m).getTime() / 1000;

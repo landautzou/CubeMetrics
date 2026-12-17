@@ -1,6 +1,6 @@
 import { roundStatsText, type RoundStatsOptions } from "./roundStats";
 import type { Solve } from "../stats/stats";
-import { formatDate } from "../app/format";
+import { formatDate } from "../stats/format";
 // The user's "Current Round Statistics" for this ao5, copied from cstimer.
 import fixture from "../fixtures/cstimer-round-stats-ao5.txt?raw";
 

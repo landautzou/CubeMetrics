@@ -1,5 +1,5 @@
 import type { Penalty } from "../stats/stats";
-import { formatSingle, type TimeFormat } from "../app/format";
+import { formatSingle, type TimeFormat } from "../stats/format";
 
 export type TimerState =
   | { phase: "idle" }

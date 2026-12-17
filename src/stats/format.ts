@@ -1,4 +1,4 @@
-import type { Solve } from "../stats/stats";
+import type { Solve } from "./stats";
 
 /** The global display settings that change how a time is written. */
 export interface TimeFormat {
