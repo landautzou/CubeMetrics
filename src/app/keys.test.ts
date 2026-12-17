@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { downEvent, keyOwner } from "./keys";
 
 describe("keyOwner", () => {

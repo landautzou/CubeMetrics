@@ -35,7 +35,18 @@
     "eslint/prefer-const": "error",
     "eslint/no-var": "error",
     "cubemetrics/layering": "error",
-    "cubemetrics/scramble-import": "error"
+    "cubemetrics/scramble-import": "error",
+    "no-restricted-imports": [
+      "error",
+      {
+        "paths": [
+          {
+            "name": "vitest",
+            "message": "Use the test globals (describe, it, expect, vi, beforeEach, afterEach) without importing them. An import from \"vitest\" sometimes resolved to a second vitest instance: its describe failed with \"reading config\" and jest-dom matchers went missing from its expect."
+          }
+        ]
+      }
+    ]
   },
   "overrides": [
     {

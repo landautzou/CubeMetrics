@@ -1,4 +1,3 @@
-import { describe, expect, it } from "vitest";
 import { DEFAULTS } from "../settings/settings";
 import type { Solve } from "../stats/stats";
 import { loadSettings, loadSolves, saveSettings, saveSolves } from "./savedData";

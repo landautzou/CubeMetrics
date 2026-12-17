@@ -2,10 +2,11 @@ import { spawnSync } from "node:child_process";
 import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { dirname, join, resolve } from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
 
 const repo = resolve(import.meta.dirname, "..");
 let root: string;
+
+const REPO_RULES = /^(?:cubemetrics|eslint)\((layering|scramble-import|no-comments|no-restricted-imports)\)$/;
 
 interface Finding {
   file: string;
@@ -31,15 +32,21 @@ function lint(files: Record<string, string>): Finding[] {
     encoding: "utf8",
   });
   const { diagnostics } = JSON.parse(run.stdout) as {
-    diagnostics: { code: string; message: string; filename: string; labels: { span: { line: number } }[] }[];
+    diagnostics: {
+      code: string;
+      message: string;
+      help?: string;
+      filename: string;
+      labels: { span: { line: number } }[];
+    }[];
   };
   return diagnostics
-    .filter((d) => d.code.startsWith("cubemetrics("))
+    .filter((d) => REPO_RULES.test(d.code))
     .map((d) => ({
       file: d.filename.replaceAll("\\", "/"),
       line: d.labels[0]!.span.line,
-      rule: d.code.slice("cubemetrics(".length, -1),
-      message: d.message,
+      rule: d.code.replace(REPO_RULES, "$1"),
+      message: [d.message, d.help].filter(Boolean).join(" "),
     }));
 }
 
@@ -155,5 +162,18 @@ describe("cubemetrics/no-comments", () => {
 
   it("leaves comments outside src/ and lint/ alone", () => {
     expect(lint({ "vite.config.ts": "// pre-bundling hides the worker file\nexport default {};\n" })).toEqual([]);
+  });
+});
+
+describe("test globals", () => {
+  it("flags importing describe, it or expect from vitest, which sometimes gave a second, broken vitest", () => {
+    const [f] = lint({ "src/app/keys.test.ts": 'import { describe } from "vitest";\ndescribe("keys", () => {});\n' });
+    expect(f).toMatchObject({ rule: "no-restricted-imports", line: 1 });
+    expect(f!.message).toMatch(/Use the test globals/);
+  });
+
+  it("allows the vitest config types", () => {
+    const config = 'import { defineConfig } from "vitest/config";\nexport default defineConfig({});\n';
+    expect(lint({ "vite.config.ts": config })).toEqual([]);
   });
 });
