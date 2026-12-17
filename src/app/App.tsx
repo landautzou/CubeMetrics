@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
-import { computeStats, statTime, WINDOW, type Measures, type Penalty, type Solve } from "../stats/stats";
+import { computeStats, findRound, personalBests, roundAt, type Measure, type Penalty } from "../stats/stats";
 import { view } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
@@ -17,7 +17,7 @@ import { loadSettings, saveSettings, type Store } from "./savedData";
 import { useSolves } from "./useSolves";
 import { useTimer } from "./useTimer";
 import { useGlobalKeys } from "./useGlobalKeys";
-import { RoundDialog, type OpenRound } from "./RoundDialog";
+import { RoundDialog } from "./RoundDialog";
 
 export interface AppDeps {
   now: () => number;
@@ -32,7 +32,8 @@ export interface AppDeps {
   today: () => Date;
 }
 
-type Dialog = { type: "solve"; index: number } | ({ type: "stats" } & OpenRound) | { type: "option" } | null;
+type Dialog =
+  { type: "solve"; index: number } | { type: "stats"; measure: Measure; start: number } | { type: "option" } | null;
 
 const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
@@ -128,11 +129,11 @@ export function App({ deps }: { deps: AppDeps }) {
     () => queryList(solves, stats.rows, search ?? "", sort, format),
     [solves, stats, search, sort, format],
   );
-  const pbs = useMemo(() => personalBests(solves, settings.useMilli), [solves, settings.useMilli]);
+  const pbs = useMemo(() => personalBests(stats), [stats]);
 
-  const openStats = (kind: keyof Measures, which: "current" | "best") => {
-    const start = which === "current" ? solves.length - WINDOW[kind] : stats.bestAt[kind];
-    if (stats[which][kind] !== null && start !== null && claimTimer()) setDialog({ type: "stats", kind, start });
+  const openStats = (measure: Measure, which: "current" | "best") => {
+    const round = findRound(stats, measure, which);
+    if (round && claimTimer()) setDialog({ type: "stats", measure, start: round.start });
   };
 
   const last = stats.rows.at(-1);
@@ -240,7 +241,7 @@ export function App({ deps }: { deps: AppDeps }) {
           onDelete={() => remove(dialog.index)}
           onCopy={copy}
           onOpenUrl={deps.openUrl}
-          onOneSolve={() => setDialog({ type: "stats", kind: "single", start: dialog.index })}
+          onOneSolve={() => setDialog({ type: "stats", measure: "single", start: dialog.index })}
           onRetry={() => {
             retryScramble(solves[dialog.index]!.scramble);
             setDialog(null);
@@ -250,10 +251,8 @@ export function App({ deps }: { deps: AppDeps }) {
       )}
       {dialog?.type === "stats" && (
         <RoundDialog
-          round={dialog}
-          solves={solves}
+          round={roundAt(stats, dialog.measure, dialog.start)}
           settings={settings}
-          statsOptions={statsOptions}
           format={format}
           deps={deps}
           onCopy={copy}
@@ -281,19 +280,6 @@ function netFacelets(scramble: string | null): string | null {
   } catch {
     return null;
   }
-}
-
-function personalBests(solves: Solve[], milli: boolean): Set<number> {
-  const out = new Set<number>();
-  let best = Infinity;
-  solves.forEach((s, i) => {
-    const t = statTime(s, milli);
-    if (t < best) {
-      best = t;
-      out.add(i);
-    }
-  });
-  return out;
 }
 
 function exportFilename(d: Date): string {
