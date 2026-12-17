@@ -1,7 +1,8 @@
 import type { Round } from "../stats/stats";
 import type { TimeFormat } from "../stats/format";
 import type { Settings } from "../settings/settings";
-import { csvFilename, exportCsv } from "../formats/csv";
+import { exportCsv } from "../formats/csv";
+import { csvFilename } from "../formats/filenames";
 import { roundStatsText } from "../formats/roundStats";
 import { RoundStatsDialog } from "../viz/RoundStatsDialog";
 import type { AppDeps } from "./App";

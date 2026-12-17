@@ -53,16 +53,7 @@ const PALETTES = (
 )
   .split(" ")
   .map((p) => p.match(/#[0-9a-f]{3}/gi)!.map((c) => "#" + c.slice(1).replace(/./g, "$&$&")));
-export const THEME_NAMES = [
-  "Style 1",
-  "Style 2",
-  "Style 3",
-  "Black",
-  "White",
-  "Style 6",
-  "Solarized Dark",
-  "Solarized Light",
-];
+const THEME_NAMES = ["Style 1", "Style 2", "Style 3", "Black", "White", "Style 6", "Solarized Dark", "Solarized Light"];
 
 export function themeColors(index: number): Pick<Settings, "cFont" | "cBg" | "cBoard" | "cButton" | "cLink"> {
   const [cFont, cBg, cBoard, cButton, cLink] = PALETTES[index]! as [string, string, string, string, string];

@@ -18,8 +18,3 @@ export function exportCsv(solves: Solve[], format: TimeFormat): string {
   );
   return ["No.;Time;Comment;Scramble;Date;P.1", ...rows].join("\r\n");
 }
-
-export function csvFilename(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `csTimerExport_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.csv`;
-}

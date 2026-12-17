@@ -24,8 +24,8 @@ export interface TimerOptions {
   stopKey: "any" | "letters" | "space";
 }
 
-export const INSPECTION_MS = 15_000;
-export const DNF_AFTER_MS = 17_000;
+const INSPECTION_MS = 15_000;
+const DNF_AFTER_MS = 17_000;
 const VOICE_AT: readonly { ms: number; seconds: 8 | 12 }[] = [
   { ms: 8_000, seconds: 8 },
   { ms: 12_000, seconds: 12 },

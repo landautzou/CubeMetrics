@@ -4,6 +4,7 @@ import { view } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
 import { exportCstimer } from "../formats/cstimer";
+import { cstimerFilename } from "../formats/filenames";
 import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
 import { Menu, Topbar } from "../viz/Topbar";
@@ -113,7 +114,7 @@ export function App({ deps }: { deps: AppDeps }) {
   );
   const toggleSort = useCallback((col: SortKey) => setSort((s) => (s === col ? null : col)), []);
   const copy = (text: string) => void deps.clipboard(text).catch(() => {});
-  const exportAll = () => deps.download(exportFilename(deps.today()), exportCstimer(solves));
+  const exportAll = () => deps.download(cstimerFilename(deps.today()), exportCstimer(solves));
 
   const format: TimeFormat = useMemo(
     () => ({ milli: settings.useMilli, format: settings.timeFormat }),
@@ -280,9 +281,4 @@ function netFacelets(scramble: string | null): string | null {
   } catch {
     return null;
   }
-}
-
-function exportFilename(d: Date): string {
-  const p = (n: number) => String(n).padStart(2, "0");
-  return `cstimer_${d.getFullYear()}${p(d.getMonth() + 1)}${p(d.getDate())}_${p(d.getHours())}${p(d.getMinutes())}${p(d.getSeconds())}.txt`;
 }
