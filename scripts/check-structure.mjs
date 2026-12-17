@@ -67,7 +67,7 @@ const COMMENT_MESSAGE =
 
 /** Allowed: triple-slash references, and a suppression that states its reason. */
 function commentAllowed(value) {
-  if (value.startsWith("/")) return true;
+  if (/^\/\s*<reference\s/.test(value)) return true;
   return /^\s*@ts-expect-error\s+\S/.test(value);
 }
 
