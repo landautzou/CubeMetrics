@@ -1,4 +1,4 @@
-import type { Penalty, Solve } from "../stats/stats";
+import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
 import { formatDate, formatSolve, type TimeFormat } from "../stats/format";
 
 export function SolvePopup(props: {
@@ -41,7 +41,7 @@ export function SolvePopup(props: {
             📋
           </button>
           <span role="group" aria-label="Penalty">
-            {(["OK", "+2", "DNF"] as const).map((p) => (
+            {PENALTIES.map((p) => (
               <span key={p}>
                 {" | "}
                 <button

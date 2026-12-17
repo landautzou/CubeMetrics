@@ -1,4 +1,6 @@
-export type Penalty = "OK" | "+2" | "DNF";
+export const PENALTIES = ["OK", "+2", "DNF"] as const;
+
+export type Penalty = (typeof PENALTIES)[number];
 
 export interface Solve {
   ms: number;

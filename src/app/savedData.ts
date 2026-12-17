@@ -1,4 +1,4 @@
-import type { Penalty, Solve } from "../stats/stats";
+import { PENALTIES, type Solve } from "../stats/stats";
 import { settingsFrom, type Settings } from "../settings/settings";
 
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -7,15 +7,13 @@ const SOLVES_KEY = "cubemetrics.solves";
 const SETTINGS_KEY = "cubemetrics.settings";
 const OLD_INSPECTION_KEY = "cubemetrics.inspection";
 
-const PENALTIES: readonly unknown[] = ["OK", "+2", "DNF"] satisfies Penalty[];
-
 function isSolve(value: unknown): value is Solve {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
     typeof v.ms === "number" &&
     Number.isFinite(v.ms) &&
-    PENALTIES.includes(v.penalty) &&
+    (PENALTIES as readonly unknown[]).includes(v.penalty) &&
     typeof v.scramble === "string" &&
     typeof v.date === "number" &&
     (v.comment === undefined || typeof v.comment === "string")
