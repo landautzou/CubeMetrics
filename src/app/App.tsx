@@ -50,11 +50,11 @@ export function App({ deps }: { deps: AppDeps }) {
   const [randomFont] = useState(() => TIMER_FONTS[Math.floor(Math.random() * TIMER_FONTS.length)]!);
 
   const scrambleRef = useRef(scramble);
-  scrambleRef.current = scramble;
-  const settingsRef = useRef(settings);
-  settingsRef.current = settings;
   const openRef = useRef({ dialog, menu });
-  openRef.current = { dialog, menu };
+  useLayoutEffect(() => {
+    scrambleRef.current = scramble;
+    openRef.current = { dialog, menu };
+  });
 
   useEffect(() => save(deps.storage, SETTINGS_KEY, JSON.stringify(settings)), [settings, deps]);
 
@@ -63,20 +63,23 @@ export function App({ deps }: { deps: AppDeps }) {
   }, [settings.zoom]);
 
   const scrambleRequest = useRef(0);
-  const newScramble = useCallback(() => {
+  const fetchScramble = useCallback(() => {
     const request = ++scrambleRequest.current;
-    setScramble(null);
     void deps.nextScramble().then((next) => {
       if (request === scrambleRequest.current) setScramble(next);
     });
   }, [deps]);
+  const newScramble = useCallback(() => {
+    setScramble(null);
+    fetchScramble();
+  }, [fetchScramble]);
   const retryScramble = (old: string) => {
     if (!old) return newScramble();
     scrambleRequest.current++;
     setScramble(old);
   };
 
-  useEffect(newScramble, [newScramble]);
+  useEffect(fetchScramble, [fetchScramble]);
 
   const onFinish = useCallback(
     (ms: number, penalty: Penalty) => {
@@ -85,7 +88,7 @@ export function App({ deps }: { deps: AppDeps }) {
     },
     [addSolve, newScramble],
   );
-  const { timer, timerRef, dispatch } = useTimer(deps, settings, onFinish);
+  const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
 
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
@@ -103,7 +106,7 @@ export function App({ deps }: { deps: AppDeps }) {
         if (e.code === "Escape") setSearch(null);
         return;
       }
-      if (e.code === "Space" || timerRef.current.phase === "solving") e.preventDefault();
+      if (e.code === "Space" || currentPhase() === "solving") e.preventDefault();
       if (e.repeat) return;
       dispatch(downEvent(e.code, e.key, deps.now()));
     };
@@ -122,18 +125,18 @@ export function App({ deps }: { deps: AppDeps }) {
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", onBlur);
     };
-  }, [dispatch, deps]);
+  }, [dispatch, currentPhase, deps]);
 
   const remove = (index: number) => {
     removeSolve(index);
     setDialog(null);
   };
   const claimTimer = useCallback(() => {
-    const phase = timerRef.current.phase;
+    const phase = currentPhase();
     if (phase === "solving") return false;
     if (phase !== "idle") dispatch({ type: "escape", at: deps.now() });
     return true;
-  }, [dispatch, deps]);
+  }, [dispatch, currentPhase, deps]);
   const openSolve = useCallback(
     (index: number) => {
       if (claimTimer()) setDialog({ type: "solve", index });
