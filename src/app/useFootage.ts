@@ -25,14 +25,13 @@ export function useFootage(record: Platform["record"], stream: MediaStream | nul
     recording.current = null;
   }, []);
   const start = useCallback(() => {
-    discard();
     if (recording.current || !stream) return;
     try {
       recording.current = record(stream);
     } catch (error) {
       report(`The solve could not be recorded: ${reason(error)}`);
     }
-  }, [discard, record, stream, report]);
+  }, [record, stream, report]);
   const finish = useCallback(
     (solveId: number) => {
       const done = recording.current;

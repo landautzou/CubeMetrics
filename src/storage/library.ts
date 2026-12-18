@@ -6,7 +6,7 @@ import {
   loadLocalSolves,
   localSolveStore,
 } from "./localSolves";
-import type { AnalysisRecord, SavedSolve, SolveStore, StorageEstimate, Store } from "./solveStore";
+import type { AnalysisRecord, SavedSolve, SolveStore, StorageEstimate, StoredSolve, Store } from "./solveStore";
 
 const MIGRATED_KEY = "cubemetrics.migrated";
 const PERSISTENCE_KEY = "cubemetrics.persistence";
@@ -53,15 +53,24 @@ export function analysisFor(solve: SavedSolve, finishedAt: number, inspectionMs:
 
 const totalMs = (solves: SavedSolve[]) => solves.reduce((sum, s) => sum + s.ms, 0);
 
-async function moveLocalSolves(storage: Store, store: SolveStore, leftovers: SavedSolve[]): Promise<SavedSolve[]> {
-  const old = loadLocalSolves(storage);
-  const oldAnalysis = loadLocalAnalysis(storage);
-  for (const solve of leftovers) await store.remove(solve.id);
-  for (const solve of old)
-    await store.add(solve, oldAnalysis.get(solve.id) ?? analysisFor(solve, solve.date * 1000, null));
+function renumbered(storage: Store, firstId: number): StoredSolve[] {
+  const kept = loadLocalAnalysis(storage);
+  return loadLocalSolves(storage).map((old, i) => {
+    const solve = { ...old, id: firstId + i };
+    const analysis = kept.get(old.id);
+    return { solve, analysis: analysis ? { ...analysis, id: solve.id } : analysisFor(solve, old.date * 1000, null) };
+  });
+}
+
+async function moveLocalSolves(storage: Store, store: SolveStore, existing: SavedSolve[], firstMove: boolean) {
+  if (firstMove) for (const solve of existing) await store.remove(solve.id);
+  const kept = firstMove ? [] : existing;
+  const moving = renumbered(storage, kept.reduce((max, s) => Math.max(max, s.id), 0) + 1);
+  await store.addAll(moving);
+  const expected = [...kept, ...moving.map((m) => m.solve)];
   const moved = await store.load();
-  if (moved.length !== old.length || totalMs(moved) !== totalMs(old))
-    throw new Error(`moved ${moved.length} of ${old.length} solves`);
+  if (moved.length !== expected.length || totalMs(moved) !== totalMs(expected))
+    throw new Error(`moved ${moved.length} of ${expected.length} solves`);
   tryStorage(() => storage.removeItem(SOLVES_KEY));
   tryStorage(() => storage.removeItem(ANALYSIS_KEY));
   return moved;
@@ -79,10 +88,10 @@ export async function openLibrary(primary: SolveStore, storage: Store): Promise<
   } catch {
     return stayLocal(storage, primary, NO_DATABASE, LOCAL_VIDEO);
   }
-  if (migrated(storage)) return { store: primary, solves, notices: [] };
+  const firstMove = !migrated(storage);
   if (hasLocalSolves(storage)) {
     try {
-      solves = await moveLocalSolves(storage, primary, solves);
+      solves = await moveLocalSolves(storage, primary, solves, firstMove);
     } catch {
       return stayLocal(storage, primary, NOT_MOVED, LOCAL_VIDEO);
     }

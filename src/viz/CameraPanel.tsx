@@ -93,6 +93,7 @@ export function CameraPanel(props: {
   view: CameraView;
   footage: FootageChoice | null;
   onFrame: (frame: FrameSample) => void;
+  onUnplayable: () => void;
 }) {
   const { video, view } = props;
   const { source, state } = view;
@@ -119,6 +120,7 @@ export function CameraPanel(props: {
             autoPlay
             src={video.kind === "file" ? video.url : undefined}
             loop={video.kind === "file"}
+            onError={props.onUnplayable}
           />
         )}
         <div className="cm-cam-top">

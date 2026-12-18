@@ -1043,14 +1043,59 @@ describe("saved video", () => {
     expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("none");
   });
 
-  it("discards a video left unchosen when the next solve starts", async () => {
+  it("keeps an unchosen video through a false start, and discards it when the next solve starts", async () => {
     const { deps, key } = await recordedSolve();
     key("keyDown", 20_000);
+    key("keyUp", 20_100);
+    expect(choice()).not.toBeNull();
+    key("keyDown", 21_000);
+    expect(choice()).not.toBeNull();
+    key("keyUp", 21_600);
     expect(choice()).toBeNull();
-    key("keyUp", 20_600);
     key("keyDown", 30_000);
     await waitFor(() => expect(choice()).not.toBeNull());
-    expect(deps.record).toHaveBeenCalledTimes(2);
+    expect(deps.record).toHaveBeenCalledTimes(3);
+    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+  });
+
+  it("keeps a solve deleted while its video is being saved deleted, with no video left behind", async () => {
+    const { deps } = await recordedSolve();
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+    expect(listRows()).toHaveLength(0);
+    await waitFor(() => expect(choice()).toBeNull());
+    await act(async () => {});
+    expect(await deps.solveStore.load()).toEqual([]);
+    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+  });
+
+  it("asks before an attached file replaces an unsaved video, and turns the webcam back on after the check", async () => {
+    const { deps } = await recordedSolve();
+    vi.mocked(deps.confirm).mockReturnValueOnce(false);
+    attach(1, "pb.mp4");
+    expect(deps.confirm).toHaveBeenLastCalledWith(
+      "Checking the file pauses the webcam and discards the last solve's unsaved video. Attach it anyway?",
+    );
+    expect(choice()).not.toBeNull();
+    expect(panel()).toHaveTextContent("Webcam");
+    attach(1, "pb.mp4");
+    expect(panel()).toHaveTextContent("pb.mp4");
+    for (let i = 0; i < 30; i++) frame({ mediaTime: i / 30 }, 0);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Saved pb.mp4 as the video of solve No. 1.");
+    expect(deps.openCamera).toHaveBeenCalledTimes(2);
+    expect(await within(panel()).findByText("Webcam")).toBeInTheDocument();
+  });
+
+  it("says when an attached file can't be played", async () => {
+    const { deps } = await savedTwo();
+    attach(1, "clip.mkv");
+    act(() => void fireEvent.error(shownVideo()));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "clip.mkv was not saved to solve No. 1: it could not be played.",
+    );
+    expect(
+      within(panel()).getByText("This browser can't play this video. Try an MP4 (H.264) or WebM file."),
+    ).toBeInTheDocument();
     expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
   });
 

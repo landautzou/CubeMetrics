@@ -40,6 +40,16 @@ export function memorySolveStore(options: MemoryOptions = {}): MemorySolveStore 
       solves.set(solve.id, solve);
       analysis.set(record.id, record);
     },
+    addAll: async (entries) => {
+      open();
+      if (failAfter !== null && adds + entries.length > failAfter)
+        throw new DOMException("write failed", "UnknownError");
+      adds += entries.length;
+      for (const entry of entries) {
+        solves.set(entry.solve.id, entry.solve);
+        analysis.set(entry.analysis.id, entry.analysis);
+      }
+    },
     update: async (solve) => {
       open();
       solves.set(solve.id, solve);

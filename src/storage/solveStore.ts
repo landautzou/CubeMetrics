@@ -38,10 +38,16 @@ export interface StorageEstimate {
   quota: number;
 }
 
+export interface StoredSolve {
+  solve: SavedSolve;
+  analysis: AnalysisRecord;
+}
+
 export interface SolveStore {
   readonly videoProblem: string | null;
   load: () => Promise<SavedSolve[]>;
   add: (solve: SavedSolve, analysis: AnalysisRecord) => Promise<void>;
+  addAll: (entries: StoredSolve[]) => Promise<void>;
   update: (solve: SavedSolve) => Promise<void>;
   remove: (id: number) => Promise<void>;
   loadAnalysis: (id: number) => Promise<AnalysisRecord | null>;

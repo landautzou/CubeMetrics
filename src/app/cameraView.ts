@@ -23,6 +23,11 @@ function describeProblem(problem: CaptureProblem, source: CaptureSource["kind"])
         title: "Camera blocked",
         text: "Camera access was denied. Allow the camera for this page, then turn it on from the ☰ menu.",
       };
+    case "unplayable":
+      return {
+        title: "Can't play",
+        text: "This browser can't play this video. Try an MP4 (H.264) or WebM file.",
+      };
     case "unavailable":
       return {
         title: "No camera",

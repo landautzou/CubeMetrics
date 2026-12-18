@@ -57,10 +57,12 @@ export function loadLocalAnalysis(storage: Store): Map<number, AnalysisRecord> {
 export function localSolveStore(storage: Store, access: StorageAccess, videoProblem: string): SolveStore {
   let solves = loadLocalSolves(storage);
   const analysis = loadLocalAnalysis(storage);
-  const write = (next: SavedSolve[], records = analysis) => {
+  const write = (next: SavedSolve[]) => {
     storage.setItem(SOLVES_KEY, JSON.stringify(next));
-    storage.setItem(ANALYSIS_KEY, JSON.stringify([...records.values()]));
     solves = next;
+    try {
+      storage.setItem(ANALYSIS_KEY, JSON.stringify([...analysis.values()]));
+    } catch {}
   };
   const unavailable = async () => {
     throw new Error(videoProblem);
@@ -71,6 +73,11 @@ export function localSolveStore(storage: Store, access: StorageAccess, videoProb
     add: async (solve, record) => {
       analysis.set(solve.id, record);
       write([...solves.filter((s) => s.id !== solve.id), solve]);
+    },
+    addAll: async (entries) => {
+      for (const entry of entries) analysis.set(entry.solve.id, entry.analysis);
+      const added = new Set(entries.map((e) => e.solve.id));
+      write([...solves.filter((s) => !added.has(s.id)), ...entries.map((e) => e.solve)]);
     },
     update: async (solve) => write(solves.map((s) => (s.id === solve.id ? solve : s))),
     remove: async (id) => {

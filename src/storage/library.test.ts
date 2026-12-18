@@ -72,6 +72,7 @@ describe("moving old solves out of local storage", () => {
       "Your times could not be moved to the new store, so they stay in local storage for now. Nothing was lost. Video can't be saved until they move; reload to try again.",
     ]);
     expect(opened.store.videoProblem).not.toBeNull();
+    expect(await store.load()).toEqual([]);
   });
 
   it("does not leave half a move behind: a later try starts again from the old solves", async () => {
@@ -85,13 +86,21 @@ describe("moving old solves out of local storage", () => {
     expect(map.has(OLD_KEY)).toBe(false);
   });
 
-  it("moves the solves once: old data that turns up later is not moved again", async () => {
+  it("moves the old solves once, then adds times kept in local storage while the database was down after them", async () => {
     const { map, storage } = local({ [OLD_KEY]: oldSolves(12_000) });
     const store = memorySolveStore();
     await openLibrary(store, storage);
-    map.set(OLD_KEY, oldSolves(5_000, 6_000));
+    const down = await openLibrary(memorySolveStore({ broken: true }), storage);
+    expect(down.solves).toEqual([]);
+    await down.store.add(saved(1, 8_000), analysisFor(saved(1, 8_000), 50_000, 2_000));
     const opened = await openLibrary(store, storage);
-    expect(opened.solves.map((s) => s.ms)).toEqual([12_000]);
+    expect(opened.solves.map((s) => [s.id, s.ms])).toEqual([
+      [1, 12_000],
+      [2, 8_000],
+    ]);
+    expect(await store.loadAnalysis(2)).toMatchObject({ id: 2, ms: 8_000, inspectionStart: 50_000 - 8_000 - 2_000 });
+    expect(map.has(OLD_KEY)).toBe(false);
+    expect((await openLibrary(store, storage)).solves).toHaveLength(2);
   });
 
   it("skips old entries that are not solves, as before", async () => {
@@ -118,6 +127,21 @@ describe("moving old solves out of local storage", () => {
     ]);
     await opened.store.add(saved(1), analysisFor(saved(1), 1_000, null));
     expect((await openLibrary(memorySolveStore({ broken: true }), storage)).solves).toEqual([saved(1)]);
+  });
+
+  it("keeps every time in local storage even when there is no room left for timing records", async () => {
+    const { storage } = local();
+    const full: Store = {
+      ...storage,
+      setItem: (k, v) => {
+        if (k === "cubemetrics.analysis") throw new DOMException("full", "QuotaExceededError");
+        storage.setItem(k, v);
+      },
+    };
+    const opened = await openLibrary(memorySolveStore({ broken: true }), full);
+    await opened.store.add(saved(1), analysisFor(saved(1), 1_000, null));
+    await opened.store.add(saved(2), analysisFor(saved(2), 2_000, null));
+    expect((await openLibrary(memorySolveStore({ broken: true }), full)).solves).toEqual([saved(1), saved(2)]);
   });
 });
 

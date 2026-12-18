@@ -26,14 +26,18 @@ export type Capture =
   | { status: "rejected"; source: CaptureSource | null; problem: CaptureProblem };
 
 export type CaptureProblem =
-  { kind: "slow"; fps: number; setTo: number | null } | { kind: "denied" } | { kind: "unavailable" };
+  | { kind: "slow"; fps: number; setTo: number | null }
+  | { kind: "denied" }
+  | { kind: "unavailable" }
+  | { kind: "unplayable" };
 
 type CaptureAction =
   | { type: "close" }
   | { type: "opening" }
   | { type: "source"; source: CaptureSource }
   | { type: "refused"; problem: CaptureProblem }
-  | { type: "frame"; frame: FrameSample };
+  | { type: "frame"; frame: FrameSample }
+  | { type: "unplayable" };
 
 const CLOSED: Capture = { status: "closed" };
 
@@ -75,6 +79,10 @@ function reduce(capture: Capture, action: CaptureAction): Capture {
       return { status: "rejected", source: null, problem: action.problem };
     case "frame":
       return capture.status === "measuring" ? measure(capture, action.frame) : capture;
+    case "unplayable":
+      return capture.status === "measuring" && capture.source.kind === "file"
+        ? { status: "rejected", source: capture.source, problem: { kind: "unplayable" } }
+        : capture;
   }
 }
 
@@ -135,6 +143,7 @@ export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">)
     [deps],
   );
   const frame = useCallback((sample: FrameSample) => dispatch({ type: "frame", frame: sample }), []);
+  const unplayable = useCallback(() => dispatch({ type: "unplayable" }), []);
 
-  return { capture, source, close, camera, file, frame };
+  return { capture, source, close, camera, file, frame, unplayable };
 }

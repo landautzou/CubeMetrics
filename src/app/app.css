@@ -440,6 +440,15 @@ body {
   font-size: 0.7rem;
   opacity: 0.85;
 }
+.cm-loading {
+  display: grid;
+  place-items: center;
+  height: 100vh;
+  font:
+    1.2rem Arial,
+    sans-serif;
+  color: #555;
+}
 .cm-notices {
   position: fixed;
   z-index: 200;

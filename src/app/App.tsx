@@ -40,7 +40,8 @@ const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
 export function App({ deps }: { deps: Platform }) {
   const library = useLibrary(deps);
-  return library && <Timer deps={deps} library={library} />;
+  if (!library) return <div className="cm-loading">Loading your times…</div>;
+  return <Timer deps={deps} library={library} />;
 }
 
 function Timer({ deps, library }: { deps: Platform; library: Library }) {
@@ -118,12 +119,16 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     [addSolve, finishFootage, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
-  const { startFootage, cancelFootage } = video;
+  const { startFootage, cancelFootage, discardFootage } = video;
   const leftIdle = timer.phase !== "idle";
   useEffect(() => {
     if (leftIdle) startFootage();
     else cancelFootage();
   }, [leftIdle, startFootage, cancelFootage]);
+  const solving = timer.phase === "solving";
+  useEffect(() => {
+    if (solving) discardFootage();
+  }, [solving, discardFootage]);
   const startCamera = camera.camera;
   const cameraAtLoad = useRef(settings.camera);
   useEffect(() => {
@@ -304,7 +309,13 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       />
       <div className="cm-net cm-board" style={hide}>
         {cameraPanel && (
-          <CameraPanel video={camera.source} view={cameraPanel} footage={video.choice} onFrame={camera.frame} />
+          <CameraPanel
+            video={camera.source}
+            view={cameraPanel}
+            footage={video.choice}
+            onFrame={camera.frame}
+            onUnplayable={camera.unplayable}
+          />
         )}
         {facelets && <CubeNet facelets={facelets} />}
       </div>

@@ -58,6 +58,14 @@ export function browserSolveStore(): SolveStore {
         t.objectStore(ANALYSIS).put(analysis);
       });
     },
+    addAll: async (entries) => {
+      await run([SOLVES, ANALYSIS], "readwrite", (t) => {
+        for (const { solve, analysis } of entries) {
+          t.objectStore(SOLVES).put(solve);
+          t.objectStore(ANALYSIS).put(analysis);
+        }
+      });
+    },
     update: async (solve) => {
       await run([SOLVES], "readwrite", (t) => void t.objectStore(SOLVES).put(solve));
     },

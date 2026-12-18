@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Platform } from "../platform/browser";
 import { videoFilename } from "../formats/filenames";
-import { checkPersistence, formatBytes, removeVideo, saveVideo } from "../storage/library";
+import { checkPersistence, formatBytes, removeSolve, removeVideo, saveVideo } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
 import type { FootageChoice } from "../viz/CameraPanel";
 import type { PopupVideo } from "../viz/SolvePopup";
@@ -20,7 +20,11 @@ interface Attach {
   number: number;
   file: File;
   source: CaptureSource;
+  cameraWasOn: boolean;
 }
+
+const PAUSES_WEBCAM =
+  "Checking the file pauses the webcam and discards the last solve's unsaved video. Attach it anyway?";
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -61,6 +65,10 @@ export function useSavedVideo(options: {
       const saved = solves.reduce((sum, s) => sum + (s.id === solveId ? 0 : (s.video?.bytes ?? 0)), 0);
       const result = await saveVideo(store, solve, video, { cap: capGb * GB, saved });
       if (!result.ok) return result;
+      if (!findSolve(solveId)) {
+        await removeSolve(store, result.solve).catch(() => {});
+        return { ok: false, message: "Video not saved: its solve was deleted." };
+      }
       changeSolve(solveId, (s) => ({ ...s, video: result.solve.video }));
       return { ok: true };
     },
@@ -83,17 +91,19 @@ export function useSavedVideo(options: {
     const target = attach.current;
     if (!target) return;
     const { solveId, number, file } = target;
-    if (camera.source !== target.source) attach.current = null;
-    else if (capture.status === "accepted") {
+    if (camera.source !== target.source) {
       attach.current = null;
+      return;
+    }
+    if (capture.status !== "accepted" && capture.status !== "rejected") return;
+    attach.current = null;
+    if (capture.status === "accepted")
       void keep(solveId, file).then((result) =>
         notify(result.ok ? `Saved ${file.name} as the video of solve No. ${number}.` : result.message),
       );
-    } else if (capture.status === "rejected") {
-      attach.current = null;
-      notify(`${file.name} was not saved to solve No. ${number}: ${frameRateRefusal(capture.problem)}`);
-    }
-  }, [capture, camera.source, keep, notify]);
+    else notify(`${file.name} was not saved to solve No. ${number}: ${frameRateRefusal(capture.problem)}`);
+    if (target.cameraWasOn) camera.camera();
+  }, [capture, camera, keep, notify]);
 
   const shown = footage.footage;
   const choice: FootageChoice | null = shown && {
@@ -122,8 +132,10 @@ export function useSavedVideo(options: {
     size: solve.video ? formatBytes(solve.video.bytes) : null,
     canAttach: !store.videoProblem,
     onAttach: (file) => {
+      if (shown && !deps.confirm(PAUSES_WEBCAM)) return;
       close();
-      attach.current = { solveId: solve.id, number, file, source: camera.file(file) };
+      const cameraWasOn = capture.status !== "closed" && camera.source?.kind !== "file";
+      attach.current = { solveId: solve.id, number, file, cameraWasOn, source: camera.file(file) };
     },
     onDownload: () => void download(solve, number),
     onDelete: () => {
@@ -146,6 +158,7 @@ export function useSavedVideo(options: {
     popup,
     storageInfo,
     startFootage: footage.start,
+    discardFootage: footage.discard,
     cancelFootage: footage.cancel,
     finishFootage: footage.finish,
     forgetSolve: (id: number) => {
