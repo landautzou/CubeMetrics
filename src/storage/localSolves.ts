@@ -1,0 +1,88 @@
+import { PENALTIES } from "../stats/stats";
+import type { AnalysisRecord, SavedSolve, StorageAccess, SolveStore, Store } from "./solveStore";
+
+export const SOLVES_KEY = "cubemetrics.solves";
+export const ANALYSIS_KEY = "cubemetrics.analysis";
+
+function isSolve(value: unknown): value is Omit<SavedSolve, "id"> & { id?: unknown } {
+  if (typeof value !== "object" || value === null) return false;
+  const v = value as Record<string, unknown>;
+  return (
+    typeof v.ms === "number" &&
+    Number.isFinite(v.ms) &&
+    (PENALTIES as readonly unknown[]).includes(v.penalty) &&
+    typeof v.scramble === "string" &&
+    typeof v.date === "number" &&
+    (v.comment === undefined || typeof v.comment === "string")
+  );
+}
+
+const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+
+export function readJson(storage: Store, key: string): unknown {
+  try {
+    return JSON.parse(storage.getItem(key) ?? "null");
+  } catch {
+    return null;
+  }
+}
+
+export function hasLocalSolves(storage: Store): boolean {
+  try {
+    return storage.getItem(SOLVES_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
+export function loadLocalSolves(storage: Store): SavedSolve[] {
+  const saved = readJson(storage, SOLVES_KEY);
+  if (!Array.isArray(saved)) return [];
+  const solves = saved.filter(isSolve);
+  const taken = new Set<number>();
+  let next = Math.max(0, ...solves.map((s) => (isId(s.id) ? s.id : 0))) + 1;
+  return solves.map(({ id, ...solve }) => {
+    const own = isId(id) && !taken.has(id) ? id : next++;
+    taken.add(own);
+    return { ...solve, id: own };
+  });
+}
+
+export function loadLocalAnalysis(storage: Store): Map<number, AnalysisRecord> {
+  const saved = readJson(storage, ANALYSIS_KEY);
+  const records = Array.isArray(saved) ? (saved as AnalysisRecord[]).filter((r) => isId(r?.id)) : [];
+  return new Map(records.map((r) => [r.id, r]));
+}
+
+export function localSolveStore(storage: Store, access: StorageAccess, videoProblem: string): SolveStore {
+  let solves = loadLocalSolves(storage);
+  const analysis = loadLocalAnalysis(storage);
+  const write = (next: SavedSolve[], records = analysis) => {
+    storage.setItem(SOLVES_KEY, JSON.stringify(next));
+    storage.setItem(ANALYSIS_KEY, JSON.stringify([...records.values()]));
+    solves = next;
+  };
+  const unavailable = async () => {
+    throw new Error(videoProblem);
+  };
+  return {
+    videoProblem,
+    load: async () => solves,
+    add: async (solve, record) => {
+      analysis.set(solve.id, record);
+      write([...solves.filter((s) => s.id !== solve.id), solve]);
+    },
+    update: async (solve) => write(solves.map((s) => (s.id === solve.id ? solve : s))),
+    remove: async (id) => {
+      analysis.delete(id);
+      write(solves.filter((s) => s.id !== id));
+    },
+    loadAnalysis: async (id) => analysis.get(id) ?? null,
+    saveVideo: unavailable,
+    loadVideo: async () => null,
+    deleteVideo: async () => {},
+    estimate: access.estimate,
+    persisted: access.persisted,
+    persist: access.persist,
+  };
+}

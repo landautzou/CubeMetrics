@@ -6,7 +6,7 @@ export type TimerState =
   | { phase: "arming" }
   | ({ phase: "inspecting" } & Inspection)
   | { phase: "holding"; readyAt: number; inspection: Inspection | null }
-  | { phase: "solving"; startedAt: number; penalty: Penalty };
+  | { phase: "solving"; startedAt: number; penalty: Penalty; inspectionMs: number | null };
 
 interface Inspection {
   inspectionAt: number;
@@ -16,7 +16,8 @@ interface Inspection {
 export type TimerEvent =
   { type: "down" | "up" | "tick" | "escape" | "blur"; at: number } | { type: "key"; at: number; letter: boolean };
 
-export type Effect = { type: "voice"; seconds: 8 | 12 } | { type: "finish"; ms: number; penalty: Penalty };
+export type Effect =
+  { type: "voice"; seconds: 8 | 12 } | { type: "finish"; ms: number; penalty: Penalty; inspectionMs: number | null };
 
 export interface TimerOptions {
   inspection: "off" | "down" | "up";
@@ -102,11 +103,13 @@ export function step(
           effects: [],
         };
       }
+      const inspectionMs = state.inspection ? event.at - state.inspection.inspectionAt : null;
       return {
         state: {
           phase: "solving",
           startedAt: event.at,
-          penalty: state.inspection ? inspectionPenalty(event.at - state.inspection.inspectionAt) : "OK",
+          penalty: inspectionMs === null ? "OK" : inspectionPenalty(inspectionMs),
+          inspectionMs,
         },
         effects: [],
       };
@@ -114,7 +117,14 @@ export function step(
       if (!stops(event, options.stopKey)) return stay;
       return {
         state: { phase: "idle" },
-        effects: [{ type: "finish", ms: Math.round(event.at - state.startedAt), penalty: state.penalty }],
+        effects: [
+          {
+            type: "finish",
+            ms: Math.round(event.at - state.startedAt),
+            penalty: state.penalty,
+            inspectionMs: state.inspectionMs,
+          },
+        ],
       };
   }
 }

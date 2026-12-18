@@ -29,7 +29,7 @@ const blur = (at: number): TimerEvent => ({ type: "blur", at });
 describe("timer without inspection", () => {
   it("starts on release after a 0.3s hold and stops on the next press", () => {
     const { effects } = run([down(0), up(300), down(10_300)], false);
-    expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK" }]);
+    expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK", inspectionMs: null }]);
   });
 
   it("does not start if space is let go before 0.3s", () => {
@@ -98,7 +98,7 @@ describe("timer with inspection", () => {
     const { state } = run([down(0), up(400)], { inspection: "down" });
     expect(state).toMatchObject({ phase: "inspecting", inspectionAt: 0 });
     const { effects } = run([down(0), up(400), down(3_000), up(3_400), down(13_400)], { inspection: "down" });
-    expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK" }]);
+    expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK", inspectionMs: 3_400 }]);
   });
 
   it.each([
@@ -108,7 +108,9 @@ describe("timer with inspection", () => {
   ] as const)("starts on a held release %s (pressed at %i ms) with penalty %s", (_label, downAt, penalty) => {
     const startAt = downAt + 600;
     const { effects } = run([down(0), up(100), down(downAt), up(startAt), down(startAt + 10_000)], true);
-    expect(effects.filter((e) => e.type === "finish")).toEqual([{ type: "finish", ms: 10_000, penalty }]);
+    expect(effects.filter((e) => e.type === "finish")).toEqual([
+      { type: "finish", ms: 10_000, penalty, inspectionMs: startAt - 100 },
+    ]);
   });
 
   it("goes back to the running countdown after a hold shorter than the hold time", () => {
@@ -147,7 +149,7 @@ describe("escape and other keys", () => {
   it("stops and records a running solve with escape or any other key", () => {
     for (const stop of [escape, otherKey]) {
       const { effects } = run([down(0), up(300), stop(10_300)], false);
-      expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK" }]);
+      expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK", inspectionMs: null }]);
     }
   });
 
@@ -183,13 +185,13 @@ describe("losing focus", () => {
 
   it("leaves a running solve alone", () => {
     const { effects } = run([down(0), up(300), blur(1_000), down(10_300)], false);
-    expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK" }]);
+    expect(effects).toEqual([{ type: "finish", ms: 10_000, penalty: "OK", inspectionMs: null }]);
   });
 });
 
 describe("recorded times", () => {
   it("are whole milliseconds, as cstimer stores them", () => {
     const { effects } = run([down(0), up(300.4), down(10_646.0000001)], false);
-    expect(effects).toEqual([{ type: "finish", ms: 10_346, penalty: "OK" }]);
+    expect(effects).toEqual([{ type: "finish", ms: 10_346, penalty: "OK", inspectionMs: null }]);
   });
 });

@@ -14,10 +14,19 @@ import { TimeDisplay } from "../viz/TimeDisplay";
 import { SolvePopup } from "../viz/SolvePopup";
 import { OptionDialog } from "../viz/OptionDialog";
 import { CameraPanel } from "../viz/CameraPanel";
+import { Notices } from "../viz/Notices";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
 import type { Platform } from "../platform/browser";
 import { loadSettings, saveSettings } from "./savedData";
-import { useSolves } from "./useSolves";
+import { useLibrary, useSolves } from "./useSolves";
+import { useNotices } from "./useNotices";
+import { useSavedVideo } from "./useSavedVideo";
+import type { Library } from "../storage/library";
+
+function startupNotices(library: Library, cameraOn: boolean): string[] {
+  if (library.notices.length || !cameraOn || !library.store.videoProblem) return library.notices;
+  return [`Video can't be saved: ${library.store.videoProblem} Solves aren't recorded; timing works as usual.`];
+}
 import { useTimer } from "./useTimer";
 import { useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
@@ -30,8 +39,22 @@ type Dialog =
 const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
 export function App({ deps }: { deps: Platform }) {
-  const { solves, add: addSolve, edit: editSolve, remove: removeSolve } = useSolves(deps.storage);
+  const library = useLibrary(deps);
+  return library && <Timer deps={deps} library={library} />;
+}
+
+function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const [settings, setSettings] = useState<Settings>(() => loadSettings(deps.storage));
+  const notices = useNotices(startupNotices(library, settings.camera));
+  const { notify } = notices;
+  const { store } = library;
+  const {
+    solves,
+    add: addSolve,
+    change: changeSolve,
+    remove: removeSolve,
+    find: findSolve,
+  } = useSolves(store, library.solves, notify);
   const [scramble, setScramble] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [menu, setMenu] = useState(false);
@@ -69,15 +92,38 @@ export function App({ deps }: { deps: Platform }) {
 
   useEffect(fetchScramble, [fetchScramble]);
 
+  const camera = useCapture(deps);
+  const video = useSavedVideo({
+    deps,
+    store,
+    camera,
+    capGb: settings.videoCapGb,
+    solves,
+    findSolve,
+    changeSolve,
+    notify,
+  });
+  const { finishFootage } = video;
   const onFinish = useCallback(
-    (ms: number, penalty: Penalty) => {
-      addSolve({ ms, penalty, scramble: scrambleRef.current ?? "", date: Math.floor(deps.today().getTime() / 1000) });
+    (ms: number, penalty: Penalty, inspectionMs: number | null) => {
+      const finishedAt = deps.today().getTime();
+      const scramble = scrambleRef.current ?? "";
+      const solve = addSolve(
+        { ms, penalty, scramble, date: Math.floor(finishedAt / 1000) },
+        { finishedAt, inspectionMs },
+      );
+      finishFootage(solve.id);
       newScramble();
     },
-    [addSolve, newScramble, deps],
+    [addSolve, finishFootage, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
-  const camera = useCapture(deps);
+  const { startFootage, cancelFootage } = video;
+  const leftIdle = timer.phase !== "idle";
+  useEffect(() => {
+    if (leftIdle) startFootage();
+    else cancelFootage();
+  }, [leftIdle, startFootage, cancelFootage]);
   const startCamera = camera.camera;
   const cameraAtLoad = useRef(settings.camera);
   useEffect(() => {
@@ -97,7 +143,14 @@ export function App({ deps }: { deps: Platform }) {
   });
 
   const remove = (index: number) => {
-    removeSolve(index);
+    const solve = solves[index];
+    if (!solve) return;
+    const question = solve.video
+      ? "Delete this solve and its saved video? This can't be undone."
+      : "Delete this solve?";
+    if (!deps.confirm(question)) return;
+    video.forgetSolve(solve.id);
+    removeSolve(solve);
     setDialog(null);
   };
   const claimTimer = useCallback(() => {
@@ -250,18 +303,22 @@ export function App({ deps }: { deps: Platform }) {
         onAverage={(kind) => openStats(kind, "current")}
       />
       <div className="cm-net cm-board" style={hide}>
-        {cameraPanel && <CameraPanel video={camera.source} view={cameraPanel} onFrame={camera.frame} />}
+        {cameraPanel && (
+          <CameraPanel video={camera.source} view={cameraPanel} footage={video.choice} onFrame={camera.frame} />
+        )}
         {facelets && <CubeNet facelets={facelets} />}
       </div>
 
+      <Notices notices={notices.shown} onDismiss={notices.dismiss} />
       {dialog && <div className="cm-gray" data-testid="overlay" onClick={() => setDialog(null)} />}
       {dialog?.type === "solve" && solves[dialog.index] && (
         <SolvePopup
           number={dialog.index + 1}
           solve={solves[dialog.index]!}
+          video={video.popup(solves[dialog.index]!, dialog.index + 1, () => setDialog(null))}
           format={format}
-          onPenalty={(penalty: Penalty) => editSolve(dialog.index, { penalty })}
-          onComment={(comment) => editSolve(dialog.index, { comment })}
+          onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
+          onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}
           onDelete={() => remove(dialog.index)}
           onCopy={copy}
           onOpenUrl={deps.openUrl}
@@ -286,6 +343,7 @@ export function App({ deps }: { deps: Platform }) {
       {dialog?.type === "option" && (
         <OptionDialog
           settings={settings}
+          storage={video.storageInfo}
           onChange={(patch) => setSettings((s) => ({ ...s, ...patch }))}
           onReset={() => deps.confirm("Reset all settings to default?") && setSettings(DEFAULTS)}
           onExport={exportAll}

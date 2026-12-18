@@ -1,6 +1,6 @@
 import { definePlugin, defineRule, type Context, type ESTree } from "@oxlint/plugins";
 
-const DOMAIN = ["timer", "cube", "stats", "settings", "formats", "video"];
+const DOMAIN = ["timer", "cube", "stats", "settings", "formats", "video", "storage"];
 
 const LAYERS = [
   {

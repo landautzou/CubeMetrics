@@ -2,6 +2,13 @@
 
 A personal 3x3 speedcubing timer in the style of csTimer: hold-and-release timing with WCA inspection, solves and averages saved in the browser, and csTimer-compatible exports.
 
+## Where data is kept
+
+- **Solves** and each solve's timing record (solve start, inspection start, time, penalty, and room for phase and move data) live in IndexedDB, database `cubemetrics`. The first start after the update moves solves from the old `cubemetrics.solves` local-storage key, checks the count and total time, and only then removes the old key. If that fails, the times stay in local storage and keep working there.
+- **Saved video** lives in the origin-private file system (OPFS), folder `videos/`, written by a worker. Webcam footage of each solve is held in memory until you choose Save or Discard; it is discarded when the next solve starts. A solve's popup can attach an uploaded file (it must pass the 30 / 60 fps check), download the saved video, or delete it. Saved video is capped by Settings → video (default 10 GB).
+- **Settings** stay in local storage.
+- The app asks the browser for persistent storage once and warns at each start if it was not granted. Real quota and eviction behaviour need a manual check in each browser.
+
 ## Commands
 
 | Command          | What it does                                              |
@@ -18,22 +25,23 @@ Node 24 (see `.nvmrc`).
 
 Everything lives in `src/`, one folder per concern. Tests sit next to the code they test.
 
-| Folder          | Holds                                                                                                                                           | May import     |
-| --------------- | ----------------------------------------------------------------------------------------------------------------------------------------------- | -------------- |
-| `src/timer/`    | Timer state machine and its view. Pure.                                                                                                         | domain folders |
-| `src/cube/`     | Cube model: scramble to facelets. Pure.                                                                                                         | domain folders |
-| `src/stats/`    | Solves, penalties, averages, rounds, personal bests, time formatting, list query. Pure.                                                         | domain folders |
-| `src/settings/` | Setting definitions, defaults, themes, validation. Pure.                                                                                        | domain folders |
-| `src/formats/`  | csTimer and CSV file formats, round-stats text, export filenames. Pure.                                                                         | domain folders |
-| `src/video/`    | Frame-rate measurement and the 30 / 60 fps standard for captured footage. Pure.                                                                 | domain folders |
-| `src/platform/` | The `Platform` contract and `createBrowserPlatform()`: clock, storage, scrambles, speech, download, clipboard, fullscreen, camera, video files. | domain folders |
-| `src/viz/`      | React components that draw what they are given.                                                                                                 | domain folders |
-| `src/app/`      | Screen composition, hooks, saved data (`savedData.ts`), key handling, what the camera panel shows (`cameraView.ts`), fonts.                     | anything       |
-| `src/fixtures/` | Test data copied from csTimer.                                                                                                                  | —              |
-| `src/main.tsx`  | Entry file: creates the browser platform and renders the screen.                                                                                | anything       |
-| `lint/`         | The local oxlint plugin that enforces this layout, and its tests.                                                                               | —              |
+| Folder          | Holds                                                                                                                                                                                            | May import     |
+| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| `src/timer/`    | Timer state machine and its view. Pure.                                                                                                                                                          | domain folders |
+| `src/cube/`     | Cube model: scramble to facelets. Pure.                                                                                                                                                          | domain folders |
+| `src/stats/`    | Solves, penalties, averages, rounds, personal bests, time formatting, list query. Pure.                                                                                                          | domain folders |
+| `src/settings/` | Setting definitions, defaults, themes, validation. Pure.                                                                                                                                         | domain folders |
+| `src/formats/`  | csTimer and CSV file formats, round-stats text, export filenames. Pure.                                                                                                                          | domain folders |
+| `src/video/`    | Frame-rate measurement and the 30 / 60 fps standard for captured footage. Pure.                                                                                                                  | domain folders |
+| `src/storage/`  | The `SolveStore` contract, moving old local-storage solves, the saved-video limit, persistence check, and the in-memory store tests use. Pure.                                                   | domain folders |
+| `src/platform/` | The `Platform` contract and `createBrowserPlatform()`: clock, storage, scrambles, speech, download, clipboard, fullscreen, camera, video files, recording, and the IndexedDB + OPFS solve store. | domain folders |
+| `src/viz/`      | React components that draw what they are given.                                                                                                                                                  | domain folders |
+| `src/app/`      | Screen composition, hooks, saved data (`savedData.ts`), key handling, what the camera panel shows (`cameraView.ts`), fonts.                                                                      | anything       |
+| `src/fixtures/` | Test data copied from csTimer.                                                                                                                                                                   | —              |
+| `src/main.tsx`  | Entry file: creates the browser platform and renders the screen.                                                                                                                                 | anything       |
+| `lint/`         | The local oxlint plugin that enforces this layout, and its tests.                                                                                                                                | —              |
 
-The domain folders are `timer`, `cube`, `stats`, `settings`, `formats` and `video`.
+The domain folders are `timer`, `cube`, `stats`, `settings`, `formats`, `video` and `storage`.
 
 ## Enforced rules
 
@@ -50,7 +58,7 @@ Each rule is enforced by a check, and each check's error message names the fix. 
 | cubing.js loads only through `import()` in `src/platform/browser.ts`                             | `cubemetrics/scramble-import`                                                 |
 | No comments in `src/` or `lint/`, except suppressions that state their reason                    | `cubemetrics/no-comments`                                                     |
 | Tests use the globals (`describe`, `it`, `expect`, `vi`) and never import from `vitest`          | oxlint `no-restricted-imports`                                                |
-| Saved solves and settings that fail validation are dropped, and the stored format stays readable | `src/app/savedData.test.ts`                                                   |
+| Saved solves and settings that fail validation are dropped, and the stored format stays readable | `src/app/savedData.test.ts`, `src/storage/library.test.ts`                    |
 | Every setting is in the OPTION dialog, except the camera switch that the ☰ menu sets            | `src/settings/settings.test.ts`                                               |
 
 Exceptions go on the offending line with a reason: `// oxlint-disable-next-line <rule> -- <reason>`.

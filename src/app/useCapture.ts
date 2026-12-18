@@ -125,10 +125,12 @@ export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">)
     );
   }, [deps]);
   const file = useCallback(
-    (chosen: File) => {
+    (chosen: File): CaptureSource => {
       request.current++;
       const { url, release } = deps.openVideoFile(chosen);
-      dispatch({ type: "source", source: { kind: "file", name: chosen.name, url, release } });
+      const source: CaptureSource = { kind: "file", name: chosen.name, url, release };
+      dispatch({ type: "source", source });
+      return source;
     },
     [deps],
   );

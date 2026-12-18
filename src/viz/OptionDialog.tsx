@@ -3,8 +3,38 @@ import { OPTION_TABS, themeColors, type OptionRow, type Settings, type Tab } fro
 
 const COLOR_KEYS = new Set(["cFont", "cBg", "cBoard", "cButton", "cLink", "cPb", "cTimer"]);
 
+export interface StorageInfo {
+  saved: string;
+  persistence: "granted" | "not granted" | "checking";
+  onPersist: () => void;
+}
+
+function StorageRows({ info, limitGb }: { info: StorageInfo; limitGb: number }) {
+  return (
+    <>
+      <tr>
+        <td>
+          Saved video: {info.saved} of your {limitGb} GB limit
+        </td>
+      </tr>
+      <tr className="cm-shade">
+        <td>
+          <span>Persistent storage: {info.persistence}</span>
+          {info.persistence === "not granted" && (
+            <>
+              {" "}
+              <input type="button" value="Ask again" onClick={info.onPersist} />
+            </>
+          )}
+        </td>
+      </tr>
+    </>
+  );
+}
+
 export function OptionDialog(props: {
   settings: Settings;
+  storage: StorageInfo;
   onChange: (patch: Partial<Settings>) => void;
   onReset: () => void;
   onExport: () => void;
@@ -165,6 +195,7 @@ export function OptionDialog(props: {
                     </tr>
                   );
                 })}
+                {tab === "video" && <StorageRows info={props.storage} limitGb={settings.videoCapGb} />}
               </tbody>
             ))}
           </table>

@@ -1,19 +1,69 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { Solve } from "../stats/stats";
-import type { Store } from "../platform/browser";
-import { loadSolves, saveSolves } from "./savedData";
+import type { Platform } from "../platform/browser";
+import { analysisFor, openLibrary, removeSolve, type Library } from "../storage/library";
+import type { SavedSolve, SolveStore } from "../storage/solveStore";
 
-export function useSolves(storage: Store) {
-  const [solves, setSolves] = useState<Solve[]>(() => loadSolves(storage));
-  useEffect(() => saveSolves(storage, solves), [solves, storage]);
+export function useLibrary(deps: Pick<Platform, "solveStore" | "storage">): Library | null {
+  const [library, setLibrary] = useState<Library | null>(null);
+  const opening = useRef<Promise<Library> | null>(null);
+  useEffect(() => {
+    let live = true;
+    opening.current ??= openLibrary(deps.solveStore, deps.storage);
+    void opening.current.then((opened) => live && setLibrary(opened));
+    return () => {
+      live = false;
+    };
+  }, [deps]);
+  return library;
+}
 
-  const add = useCallback((solve: Solve) => setSolves((prev) => [...prev, solve]), []);
-  const edit = useCallback(
-    (index: number, patch: Partial<Solve>) =>
-      setSolves((prev) => prev.map((s, i) => (i === index ? { ...s, ...patch } : s))),
-    [],
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const nextId = (solves: SavedSolve[]) => solves.reduce((max, s) => Math.max(max, s.id), 0) + 1;
+
+export interface Timing {
+  finishedAt: number;
+  inspectionMs: number | null;
+}
+
+export function useSolves(store: SolveStore, initial: SavedSolve[], report: (text: string) => void) {
+  const [solves, setSolves] = useState(initial);
+  const current = useRef(initial);
+  const commit = useCallback((next: SavedSolve[]) => {
+    current.current = next;
+    setSolves(next);
+  }, []);
+  const failed = useCallback((what: string) => (error: unknown) => report(`${what}: ${reason(error)}`), [report]);
+
+  const add = useCallback(
+    (solve: Solve, timing: Timing): SavedSolve => {
+      const saved = { ...solve, id: nextId(current.current) };
+      commit([...current.current, saved]);
+      store
+        .add(saved, analysisFor(saved, timing.finishedAt, timing.inspectionMs))
+        .catch(failed("This time could not be saved"));
+      return saved;
+    },
+    [store, commit, failed],
   );
-  const remove = useCallback((index: number) => setSolves((prev) => prev.filter((_, i) => i !== index)), []);
+  const change = useCallback(
+    (id: number, update: (solve: SavedSolve) => SavedSolve) => {
+      const solve = current.current.find((s) => s.id === id);
+      if (!solve) return;
+      const changed = update(solve);
+      commit(current.current.map((s) => (s.id === id ? changed : s)));
+      store.update(changed).catch(failed("This change could not be saved"));
+    },
+    [store, commit, failed],
+  );
+  const remove = useCallback(
+    (solve: SavedSolve) => {
+      commit(current.current.filter((s) => s.id !== solve.id));
+      removeSolve(store, solve).catch(failed("The solve could not be deleted from storage"));
+    },
+    [store, commit, failed],
+  );
+  const find = useCallback((id: number) => current.current.find((s) => s.id === id) ?? null, []);
 
-  return { solves, add, edit, remove };
+  return { solves, add, change, remove, find };
 }

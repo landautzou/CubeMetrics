@@ -1,23 +1,8 @@
-import { PENALTIES, type Solve } from "../stats/stats";
 import { settingsFrom, type Settings } from "../settings/settings";
-import type { Store } from "../platform/browser";
+import type { Store } from "../storage/solveStore";
 
-const SOLVES_KEY = "cubemetrics.solves";
 const SETTINGS_KEY = "cubemetrics.settings";
 const OLD_INSPECTION_KEY = "cubemetrics.inspection";
-
-function isSolve(value: unknown): value is Solve {
-  if (typeof value !== "object" || value === null) return false;
-  const v = value as Record<string, unknown>;
-  return (
-    typeof v.ms === "number" &&
-    Number.isFinite(v.ms) &&
-    (PENALTIES as readonly unknown[]).includes(v.penalty) &&
-    typeof v.scramble === "string" &&
-    typeof v.date === "number" &&
-    (v.comment === undefined || typeof v.comment === "string")
-  );
-}
 
 function read(storage: Store, key: string): unknown {
   try {
@@ -45,15 +30,6 @@ function takeOldInspection(storage: Store): Settings["useIns"] | null {
     storage.removeItem(OLD_INSPECTION_KEY);
   } catch {}
   return old === "on" ? "up" : "n";
-}
-
-export function loadSolves(storage: Store): Solve[] {
-  const saved = read(storage, SOLVES_KEY);
-  return Array.isArray(saved) ? saved.filter(isSolve) : [];
-}
-
-export function saveSolves(storage: Store, solves: Solve[]) {
-  write(storage, SOLVES_KEY, solves);
 }
 
 export function loadSettings(storage: Store): Settings {

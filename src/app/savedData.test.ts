@@ -1,6 +1,5 @@
 import { DEFAULTS } from "../settings/settings";
-import type { Solve } from "../stats/stats";
-import { loadSettings, loadSolves, saveSettings, saveSolves } from "./savedData";
+import { loadSettings, saveSettings } from "./savedData";
 
 function memory(saved: Record<string, string> = {}) {
   const store = new Map(Object.entries(saved));
@@ -12,40 +11,25 @@ function memory(saved: Record<string, string> = {}) {
   };
 }
 
-const solve: Solve = { ms: 12_340, penalty: "+2", scramble: "R U", date: 1_797_484_800, comment: "PLL skip" };
-
 describe("saved data", () => {
-  it("round-trips solves and settings", () => {
+  it("round-trips settings", () => {
     const storage = memory();
-    saveSolves(storage, [solve]);
     saveSettings(storage, { ...DEFAULTS, useMilli: true });
-    expect(loadSolves(storage)).toEqual([solve]);
     expect(loadSettings(storage)).toEqual({ ...DEFAULTS, useMilli: true });
   });
 
-  it("keeps the stored format, so existing users' solves and settings still load", () => {
+  it("keeps the stored format, so existing users' settings still load", () => {
     const storage = memory();
-    saveSolves(storage, [solve]);
     saveSettings(storage, DEFAULTS);
-    expect(storage.store.get("cubemetrics.solves")).toBe(
-      '[{"ms":12340,"penalty":"+2","scramble":"R U","date":1797484800,"comment":"PLL skip"}]',
-    );
     expect(JSON.parse(storage.store.get("cubemetrics.settings")!)).toEqual(DEFAULTS);
   });
 
-  it("starts empty, with default settings, when nothing is saved", () => {
-    expect(loadSolves(memory())).toEqual([]);
+  it("starts with default settings when nothing is saved", () => {
     expect(loadSettings(memory())).toEqual(DEFAULTS);
   });
 
-  it("drops each invalid saved solve and keeps the rest", () => {
-    const saved = JSON.stringify([solve, { ms: "x" }, null, { ...solve, penalty: "??" }, { ...solve, ms: Infinity }]);
-    expect(loadSolves(memory({ "cubemetrics.solves": saved }))).toEqual([solve]);
-  });
-
   it("loads nothing from damaged saved data", () => {
-    const storage = memory({ "cubemetrics.solves": "{oops", "cubemetrics.settings": "[1,2]" });
-    expect(loadSolves(storage)).toEqual([]);
+    const storage = memory({ "cubemetrics.settings": "[1,2]" });
     expect(loadSettings(storage)).toEqual(DEFAULTS);
     expect(loadSettings(memory({ "cubemetrics.settings": "{oops" }))).toEqual(DEFAULTS);
   });
@@ -84,9 +68,7 @@ describe("saved data", () => {
         throw new DOMException("blocked", "SecurityError");
       },
     };
-    expect(() => saveSolves(refusing, [solve])).not.toThrow();
     expect(() => saveSettings(refusing, DEFAULTS)).not.toThrow();
-    expect(loadSolves(refusing)).toEqual([]);
     expect(loadSettings(refusing)).toEqual(DEFAULTS);
   });
 });

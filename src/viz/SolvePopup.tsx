@@ -1,9 +1,52 @@
+import { useRef } from "react";
 import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
 import { formatDate, formatSolve, type TimeFormat } from "../stats/format";
+
+export interface PopupVideo {
+  size: string | null;
+  canAttach: boolean;
+  onAttach: (file: File) => void;
+  onDownload: () => void;
+  onDelete: () => void;
+}
+
+function VideoField({ video }: { video: PopupVideo }) {
+  const picker = useRef<HTMLInputElement>(null);
+  if (video.size !== null)
+    return (
+      <>
+        <span aria-label="Video">{video.size}</span> <input type="button" value="Download" onClick={video.onDownload} />{" "}
+        <input type="button" value="Delete video" onClick={video.onDelete} />
+      </>
+    );
+  return (
+    <>
+      <span aria-label="Video">none</span>
+      {video.canAttach && (
+        <>
+          {" "}
+          <input type="button" value="Attach video" onClick={() => picker.current?.click()} />
+          <input
+            ref={picker}
+            type="file"
+            accept="video/*"
+            hidden
+            onChange={(e) => {
+              const file = e.currentTarget.files?.[0];
+              e.currentTarget.value = "";
+              if (file) video.onAttach(file);
+            }}
+          />
+        </>
+      )}
+    </>
+  );
+}
 
 export function SolvePopup(props: {
   number: number;
   solve: Solve;
+  video: PopupVideo;
   format: TimeFormat;
   onPenalty: (p: Penalty) => void;
   onComment: (comment: string) => void;
@@ -94,6 +137,12 @@ export function SolvePopup(props: {
               <td>Date</td>
               <td>
                 <input type="text" readOnly value={date} aria-label="Date" />
+              </td>
+            </tr>
+            <tr>
+              <td>Video</td>
+              <td className="cm-solve-video">
+                <VideoField video={props.video} />
               </td>
             </tr>
           </tbody>

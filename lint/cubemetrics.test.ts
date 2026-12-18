@@ -77,9 +77,14 @@ describe("cubemetrics/layering", () => {
         'export { openCamera } from "../platform/browser";\nexport const r = import("react");\n',
     });
     expect(findings.map((f) => f.message)).toEqual([
-      expect.stringMatching(/^video\/ is pure logic and must not import from platform\/.*\(timer, .*video\)/),
+      expect.stringMatching(/^video\/ is pure logic and must not import from platform\/.*\(timer, .*video, storage\)/),
       expect.stringMatching(/^video\/ is pure logic and must not import react/),
     ]);
+  });
+
+  it("flags storage importing browser glue, since the solve store's logic is a domain folder", () => {
+    const [f] = lint({ "src/storage/library.ts": 'export { createBrowserPlatform } from "../platform/browser";\n' });
+    expect(f!.message).toMatch(/^storage\/ is pure logic and must not import from platform\//);
   });
 
   it("flags a domain module importing React, including through a dynamic import", () => {

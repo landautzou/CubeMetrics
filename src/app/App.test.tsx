@@ -1,13 +1,14 @@
-import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import type { Platform } from "../platform/browser";
 import { formatDate } from "../stats/format";
+import { memorySolveStore } from "../storage/memorySolveStore";
 
 const SETTINGS_KEY = "cubemetrics.settings";
 const SOLVES_KEY = "cubemetrics.solves";
 
-function setup(overrides: Partial<Platform> = {}, saved: Record<string, string> = {}) {
+async function setup(overrides: Partial<Platform> = {}, saved: Record<string, string> = {}) {
   let clock = 0;
   const scrambles = ["R U R' U'", "F2 D L'", "B R2 U", "L D2 F'", "D2 B", "U2 F'"];
   const store = new Map(Object.entries(saved));
@@ -27,10 +28,17 @@ function setup(overrides: Partial<Platform> = {}, saved: Record<string, string> 
     toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
     openCamera: vi.fn<Platform["openCamera"]>(() => new Promise<MediaStream>(() => {})),
     openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release: () => {} })),
+    solveStore: memorySolveStore(),
+    record: vi.fn<Platform["record"]>(() => ({
+      stop: async () => new Blob([new Uint8Array(2_400_000)], { type: "video/webm" }),
+      cancel: () => {},
+    })),
     today: () => new Date(2026, 11, 17),
     ...overrides,
   };
   const utils = render(<App deps={deps} />);
+  await screen.findByTestId("app");
+  await act(async () => {});
   const at = (ms: number) => (clock = ms);
   const key = (type: "keyDown" | "keyUp", ms: number) => {
     at(ms);
@@ -73,7 +81,7 @@ function setOption(label: string | RegExp, value: string | boolean) {
 
 describe("timing", () => {
   it("records a solve: big time, a row in the list, and a fresh scramble", async () => {
-    const { solve } = setup();
+    const { solve } = await setup();
     expect(await screen.findByText("R U R' U'")).toBeInTheDocument();
     solve(1_000, 12_345);
     expect(screen.getByTestId("time")).toHaveTextContent("12.34");
@@ -84,7 +92,7 @@ describe("timing", () => {
   it("runs the clock in tenths while solving, or says 'solve' with timer update None", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
-      const { key, at } = setup();
+      const { key, at } = await setup();
       await screen.findByText("R U R' U'");
       key("keyDown", 1_000);
       key("keyUp", 1_600);
@@ -102,7 +110,7 @@ describe("timing", () => {
   });
 
   it("compares each solve with the one before: green when faster, red when slower", async () => {
-    const { solve } = setup();
+    const { solve } = await setup();
     await screen.findByText("R U R' U'");
     solve(1_000, 12_000);
     expect(screen.queryByTestId("diff")).not.toBeInTheDocument();
@@ -117,7 +125,7 @@ describe("timing", () => {
   });
 
   it("shows ao5 and ao12 under the time once there are enough solves", async () => {
-    const { solve } = setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000) });
+    const { solve } = await setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000) });
     await screen.findByText("R U R' U'");
     expect(screen.queryByText(/^ao5:/)).not.toBeInTheDocument();
     solve(1_000, 14_000);
@@ -128,7 +136,7 @@ describe("timing", () => {
   });
 
   it("stops a running solve with any key by default, and only with space when set to Spacebar", async () => {
-    const { key, press } = setup();
+    const { key, press } = await setup();
     await screen.findByText("R U R' U'");
     key("keyDown", 1_000);
     key("keyUp", 1_600);
@@ -146,7 +154,7 @@ describe("timing", () => {
   });
 
   it("cancels a held start with escape, but escape while running records the time", async () => {
-    const { key, press } = setup();
+    const { key, press } = await setup();
     await screen.findByText("R U R' U'");
     key("keyDown", 1_000);
     press("Escape", 1_400);
@@ -159,7 +167,7 @@ describe("timing", () => {
   });
 
   it("waits for the hold time chosen in the settings", async () => {
-    const { key } = setup();
+    const { key } = await setup();
     await screen.findByText("R U R' U'");
     setOption("Time to hold the space bar (seconds):", "1");
     key("keyDown", 1_000);
@@ -173,7 +181,7 @@ describe("timing", () => {
   });
 
   it("drops a held start when the window loses focus", async () => {
-    const { key, at } = setup();
+    const { key, at } = await setup();
     await screen.findByText("R U R' U'");
     key("keyDown", 1_000);
     at(1_500);
@@ -183,7 +191,7 @@ describe("timing", () => {
   });
 
   it("hides everything but the time while solving when 'Hide all elements' is on", async () => {
-    const { key } = setup();
+    const { key } = await setup();
     await screen.findByText("R U R' U'");
     setOption("Hide all elements when timing", true);
     key("keyDown", 1_000);
@@ -199,7 +207,7 @@ describe("inspection", () => {
   it("is off by default, and once on counts down even while space is held, calling out 8 and 12 seconds", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
-      const { key, at, deps } = setup();
+      const { key, at, deps } = await setup();
       await screen.findByText("R U R' U'");
       expect(screen.queryByTestId("inspection-icon")).not.toBeInTheDocument();
       setOption("Use WCA inspection:", "up");
@@ -227,7 +235,7 @@ describe("inspection", () => {
   it("stays silent with the voice set to None", async () => {
     vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
     try {
-      const { key, at, deps } = setup({}, { [SETTINGS_KEY]: JSON.stringify({ useIns: "up", voice: "none" }) });
+      const { key, at, deps } = await setup({}, { [SETTINGS_KEY]: JSON.stringify({ useIns: "up", voice: "none" }) });
       await screen.findByText("R U R' U'");
       key("keyDown", 1_000);
       key("keyUp", 1_100);
@@ -242,30 +250,30 @@ describe("inspection", () => {
 
 describe("saved data", () => {
   it("keeps solves and settings across a reload", async () => {
-    const { solve, store, unmount } = setup();
+    const { solve, store, unmount, deps } = await setup();
     await screen.findByText("R U R' U'");
     solve(1_000, 9_870);
     setOption("Use milliseconds", true);
     unmount();
-    setup({}, Object.fromEntries(store));
+    await setup({ solveStore: deps.solveStore }, Object.fromEntries(store));
     expect(screen.getByTestId("time")).toHaveTextContent("9.870");
   });
 
   it("turns round 2's inspection switch into the new setting", async () => {
-    const { store } = setup({}, { "cubemetrics.inspection": "on" });
+    const { store } = await setup({}, { "cubemetrics.inspection": "on" });
     await screen.findByText("R U R' U'");
     expect(screen.getByTestId("inspection-icon")).toBeInTheDocument();
     expect(store.has("cubemetrics.inspection")).toBe(false);
   });
 
-  it("skips malformed saved solves and keeps comments", () => {
+  it("skips malformed saved solves and keeps comments", async () => {
     const good = { ms: 9_000, penalty: "OK", scramble: "R", date: 1, comment: "nice" };
-    setup({}, { [SOLVES_KEY]: JSON.stringify([good, { ms: "x" }, null, { ...good, penalty: "??" }]) });
+    await setup({}, { [SOLVES_KEY]: JSON.stringify([good, { ms: "x" }, null, { ...good, penalty: "??" }]) });
     expect(listRows()).toHaveLength(1);
   });
 
   it("puts every setting back after Reset is confirmed", async () => {
-    const { deps } = setup(
+    const { deps } = await setup(
       {},
       { [SETTINGS_KEY]: JSON.stringify({ useMilli: true }), [SOLVES_KEY]: savedSolves(9_870) },
     );
@@ -278,8 +286,8 @@ describe("saved data", () => {
 });
 
 describe("menu", () => {
-  it("opens from ☰ and closes on Escape or a click outside", () => {
-    setup();
+  it("opens from ☰ and closes on Escape or a click outside", async () => {
+    await setup();
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
@@ -290,7 +298,7 @@ describe("menu", () => {
   });
 
   it("exports every solve as a cstimer file, from the menu or the OPTION dialog", async () => {
-    const { solve, deps } = setup();
+    const { solve, deps } = await setup();
     await screen.findByText("R U R' U'");
     solve(1_000, 12_000);
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
@@ -305,7 +313,7 @@ describe("menu", () => {
   });
 
   it("keeps space away from the timer while the menu or a dialog is open", async () => {
-    const { key } = setup();
+    const { key } = await setup();
     await screen.findByText("R U R' U'");
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     key("keyDown", 1_000);
@@ -321,10 +329,10 @@ describe("menu", () => {
 });
 
 describe("OPTION dialog", () => {
-  it("shows the six tabs and puts the app in fullscreen from its corner arrow", () => {
-    const { deps } = setup();
+  it("shows cstimer's six tabs and a video tab, and puts the app in fullscreen from its corner arrow", async () => {
+    const { deps } = await setup();
     const dialog = openSettings();
-    for (const tab of ["global", "display", "color", "timer", "scramble", "statistics"]) {
+    for (const tab of ["global", "display", "color", "timer", "scramble", "statistics", "video"]) {
       expect(within(dialog).getByText(tab)).toBeInTheDocument();
     }
     fireEvent.click(within(dialog).getByRole("button", { name: "Fullscreen" }));
@@ -332,7 +340,7 @@ describe("OPTION dialog", () => {
   });
 
   it("lets a number be typed into a stepper from scratch", async () => {
-    setup();
+    await setup();
     const dialog = openSettings();
     const size = within(dialog).getByLabelText("Timer size(1~100)");
     const user = userEvent.setup();
@@ -343,15 +351,15 @@ describe("OPTION dialog", () => {
     expect(cssVar("--timer-size")).toBe("50");
   });
 
-  it("explains a setting from its [?]", () => {
-    setup();
+  it("explains a setting from its [?]", async () => {
+    await setup();
     const dialog = openSettings();
     fireEvent.click(within(dialog).getAllByRole("button", { name: "[?]" })[0]!);
     expect(within(dialog).getByText("Only the time stays on screen while a solve runs.")).toBeInTheDocument();
   });
 
-  it("changes the page colours with a theme, and a hand-picked colour switches to Manual", () => {
-    setup();
+  it("changes the page colours with a theme, and a hand-picked colour switches to Manual", async () => {
+    await setup();
     setOption("Select color theme:", "3");
     expect(cssVar("--bg")).toBe("#000000");
     setOption("Background color:", "#123456");
@@ -360,8 +368,8 @@ describe("OPTION dialog", () => {
     expect(within(dialog).getByLabelText("Select color theme:")).toHaveValue("manual");
   });
 
-  it("steps the timer size between 1 and 100", () => {
-    setup();
+  it("steps the timer size between 1 and 100", async () => {
+    await setup();
     const dialog = openSettings();
     const size = within(dialog).getByLabelText("Timer size(1~100)");
     expect(size).toHaveValue("20");
@@ -374,7 +382,7 @@ describe("OPTION dialog", () => {
   });
 
   it("uses cstimer's timer fonts, smaller decimals, and the scramble settings", async () => {
-    setup({}, { [SOLVES_KEY]: savedSolves(12_340) });
+    await setup({}, { [SOLVES_KEY]: savedSolves(12_340) });
     await screen.findByText("R U R' U'");
     expect(cssVar("--timer-font")).toBe("lcd");
     expect(screen.getByTestId("decimals")).toHaveTextContent("34");
@@ -388,32 +396,32 @@ describe("OPTION dialog", () => {
     expect(screen.getByTestId("scramble")).toHaveStyle({ textAlign: "left" });
   });
 
-  it("writes times in the chosen time format", () => {
-    setup({}, { [SOLVES_KEY]: savedSolves(61_230) });
+  it("writes times in the chosen time format", async () => {
+    await setup({}, { [SOLVES_KEY]: savedSolves(61_230) });
     expect(screen.getByTestId("time")).toHaveTextContent("1:01.23");
     setOption("Time format:", "s");
     expect(screen.getByTestId("time")).toHaveTextContent("61.23");
   });
 
-  it("averages with the trimming settings", () => {
-    setup({}, { [SOLVES_KEY]: savedSolves(1_000, 2_000, 3_000, 4_000, 10_000) });
+  it("averages with the trimming settings", async () => {
+    await setup({}, { [SOLVES_KEY]: savedSolves(1_000, 2_000, 3_000, 4_000, 10_000) });
     expect(screen.getByTestId("current-ao5")).toHaveTextContent("3.00");
     setOption("Number of solves trimmed from the better side:", "0");
     expect(screen.getByTestId("current-ao5")).toHaveTextContent("4.00");
   });
 
-  it("hides the current / best table with 'Show summary before time list' off", () => {
-    setup({}, { [SOLVES_KEY]: savedSolves(1_000) });
+  it("hides the current / best table with 'Show summary before time list' off", async () => {
+    await setup({}, { [SOLVES_KEY]: savedSolves(1_000) });
     setOption("Show summary before time list", false);
     expect(screen.queryByTestId("vs-best")).not.toBeInTheDocument();
   });
 });
 
 describe("left column", () => {
-  it("shows current vs best, finished/total solves and the mean, and ao5/ao12 beside every solve", () => {
+  it("shows current vs best, finished/total solves and the mean, and ao5/ao12 beside every solve", async () => {
     const solves = JSON.parse(savedSolves(10_000, 11_000, 12_000, 13_000, 14_000)) as { penalty: string }[];
     solves[0]!.penalty = "DNF";
-    setup({}, { [SOLVES_KEY]: JSON.stringify(solves) });
+    await setup({}, { [SOLVES_KEY]: JSON.stringify(solves) });
     expect(screen.getByText("solve: 4/5")).toBeInTheDocument();
     expect(screen.getByText("mean: 12.50")).toBeInTheDocument();
     expect(screen.getByTestId("current-single")).toHaveTextContent("14.00");
@@ -427,10 +435,10 @@ describe("left column", () => {
     ).toEqual(["5", "14.00", "13.00", "–"]);
   });
 
-  it("searches by number, time, penalty, scramble, comment and date, and Escape shows all again", () => {
+  it("searches by number, time, penalty, scramble, comment and date, and Escape shows all again", async () => {
     const solves = JSON.parse(savedSolves(20_910, 9_000, 20_950)) as Record<string, unknown>[];
     solves[1]!.comment = "PLL skip";
-    setup({}, { [SOLVES_KEY]: JSON.stringify(solves) });
+    await setup({}, { [SOLVES_KEY]: JSON.stringify(solves) });
     fireEvent.click(screen.getByRole("button", { name: "Search solves" }));
     const box = screen.getByRole("searchbox");
     expect(box).toHaveFocus();
@@ -449,7 +457,7 @@ describe("left column", () => {
   });
 
   it("lets space type into the search box without starting the timer", async () => {
-    const { key } = setup({}, { [SOLVES_KEY]: savedSolves(1_000) });
+    const { key } = await setup({}, { [SOLVES_KEY]: savedSolves(1_000) });
     fireEvent.click(screen.getByRole("button", { name: "Search solves" }));
     const box = screen.getByRole("searchbox");
     key("keyDown", 1_000);
@@ -459,8 +467,8 @@ describe("left column", () => {
     expect(listRows()).toHaveLength(1);
   });
 
-  it("sorts by a column fastest first, and back to newest first on a second click", () => {
-    setup({}, { [SOLVES_KEY]: savedSolves(12_000, 9_000, 15_000, 10_000) });
+  it("sorts by a column fastest first, and back to newest first on a second click", async () => {
+    await setup({}, { [SOLVES_KEY]: savedSolves(12_000, 9_000, 15_000, 10_000) });
     fireEvent.click(screen.getByRole("columnheader", { name: "time" }));
     expect(listedNumbers()).toEqual(["2", "4", "1", "3"]);
     fireEvent.click(screen.getByRole("columnheader", { name: /time/ }));
@@ -475,8 +483,8 @@ describe("solve popup", () => {
     return screen.getByRole("dialog", { name: `Solves No. ${n}` });
   };
 
-  it("shows the solve's time, scramble and date, and sets its penalty", () => {
-    twoSolves();
+  it("shows the solve's time, scramble and date, and sets its penalty", async () => {
+    await twoSolves();
     const popup = openRow(1);
     expect(within(popup).getByTestId("popup-time")).toHaveTextContent("12.00");
     expect(within(popup).getByDisplayValue("S1")).toHaveAttribute("readonly");
@@ -489,26 +497,30 @@ describe("solve popup", () => {
     expect(screen.getByTestId("best-single")).toHaveTextContent("9.00");
   });
 
-  it("saves a comment, which goes into the export", () => {
-    const { deps, store } = twoSolves();
+  it("saves a comment, which goes into the export", async () => {
+    const { deps } = await twoSolves();
     const popup = openRow(2);
     fireEvent.change(within(popup).getByLabelText("Comment"), { target: { value: "PLL skip" } });
-    expect(store.get(SOLVES_KEY)).toContain('"comment":"PLL skip"');
+    expect((await deps.solveStore.load())[1]).toMatchObject({ comment: "PLL skip" });
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByRole("button", { name: "Export" }));
     expect(deps.download).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('"S2","PLL skip"'));
   });
 
-  it("deletes the solve with X", () => {
-    twoSolves();
+  it("deletes the solve with X once confirmed", async () => {
+    const { deps } = await twoSolves();
+    vi.mocked(deps.confirm).mockReturnValueOnce(false);
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+    expect(deps.confirm).toHaveBeenLastCalledWith("Delete this solve?");
+    expect(listedNumbers()).toEqual(["2", "1"]);
     fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(listedNumbers()).toEqual(["1"]);
   });
 
-  it("copies the solve, opens its scramble on alg.cubing.net, and shows its 1-solve stat.", () => {
-    const { deps } = twoSolves();
+  it("copies the solve, opens its scramble on alg.cubing.net, and shows its 1-solve stat.", async () => {
+    const { deps } = await twoSolves();
     const popup = openRow(2);
     fireEvent.click(within(popup).getByRole("button", { name: "Copy" }));
     expect(deps.clipboard).toHaveBeenCalledWith(expect.stringContaining("9.00   S2"));
@@ -521,14 +533,14 @@ describe("solve popup", () => {
   });
 
   it("retries the solve's scramble, and a scramble the net can't read doesn't break the page", async () => {
-    twoSolves();
+    await twoSolves();
     await screen.findByText("R U R' U'");
     fireEvent.click(within(openRow(1)).getByRole("button", { name: "Retry" }));
     expect(screen.getByTestId("scramble")).toHaveTextContent(/^S1$/);
   });
 
-  it("closes with OK, Escape or a click outside", () => {
-    twoSolves();
+  it("closes with OK, Escape or a click outside", async () => {
+    await twoSolves();
     const popup = openRow(1);
     fireEvent.click(within(popup).getAllByRole("button", { name: "OK" }).at(-1)!);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -541,7 +553,10 @@ describe("solve popup", () => {
   });
 
   it("opens during a hold or inspection, cancelling it, but not during a solve", async () => {
-    const { key } = setup({}, { [SOLVES_KEY]: savedSolves(12_000), [SETTINGS_KEY]: JSON.stringify({ useIns: "up" }) });
+    const { key } = await setup(
+      {},
+      { [SOLVES_KEY]: savedSolves(12_000), [SETTINGS_KEY]: JSON.stringify({ useIns: "up" }) },
+    );
     await screen.findByText("R U R' U'");
     key("keyDown", 1_000);
     key("keyUp", 1_100);
@@ -561,8 +576,8 @@ describe("solve popup", () => {
 describe("Current Round Statistics", () => {
   const fiveSolves = () => setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000, 9_000, 20_000) });
 
-  it("lists the solves behind a current value as selected, read-only text", () => {
-    fiveSolves();
+  it("lists the solves behind a current value as selected, read-only text", async () => {
+    await fiveSolves();
     fireEvent.click(screen.getByTestId("current-ao5"));
     const text = screen.getByRole("textbox", { name: "Current Round Statistics" }) as HTMLTextAreaElement;
     expect(text).toHaveAttribute("readonly");
@@ -573,8 +588,8 @@ describe("Current Round Statistics", () => {
     expect([text.selectionStart, text.selectionEnd]).toEqual([0, text.value.length]);
   });
 
-  it("lists the best window, opens from the ao5 line under the time, and leaves '–' unclickable", () => {
-    fiveSolves();
+  it("lists the best window, opens from the ao5 line under the time, and leaves '–' unclickable", async () => {
+    await fiveSolves();
     fireEvent.click(screen.getByTestId("best-ao5"));
     expect(screen.getByRole("textbox", { name: "Current Round Statistics" })).toHaveValue(
       "Generated by CubeMetrics on 2026-12-17\navg of 5: 11.00\n\nTime List:\n" +
@@ -588,8 +603,8 @@ describe("Current Round Statistics", () => {
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
 
-  it("copies the text and exports the solves as CSV", () => {
-    const { deps } = fiveSolves();
+  it("copies the text and exports the solves as CSV", async () => {
+    const { deps } = await fiveSolves();
     fireEvent.click(screen.getByTestId("current-mo3"));
     fireEvent.click(screen.getByRole("button", { name: "Copy" }));
     expect(deps.clipboard).toHaveBeenCalledWith(expect.stringContaining("mean of 3: 14.00"));
@@ -600,8 +615,8 @@ describe("Current Round Statistics", () => {
     );
   });
 
-  it("names both export files after the injected clock, not the system clock", () => {
-    const { deps } = setup(
+  it("names both export files after the injected clock, not the system clock", async () => {
+    const { deps } = await setup(
       { today: () => new Date(2026, 11, 17, 9, 5, 7) },
       { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000) },
     );
@@ -616,8 +631,8 @@ describe("Current Round Statistics", () => {
     ]);
   });
 
-  it("prints what the statistics settings ask for", () => {
-    fiveSolves();
+  it("prints what the statistics settings ask for", async () => {
+    await fiveSolves();
     setOption("Print scramble(s) in statistics", false);
     fireEvent.click(screen.getByTestId("current-mo3"));
     expect(screen.getByRole("textbox", { name: "Current Round Statistics" })).toHaveValue(
@@ -628,7 +643,7 @@ describe("Current Round Statistics", () => {
 
 describe("timer and open things", () => {
   it("won't open statistics or the menu during a solve, and a hold or inspection is cancelled first", async () => {
-    const { key } = setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000, 14_000) });
+    const { key } = await setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000, 14_000) });
     await screen.findByText("R U R' U'");
     key("keyDown", 1_000);
     key("keyUp", 1_600);
@@ -653,7 +668,7 @@ describe("timer and open things", () => {
 
 describe("cube net", () => {
   it("draws the scrambled cube as a net", async () => {
-    setup({ nextScramble: async () => "R" });
+    await setup({ nextScramble: async () => "R" });
     await screen.findByText("R");
     const net = screen.getByTestId("cube-net");
     const stickers = "URFDLB"
@@ -668,11 +683,11 @@ describe("cube net", () => {
   });
 });
 
-describe("camera panel", () => {
-  let frameCallbacks: Map<HTMLVideoElement, VideoFrameRequestCallback>;
+const frameCallbacks = new Map<HTMLVideoElement, VideoFrameRequestCallback>();
 
+function watchVideoFrames() {
   beforeEach(() => {
-    frameCallbacks = new Map();
+    frameCallbacks.clear();
     let handle = 0;
     HTMLVideoElement.prototype.requestVideoFrameCallback = function (this: HTMLVideoElement, callback) {
       frameCallbacks.set(this, callback);
@@ -688,37 +703,41 @@ describe("camera panel", () => {
     Reflect.deleteProperty(HTMLVideoElement.prototype, "requestVideoFrameCallback");
     Reflect.deleteProperty(HTMLVideoElement.prototype, "cancelVideoFrameCallback");
   });
+}
 
-  const panel = () => screen.getByRole("region", { name: "Camera" });
-  const noPanel = () => expect(screen.queryByRole("region", { name: "Camera" })).not.toBeInTheDocument();
-  const status = () => within(panel()).getByRole("status");
-  const shownVideo = () => panel().querySelector("video")!;
-  const fromMenu = (item: string) => {
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: item }));
-  };
-  const menuItems = () => {
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    const items = within(screen.getByRole("navigation")).getAllByRole("button");
-    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
-    return items.map((item) => item.textContent?.replace(/[^\x20-\x7e]/g, "").trim());
-  };
-  const fakeStream = () => {
-    const stop = vi.fn<() => void>();
-    return { stream: { getTracks: () => [{ stop }], getVideoTracks: () => [] } as unknown as MediaStream, stop };
-  };
-  const camera = (stream: MediaStream) => ({ openCamera: vi.fn<Platform["openCamera"]>(async () => stream) });
-  const refusingCamera = (name: string) => ({
-    openCamera: vi.fn<Platform["openCamera"]>(async () => {
-      throw new DOMException("no", name);
-    }),
-  });
-  const frame = (metadata: Partial<VideoFrameCallbackMetadata>, now: number) => {
-    const video = shownVideo();
-    const callback = frameCallbacks.get(video);
-    expect(callback).toBeDefined();
-    act(() => callback!(now, { width: 1280, height: 720, mediaTime: 0, ...metadata } as VideoFrameCallbackMetadata));
-  };
+const panel = () => screen.getByRole("region", { name: "Camera" });
+const noPanel = () => expect(screen.queryByRole("region", { name: "Camera" })).not.toBeInTheDocument();
+const status = () => within(panel()).getByRole("status");
+const shownVideo = () => panel().querySelector("video")!;
+const fromMenu = (item: string) => {
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+  fireEvent.click(screen.getByRole("button", { name: item }));
+};
+const menuItems = () => {
+  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+  const items = within(screen.getByRole("navigation")).getAllByRole("button");
+  fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+  return items.map((item) => item.textContent?.replace(/[^\x20-\x7e]/g, "").trim());
+};
+const fakeStream = () => {
+  const stop = vi.fn<() => void>();
+  return { stream: { getTracks: () => [{ stop }], getVideoTracks: () => [] } as unknown as MediaStream, stop };
+};
+const camera = (stream: MediaStream) => ({ openCamera: vi.fn<Platform["openCamera"]>(async () => stream) });
+const refusingCamera = (name: string) => ({
+  openCamera: vi.fn<Platform["openCamera"]>(async () => {
+    throw new DOMException("no", name);
+  }),
+});
+const frame = (metadata: Partial<VideoFrameCallbackMetadata>, now: number) => {
+  const video = shownVideo();
+  const callback = frameCallbacks.get(video);
+  expect(callback).toBeDefined();
+  act(() => callback!(now, { width: 1280, height: 720, mediaTime: 0, ...metadata } as VideoFrameCallbackMetadata));
+};
+describe("camera panel", () => {
+  watchVideoFrames();
+
   const uploadVideo = (name: string) => {
     const input = screen.getByTestId("app").querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(input).toHaveAttribute("accept", "video/*");
@@ -729,8 +748,8 @@ describe("camera panel", () => {
     fireEvent.change(input, { target: { files: [new File(["frames"], name, { type: "video/mp4" })] } });
   };
 
-  it("turns the webcam on once when the page loads, in the net's box, with the time still showing", () => {
-    const { deps } = setup();
+  it("turns the webcam on once when the page loads, in the net's box, with the time still showing", async () => {
+    const { deps } = await setup();
     expect(deps.openCamera).toHaveBeenCalledTimes(1);
     expect(status()).toHaveTextContent("Starting camera…");
     expect(panel()).toHaveTextContent("Webcam");
@@ -739,8 +758,8 @@ describe("camera panel", () => {
     expect(menuItems()).toEqual(["Camera off", "Upload video", "Export", "Settings"]);
   });
 
-  it("stays off at load once it was turned off", () => {
-    const { deps } = setup({}, { [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
+  it("stays off at load once it was turned off", async () => {
+    const { deps } = await setup({}, { [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
     expect(menuItems()).toEqual(["Camera on", "Upload video", "Export", "Settings"]);
@@ -748,13 +767,13 @@ describe("camera panel", () => {
 
   it("turns off from the menu, stopping the webcam, stays off after a reload, and turns back on", async () => {
     const { stream, stop } = fakeStream();
-    const { store, unmount } = setup(camera(stream));
+    const { store, unmount } = await setup(camera(stream));
     await within(panel()).findByText(/Measuring frame rate/);
     fromMenu("Camera off");
     expect(stop).toHaveBeenCalledTimes(1);
     noPanel();
     unmount();
-    const reloaded = setup(camera(stream), Object.fromEntries(store));
+    const reloaded = await setup(camera(stream), Object.fromEntries(store));
     const { deps } = reloaded;
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
@@ -768,7 +787,7 @@ describe("camera panel", () => {
   it("stops a webcam that opens only after it was turned off", async () => {
     const { stream, stop } = fakeStream();
     let grant!: (stream: MediaStream) => void;
-    setup({ openCamera: vi.fn<Platform["openCamera"]>(() => new Promise((resolve) => (grant = resolve))) });
+    await setup({ openCamera: vi.fn<Platform["openCamera"]>(() => new Promise((resolve) => (grant = resolve))) });
     fromMenu("Camera off");
     await act(async () => grant(stream));
     expect(stop).toHaveBeenCalledTimes(1);
@@ -777,7 +796,7 @@ describe("camera panel", () => {
 
   it("shows the webcam muted and inline, counts the measured frames, and accepts it at 60 fps", async () => {
     const { stream } = fakeStream();
-    setup(camera(stream));
+    await setup(camera(stream));
     await within(panel()).findByText("Measuring frame rate · 0/30");
     const video = shownVideo();
     expect(video.srcObject).toBe(stream);
@@ -793,7 +812,7 @@ describe("camera panel", () => {
 
   it("times the webcam by the callback's clock when the browser gives no capture time", async () => {
     const { stream } = fakeStream();
-    setup(camera(stream));
+    await setup(camera(stream));
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 30; i++) frame({}, (i * 1000) / 30);
     expect(status()).toHaveTextContent("30 fps · 1280×720");
@@ -803,7 +822,7 @@ describe("camera panel", () => {
     const stop = vi.fn<() => void>();
     const track = { stop, getSettings: () => ({ frameRate: 30 }) };
     const stream = { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream;
-    setup(camera(stream));
+    await setup(camera(stream));
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 30; i++) frame({ captureTime: (i * 1000) / 15.6 }, 0);
     expect(status()).toHaveTextContent("15.6 fps · too slow");
@@ -816,7 +835,7 @@ describe("camera panel", () => {
 
   it("asks for more light when the webcam runs too slow", async () => {
     const { stream } = fakeStream();
-    setup(camera(stream));
+    await setup(camera(stream));
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 30; i++) frame({ captureTime: (i * 1000) / 15.9 }, 0);
     expect(status()).toHaveTextContent("15.9 fps · too slow");
@@ -828,7 +847,7 @@ describe("camera panel", () => {
   });
 
   it("says the camera was blocked, with no video", async () => {
-    setup(refusingCamera("NotAllowedError"));
+    await setup(refusingCamera("NotAllowedError"));
     expect(await within(panel()).findByText("Camera blocked")).toBeInTheDocument();
     expect(
       within(panel()).getByText(
@@ -840,7 +859,7 @@ describe("camera panel", () => {
   });
 
   it("says there is no camera, pointing at Upload video", async () => {
-    setup(refusingCamera("NotFoundError"));
+    await setup(refusingCamera("NotFoundError"));
     expect(await within(panel()).findByText("No camera")).toBeInTheDocument();
     expect(
       within(panel()).getByText(
@@ -852,7 +871,7 @@ describe("camera panel", () => {
   it("plays an uploaded video in place of the webcam, stopping it, and Camera on returns to the webcam", async () => {
     const { stream, stop } = fakeStream();
     const release = vi.fn<() => void>();
-    const { deps } = setup({
+    const { deps } = await setup({
       ...camera(stream),
       openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release })),
     });
@@ -872,8 +891,8 @@ describe("camera panel", () => {
     expect(await within(panel()).findByText("Webcam")).toBeInTheDocument();
   });
 
-  it("uploads a video with the camera off, and rejects 24 fps footage by its media time", () => {
-    setup({}, { [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
+  it("uploads a video with the camera off, and rejects 24 fps footage by its media time", async () => {
+    await setup({}, { [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
     uploadVideo("film.mp4");
     for (let i = 0; i < 30; i++) frame({ mediaTime: i / 24 }, 1_000);
     expect(status()).toHaveTextContent("24.0 fps · too slow");
@@ -884,7 +903,7 @@ describe("camera panel", () => {
 
   it("still times a solve with space after the camera was turned off and on from the menu", async () => {
     const user = userEvent.setup();
-    const { deps, at } = setup();
+    const { deps, at } = await setup();
     await screen.findByText("R U R' U'");
     await user.click(screen.getByRole("button", { name: "Menu" }));
     await user.click(screen.getByRole("button", { name: "Camera off" }));
@@ -901,5 +920,250 @@ describe("camera panel", () => {
     await user.keyboard("[/Space]");
     expect(screen.getByTestId("time")).toHaveTextContent("12.34");
     expect(deps.openCamera).toHaveBeenCalledTimes(2);
+  });
+});
+
+const acceptWebcam = async () => {
+  await within(panel()).findByText(/Measuring frame rate/);
+  for (let i = 0; i < 30; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+  expect(status()).toHaveTextContent("60 fps");
+};
+
+describe("solve storage", () => {
+  it("moves times saved by the old version into the new store, and keeps new times after a reload", async () => {
+    const { deps, store, solve, unmount } = await setup({}, { [SOLVES_KEY]: savedSolves(12_000, 9_000) });
+    expect(listRows()).toHaveLength(2);
+    expect(store.has(SOLVES_KEY)).toBe(false);
+    await screen.findByText("R U R' U'");
+    solve(1_000, 8_000);
+    unmount();
+    await setup({ solveStore: deps.solveStore }, Object.fromEntries(store));
+    expect(listRows()).toHaveLength(3);
+    expect(screen.getByTestId("time")).toHaveTextContent("8.00");
+  });
+
+  it("keeps each solve's timing record, with when its inspection began", async () => {
+    const finishedAt = new Date(2026, 11, 17, 12, 30).getTime();
+    const { deps, key } = await setup(
+      { today: () => new Date(finishedAt) },
+      { [SETTINGS_KEY]: JSON.stringify({ useIns: "up" }) },
+    );
+    await screen.findByText("R U R' U'");
+    key("keyDown", 0);
+    key("keyUp", 100);
+    key("keyDown", 3_000);
+    key("keyUp", 3_600);
+    key("keyDown", 13_600);
+    key("keyUp", 13_700);
+    expect(await deps.solveStore.loadAnalysis(1)).toEqual({
+      id: 1,
+      solveStart: finishedAt - 10_000,
+      inspectionStart: finishedAt - 10_000 - 3_500,
+      ms: 10_000,
+      penalty: "OK",
+      phases: [],
+      moves: [],
+    });
+  });
+
+  it("warns when the browser has not granted persistent storage, and shows it in Settings", async () => {
+    await setup({ solveStore: memorySolveStore({ grant: false }) });
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      "The browser has not granted persistent storage, so it may clear your times when disk space runs low. Export them from the ☰ menu now and then.",
+    );
+    fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    expect(within(openSettings()).getByText("Persistent storage: not granted")).toBeInTheDocument();
+  });
+
+  it("shows granted persistent storage in Settings without a warning", async () => {
+    await setup();
+    expect(await within(openSettings()).findByText("Persistent storage: granted")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("keeps timing from local storage when the database can't be opened", async () => {
+    const { solve } = await setup(
+      { solveStore: memorySolveStore({ broken: true }) },
+      { [SOLVES_KEY]: savedSolves(12_000) },
+    );
+    expect(await screen.findByRole("alert")).toHaveTextContent(/can't be opened, so times are kept in local storage/);
+    await screen.findByText("R U R' U'");
+    solve(1_000, 8_000);
+    expect(listRows()).toHaveLength(2);
+  });
+});
+
+describe("saved video", () => {
+  watchVideoFrames();
+
+  const choice = () => within(panel()).queryByRole("group", { name: "Solve video" });
+  const openRow = (n: number) => {
+    fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
+    return screen.getByRole("dialog", { name: `Solves No. ${n}` });
+  };
+  const closePopup = () => fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+  const footageOf = (size: number) => ({ size, type: "video/webm" }) as Blob;
+  const recorder = (video: Blob) => {
+    const cancel = vi.fn<() => void>();
+    return { cancel, record: vi.fn<Platform["record"]>(() => ({ stop: async () => video, cancel })) };
+  };
+
+  async function recordedSolve(overrides: Partial<Platform> = {}) {
+    const { stream } = fakeStream();
+    const app = await setup({ ...camera(stream), ...overrides });
+    await screen.findByText("R U R' U'");
+    await acceptWebcam();
+    app.solve(1_000, 9_000);
+    expect(app.deps.record).toHaveBeenCalledWith(stream);
+    await waitFor(() => expect(choice()).not.toBeNull());
+    return app;
+  }
+
+  it("records a solve from the webcam and keeps its video on Save", async () => {
+    const { deps } = await recordedSolve();
+    expect(choice()).toHaveTextContent("Keep this solve's video (2.4 MB)?");
+    expect(choice()).toHaveTextContent("Unsaved video is discarded at the next solve and can't be recovered.");
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(choice()).toBeNull());
+    expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(2_400_000);
+    expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("2.4 MB");
+    closePopup();
+    expect(within(openSettings()).getByText("Saved video: 2.4 MB of your 10 GB limit")).toBeInTheDocument();
+  });
+
+  it("drops the video on Discard, keeping the time and its timing record", async () => {
+    const { deps } = await recordedSolve();
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Discard" }));
+    expect(choice()).toBeNull();
+    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+    expect(await deps.solveStore.loadAnalysis(1)).not.toBeNull();
+    expect(listRows()).toHaveLength(1);
+    expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("none");
+  });
+
+  it("discards a video left unchosen when the next solve starts", async () => {
+    const { deps, key } = await recordedSolve();
+    key("keyDown", 20_000);
+    expect(choice()).toBeNull();
+    key("keyUp", 20_600);
+    key("keyDown", 30_000);
+    await waitFor(() => expect(choice()).not.toBeNull());
+    expect(deps.record).toHaveBeenCalledTimes(2);
+    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+  });
+
+  it("stops recording a start that was cancelled", async () => {
+    const { stream } = fakeStream();
+    const { cancel, record } = recorder(footageOf(10));
+    const { key } = await setup({ ...camera(stream), record });
+    await acceptWebcam();
+    key("keyDown", 1_000);
+    expect(record).toHaveBeenCalledTimes(1);
+    act(() => void fireEvent.keyDown(window, { code: "Escape", key: "Escape" }));
+    expect(cancel).toHaveBeenCalledTimes(1);
+    expect(choice()).toBeNull();
+  });
+
+  it("refuses a video over the saved-video limit, keeping the time, until the limit is raised", async () => {
+    const { deps } = await recordedSolve(recorder(footageOf(11_000_000_000)));
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Video not saved: it would take saved video to 11.0 GB, over your 10.0 GB limit. Delete saved videos, or raise the limit in Settings.",
+    );
+    expect(listRows()).toHaveLength(1);
+    expect(choice()).not.toBeNull();
+    setOption("Saved video limit (GB)", "20");
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(choice()).toBeNull());
+    expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(11_000_000_000);
+  });
+
+  it("says when the browser runs out of room, keeping the time", async () => {
+    const { deps } = await recordedSolve({ solveStore: memorySolveStore({ videoRoom: 1_000 }) });
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Video not saved: the browser ran out of room for this site. Delete saved videos or free disk space.",
+    );
+    expect(await deps.solveStore.load()).toHaveLength(1);
+  });
+
+  it("does not record when video can't be stored, says so, and still times", async () => {
+    const { stream } = fakeStream();
+    const { deps, solve } = await setup({ ...camera(stream), solveStore: memorySolveStore({ video: false }) });
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Video can't be saved: this browser can't store video files. Solves aren't recorded; timing works as usual.",
+    );
+    await screen.findByText("R U R' U'");
+    await acceptWebcam();
+    solve(1_000, 9_000);
+    expect(deps.record).not.toHaveBeenCalled();
+    expect(listRows()).toHaveLength(1);
+  });
+
+  const attach = (n: number, name: string) => {
+    const popup = openRow(n);
+    const input = popup.querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input).toHaveAttribute("accept", "video/*");
+    const picked = vi.fn<() => void>();
+    input.addEventListener("click", picked);
+    fireEvent.click(within(popup).getByRole("button", { name: "Attach video" }));
+    expect(picked).toHaveBeenCalledTimes(1);
+    fireEvent.change(input, { target: { files: [new File(["frames"], name, { type: "video/mp4" })] } });
+  };
+  const savedTwo = () =>
+    setup({}, { [SOLVES_KEY]: savedSolves(12_000, 9_000), [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
+
+  it("attaches an uploaded video to a solve once it passes the frame-rate check", async () => {
+    const { deps } = await savedTwo();
+    attach(1, "pb.mp4");
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(panel()).toHaveTextContent("pb.mp4");
+    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+    for (let i = 0; i < 30; i++) frame({ mediaTime: i / 30 }, 0);
+    expect(await screen.findByRole("alert")).toHaveTextContent("Saved pb.mp4 as the video of solve No. 1.");
+    expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(6);
+    expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("6 B");
+  });
+
+  it("does not attach an uploaded video that fails the frame-rate check", async () => {
+    const { deps } = await savedTwo();
+    attach(2, "slow.mp4");
+    for (let i = 0; i < 30; i++) frame({ mediaTime: i / 24 }, 0);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "slow.mp4 was not saved to solve No. 2: it measured 24.0 fps, and saved video must be 30 or 60 fps.",
+    );
+    expect(await deps.solveStore.loadVideo("solve-2")).toBeNull();
+  });
+
+  it("downloads a saved video and deletes it on its own, keeping the solve", async () => {
+    const { deps } = await recordedSolve();
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(choice()).toBeNull());
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Download" }));
+    await waitFor(() => expect(deps.download).toHaveBeenCalled());
+    const [name, content] = vi.mocked(deps.download).mock.calls[0]!;
+    expect(name).toBe("cubemetrics_solve1_20261217_000000.webm");
+    expect((content as Blob).size).toBe(2_400_000);
+    expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(2_400_000);
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete video" }));
+    expect(deps.confirm).toHaveBeenLastCalledWith("Delete this solve's saved video? It can't be recovered.");
+    await waitFor(() => expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("none"));
+    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+    expect(await deps.solveStore.load()).toHaveLength(1);
+    expect(await deps.solveStore.loadAnalysis(1)).not.toBeNull();
+  });
+
+  it("deletes a solve with its video and timing record, leaving nothing behind", async () => {
+    const { deps } = await recordedSolve();
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(choice()).toBeNull());
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+    expect(deps.confirm).toHaveBeenLastCalledWith("Delete this solve and its saved video? This can't be undone.");
+    expect(listRows()).toHaveLength(0);
+    await waitFor(async () => expect(await deps.solveStore.load()).toEqual([]));
+    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+    expect(await deps.solveStore.loadAnalysis(1)).toBeNull();
   });
 });

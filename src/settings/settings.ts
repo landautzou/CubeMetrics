@@ -1,4 +1,4 @@
-export type Tab = "global" | "display" | "color" | "timer" | "scramble" | "statistics";
+export type Tab = "global" | "display" | "color" | "timer" | "scramble" | "statistics" | "video";
 
 export const DEFAULTS = {
   hideAll: false,
@@ -37,6 +37,7 @@ export const DEFAULTS = {
   printComment: true,
   printDate: false,
   camera: true,
+  videoCapGb: 10,
 };
 export type Settings = typeof DEFAULTS;
 type SettingKey = keyof Settings;
@@ -270,6 +271,21 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
         key: "printDate",
         label: "Print solving date in statistics",
         help: "Dates in the Current Round Statistics text.",
+      },
+    ],
+  },
+  {
+    tab: "video",
+    icon: "\ue90f",
+    title: "Video",
+    rows: [
+      {
+        kind: "stepper",
+        key: "videoCapGb",
+        label: "Saved video limit (GB)",
+        min: 1,
+        max: 10_000,
+        help: "Saving a solve's video is refused once saved video would pass this size. Times and timing records don't count.",
       },
     ],
   },

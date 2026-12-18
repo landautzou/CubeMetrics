@@ -54,7 +54,22 @@ describe("settings", () => {
     const keys = OPTION_TABS.flatMap((t) => t.rows.map((r) => r.key));
     expect(new Set([...keys, "camera"])).toEqual(new Set(Object.keys(DEFAULTS)));
     expect(keys).not.toContain("camera");
-    expect(OPTION_TABS.map((t) => t.tab)).toEqual(["global", "display", "color", "timer", "scramble", "statistics"]);
+    expect(OPTION_TABS.map((t) => t.tab)).toEqual([
+      "global",
+      "display",
+      "color",
+      "timer",
+      "scramble",
+      "statistics",
+      "video",
+    ]);
+  });
+
+  it("caps saved video at 10 GB unless set to a whole number of GB from 1 to 10,000", () => {
+    expect(DEFAULTS.videoCapGb).toBe(10);
+    expect(settingsFrom({ videoCapGb: 250 }).videoCapGb).toBe(250);
+    expect(settingsFrom({ videoCapGb: 0 }).videoCapGb).toBe(10);
+    expect(settingsFrom({ videoCapGb: 2.5 }).videoCapGb).toBe(10);
   });
 
   it("takes theme colours from cstimer's palette table", () => {

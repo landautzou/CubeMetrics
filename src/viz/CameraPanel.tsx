@@ -63,9 +63,35 @@ function StatusText({ state }: { state: CameraView["state"] }) {
   }
 }
 
+export interface FootageChoice {
+  size: string;
+  saving: boolean;
+  onSave: () => void;
+  onDiscard: () => void;
+}
+
+function blurThen(action: () => void) {
+  return (event: { currentTarget: HTMLElement }) => {
+    event.currentTarget.blur();
+    action();
+  };
+}
+
+function FootageBar({ choice }: { choice: FootageChoice }) {
+  return (
+    <div className="cm-cam-footage" role="group" aria-label="Solve video">
+      <span>Keep this solve's video ({choice.size})?</span>{" "}
+      <input type="button" value="Save" disabled={choice.saving} onClick={blurThen(choice.onSave)} />{" "}
+      <input type="button" value="Discard" disabled={choice.saving} onClick={blurThen(choice.onDiscard)} />
+      <small>Unsaved video is discarded at the next solve and can't be recovered.</small>
+    </div>
+  );
+}
+
 export function CameraPanel(props: {
   video: PanelVideo | null;
   view: CameraView;
+  footage: FootageChoice | null;
   onFrame: (frame: FrameSample) => void;
 }) {
   const { video, view } = props;
@@ -117,6 +143,7 @@ export function CameraPanel(props: {
         {state.kind === "measuring" && (
           <div className="cm-cam-progress" style={{ width: `${(100 * state.frames) / state.of}%` }} />
         )}
+        {props.footage && <FootageBar choice={props.footage} />}
       </div>
     </section>
   );
