@@ -258,15 +258,18 @@ describe("persistent storage", () => {
   it("asks the browser once, remembers the answer, and reads it on later starts", async () => {
     const { map, storage } = local();
     const store = memorySolveStore({ grant: false });
-    expect(await checkPersistence(store, storage)).toBe(false);
+    expect(await checkPersistence(store, storage)).toEqual({ granted: false, firstAsk: true });
     expect(store.persistRequests()).toBe(1);
-    expect(await checkPersistence(store, storage)).toBe(false);
+    expect(await checkPersistence(store, storage)).toEqual({ granted: false, firstAsk: false });
     expect(store.persistRequests()).toBe(1);
     expect(map.get("cubemetrics.persistence")).toBe("denied");
   });
 
   it("reports storage that was granted", async () => {
     const { storage } = local();
-    expect(await checkPersistence(memorySolveStore({ grant: true }), storage)).toBe(true);
+    expect(await checkPersistence(memorySolveStore({ grant: true }), storage)).toEqual({
+      granted: true,
+      firstAsk: true,
+    });
   });
 });

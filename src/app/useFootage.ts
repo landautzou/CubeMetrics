@@ -4,21 +4,20 @@ import type { Platform, Recording } from "../platform/browser";
 export interface Footage {
   solveId: number;
   video: Blob;
+  label: string;
   saving: boolean;
 }
-
-type Taken = Footage & { stream: MediaStream };
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 export function useFootage(record: Platform["record"], stream: MediaStream | null, report: (text: string) => void) {
   const recording = useRef<Recording | null>(null);
   const take = useRef(0);
-  const [taken, setTaken] = useState<Taken | null>(null);
+  const [footage, setFootage] = useState<Footage | null>(null);
 
   const discard = useCallback(() => {
     take.current++;
-    setTaken(null);
+    setFootage(null);
   }, []);
   const cancel = useCallback(() => {
     recording.current?.cancel();
@@ -36,19 +35,22 @@ export function useFootage(record: Platform["record"], stream: MediaStream | nul
     (solveId: number) => {
       const done = recording.current;
       recording.current = null;
-      if (!done || !stream) return;
+      if (!done) return;
       const mine = take.current;
       done.stop().then(
-        (video) => mine === take.current && setTaken({ solveId, video, saving: false, stream }),
+        (video) => mine === take.current && setFootage({ solveId, video, label: "this solve's video", saving: false }),
         (error: unknown) => report(`The solve could not be recorded: ${reason(error)}`),
       );
     },
-    [stream, report],
+    [report],
   );
-  const saving = useCallback((now: boolean) => setTaken((shown) => (shown ? { ...shown, saving: now } : shown)), []);
+  const offer = useCallback((solveId: number, video: Blob, label: string) => {
+    take.current++;
+    setFootage({ solveId, video, label, saving: false });
+  }, []);
+  const saving = useCallback((now: boolean) => setFootage((shown) => (shown ? { ...shown, saving: now } : shown)), []);
 
   useEffect(() => cancel, [stream, cancel]);
 
-  const footage: Footage | null = taken && taken.stream === stream ? taken : null;
-  return { footage, start, cancel, finish, discard, saving };
+  return { footage, start, cancel, finish, offer, discard, saving };
 }

@@ -171,13 +171,16 @@ export async function removeSolve(store: SolveStore, solve: SavedSolve) {
   await store.remove(solve.id);
 }
 
-export async function checkPersistence(store: SolveStore, storage: Store): Promise<boolean> {
+export async function checkPersistence(
+  store: SolveStore,
+  storage: Store,
+): Promise<{ granted: boolean; firstAsk: boolean }> {
   let asked = false;
   try {
     asked = storage.getItem(PERSISTENCE_KEY) !== null;
   } catch {}
-  if (asked) return store.persisted().catch(() => false);
+  if (asked) return { granted: await store.persisted().catch(() => false), firstAsk: false };
   const granted = await store.persist().catch(() => false);
   tryStorage(() => storage.setItem(PERSISTENCE_KEY, granted ? "granted" : "denied"));
-  return granted;
+  return { granted, firstAsk: true };
 }

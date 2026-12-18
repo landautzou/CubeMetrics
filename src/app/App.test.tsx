@@ -966,15 +966,18 @@ describe("solve storage", () => {
     });
   });
 
-  it("warns when the browser has not granted persistent storage, and shows it in Settings", async () => {
-    await setup({ solveStore: memorySolveStore({ grant: false }) });
+  it("warns once, on the first start the browser refuses persistent storage, and shows it in Settings", async () => {
+    const { deps, store, unmount } = await setup({ solveStore: memorySolveStore({ grant: false }) });
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
       "The browser has not granted persistent storage, so it may clear your times when disk space runs low. Export them from the ☰ menu now and then.",
     );
     fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();
-    expect(within(openSettings()).getByText("Persistent storage: not granted")).toBeInTheDocument();
+    unmount();
+    await setup({ solveStore: deps.solveStore }, Object.fromEntries(store));
+    expect(await within(openSettings()).findByText("Persistent storage: not granted")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
   });
 
   it("shows granted persistent storage in Settings without a warning", async () => {
@@ -1023,20 +1026,22 @@ describe("saved video", () => {
 
   it("records a solve from the webcam and keeps its video on Save", async () => {
     const { deps } = await recordedSolve();
-    expect(choice()).toHaveTextContent("Keep this solve's video (2.4 MB)?");
-    expect(choice()).toHaveTextContent("Unsaved video is discarded at the next solve and can't be recovered.");
+    expect(choice()).toHaveTextContent(/^Keep this solve's video \(2\.4 MB\)\?\s*$/);
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
     expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(2_400_000);
     expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("2.4 MB");
     closePopup();
-    expect(within(openSettings()).getByText("Saved video: 2.4 MB of your 10 GB limit")).toBeInTheDocument();
+    expect(within(openSettings()).getByText("Saved video: 2.4 MB of your 5 GB limit")).toBeInTheDocument();
   });
 
-  it("drops the video on Discard, keeping the time and its timing record", async () => {
+  it("stores no video until Save is pressed, keeping the time and its timing record", async () => {
     const { deps } = await recordedSolve();
-    fireEvent.click(within(choice()!).getByRole("button", { name: "Discard" }));
-    expect(choice()).toBeNull();
+    expect(
+      within(choice()!)
+        .getAllByRole("button")
+        .map((b) => b.getAttribute("value")),
+    ).toEqual(["Save"]);
     expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
     expect(await deps.solveStore.loadAnalysis(1)).not.toBeNull();
     expect(listRows()).toHaveLength(1);
@@ -1081,9 +1086,12 @@ describe("saved video", () => {
     attach(1, "pb.mp4");
     expect(panel()).toHaveTextContent("pb.mp4");
     for (let i = 0; i < 30; i++) frame({ mediaTime: i / 30 }, 0);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Saved pb.mp4 as the video of solve No. 1.");
     expect(deps.openCamera).toHaveBeenCalledTimes(2);
     expect(await within(panel()).findByText("Webcam")).toBeInTheDocument();
+    expect(choice()).toHaveTextContent("Keep pb.mp4 for solve No. 1 (6 B)?");
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(choice()).toBeNull());
+    expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(6);
   });
 
   it("says when an attached file can't be played", async () => {
@@ -1115,7 +1123,7 @@ describe("saved video", () => {
     const { deps } = await recordedSolve(recorder(footageOf(11_000_000_000)));
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
-      "Video not saved: it would take saved video to 11.0 GB, over your 10.0 GB limit. Delete saved videos, or raise the limit in Settings.",
+      "Video not saved: it would take saved video to 11.0 GB, over your 5.0 GB limit. Delete saved videos, or raise the limit in Settings.",
     );
     expect(listRows()).toHaveLength(1);
     expect(choice()).not.toBeNull();
@@ -1160,16 +1168,31 @@ describe("saved video", () => {
   const savedTwo = () =>
     setup({}, { [SOLVES_KEY]: savedSolves(12_000, 9_000), [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
 
-  it("attaches an uploaded video to a solve once it passes the frame-rate check", async () => {
+  it("offers to keep an attached file once it passes the frame-rate check, and saves it only on Save", async () => {
     const { deps } = await savedTwo();
     attach(1, "pb.mp4");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(panel()).toHaveTextContent("pb.mp4");
-    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+    expect(choice()).toBeNull();
     for (let i = 0; i < 30; i++) frame({ mediaTime: i / 30 }, 0);
-    expect(await screen.findByRole("alert")).toHaveTextContent("Saved pb.mp4 as the video of solve No. 1.");
+    expect(choice()).toHaveTextContent("Keep pb.mp4 for solve No. 1 (6 B)?");
+    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+    fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(choice()).toBeNull());
     expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(6);
     expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("6 B");
+  });
+
+  it("drops an attached file left unsaved when the next solve starts", async () => {
+    const { deps, key } = await savedTwo();
+    await screen.findByText("R U R' U'");
+    attach(1, "pb.mp4");
+    for (let i = 0; i < 30; i++) frame({ mediaTime: i / 30 }, 0);
+    expect(choice()).not.toBeNull();
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    expect(choice()).toBeNull();
+    expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
   });
 
   it("does not attach an uploaded video that fails the frame-rate check", async () => {

@@ -37,7 +37,7 @@ export const DEFAULTS = {
   printComment: true,
   printDate: false,
   camera: true,
-  videoCapGb: 10,
+  videoCapGb: 5,
 };
 export type Settings = typeof DEFAULTS;
 type SettingKey = keyof Settings;

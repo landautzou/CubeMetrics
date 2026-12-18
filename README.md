@@ -5,9 +5,9 @@ A personal 3x3 speedcubing timer in the style of csTimer: hold-and-release timin
 ## Where data is kept
 
 - **Solves** and each solve's timing record (solve start, inspection start, time, penalty, and room for phase and move data) live in IndexedDB, database `cubemetrics`. The first start after the update moves solves from the old `cubemetrics.solves` local-storage key, checks the count and total time, and only then removes the old key. If that fails, the times stay in local storage and keep working there.
-- **Saved video** lives in the origin-private file system (OPFS), folder `videos/`, written by a worker. Webcam footage of each solve is held in memory until you choose Save or Discard; it is discarded when the next solve starts. A solve's popup can attach an uploaded file (it must pass the 30 / 60 fps check), download the saved video, or delete it. Saved video is capped by Settings → video (default 10 GB).
+- **Saved video** lives in the origin-private file system (OPFS), folder `videos/`, written by a worker. Nothing is saved unless you press Save. Webcam footage of each solve is held in memory, with a "Keep this solve's video?" bar over the feed, and is dropped when the next solve starts. A solve's popup can attach a video file: once it passes the 30 / 60 fps check it gets the same Save bar, and is dropped the same way if not saved. The popup also downloads or deletes a saved video. Saved video is capped by Settings → video (default 5 GB).
 - **Settings** stay in local storage.
-- The app asks the browser for persistent storage once and warns at each start if it was not granted. Real quota and eviction behaviour need a manual check in each browser.
+- The app asks the browser for persistent storage once, and warns only if that first answer is no; Settings → video shows the current answer. Real quota and eviction behaviour need a manual check in each browser.
 
 ## Commands
 

@@ -64,10 +64,9 @@ function StatusText({ state }: { state: CameraView["state"] }) {
 }
 
 export interface FootageChoice {
-  size: string;
+  prompt: string;
   saving: boolean;
   onSave: () => void;
-  onDiscard: () => void;
 }
 
 function blurThen(action: () => void) {
@@ -80,10 +79,8 @@ function blurThen(action: () => void) {
 function FootageBar({ choice }: { choice: FootageChoice }) {
   return (
     <div className="cm-cam-footage" role="group" aria-label="Solve video">
-      <span>Keep this solve's video ({choice.size})?</span>{" "}
-      <input type="button" value="Save" disabled={choice.saving} onClick={blurThen(choice.onSave)} />{" "}
-      <input type="button" value="Discard" disabled={choice.saving} onClick={blurThen(choice.onDiscard)} />
-      <small>Unsaved video is discarded at the next solve and can't be recovered.</small>
+      <span>{choice.prompt}</span>{" "}
+      <input type="button" value="Save" disabled={choice.saving} onClick={blurThen(choice.onSave)} />
     </div>
   );
 }

@@ -55,6 +55,7 @@ export function useSavedVideo(options: {
       ? capture.source.stream
       : null;
   const footage = useFootage(deps.record, recordable, notify);
+  const { offer } = footage;
   const attach = useRef<Attach | null>(null);
   const [persistence, setPersistence] = useState<StorageInfo["persistence"]>("checking");
 
@@ -77,10 +78,10 @@ export function useSavedVideo(options: {
 
   useEffect(() => {
     let live = true;
-    void checkPersistence(store, deps.storage).then((granted) => {
+    void checkPersistence(store, deps.storage).then(({ granted, firstAsk }) => {
       if (!live) return;
       setPersistence(granted ? "granted" : "not granted");
-      if (!granted) notify(NOT_PERSISTENT);
+      if (!granted && firstAsk) notify(NOT_PERSISTENT);
     });
     return () => {
       live = false;
@@ -97,17 +98,14 @@ export function useSavedVideo(options: {
     }
     if (capture.status !== "accepted" && capture.status !== "rejected") return;
     attach.current = null;
-    if (capture.status === "accepted")
-      void keep(solveId, file).then((result) =>
-        notify(result.ok ? `Saved ${file.name} as the video of solve No. ${number}.` : result.message),
-      );
+    if (capture.status === "accepted") offer(solveId, file, `${file.name} for solve No. ${number}`);
     else notify(`${file.name} was not saved to solve No. ${number}: ${frameRateRefusal(capture.problem)}`);
     if (target.cameraWasOn) camera.camera();
-  }, [capture, camera, keep, notify]);
+  }, [capture, camera, offer, notify]);
 
   const shown = footage.footage;
   const choice: FootageChoice | null = shown && {
-    size: formatBytes(shown.video.size),
+    prompt: `Keep ${shown.label} (${formatBytes(shown.video.size)})?`,
     saving: shown.saving,
     onSave: () => {
       footage.saving(true);
@@ -117,7 +115,6 @@ export function useSavedVideo(options: {
         footage.saving(false);
       });
     },
-    onDiscard: footage.discard,
   };
 
   const download = async (solve: SavedSolve, number: number) => {

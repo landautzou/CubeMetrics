@@ -65,11 +65,11 @@ describe("settings", () => {
     ]);
   });
 
-  it("caps saved video at 10 GB unless set to a whole number of GB from 1 to 10,000", () => {
-    expect(DEFAULTS.videoCapGb).toBe(10);
-    expect(settingsFrom({ videoCapGb: 250 }).videoCapGb).toBe(250);
-    expect(settingsFrom({ videoCapGb: 0 }).videoCapGb).toBe(10);
-    expect(settingsFrom({ videoCapGb: 2.5 }).videoCapGb).toBe(10);
+  it("caps saved video at 5 GB unless set to a whole number of GB from 1 to 10,000", () => {
+    expect(DEFAULTS.videoCapGb).toBe(5);
+    expect(settingsFrom({ videoCapGb: 10 }).videoCapGb).toBe(10);
+    expect(settingsFrom({ videoCapGb: 0 }).videoCapGb).toBe(5);
+    expect(settingsFrom({ videoCapGb: 2.5 }).videoCapGb).toBe(5);
   });
 
   it("takes theme colours from cstimer's palette table", () => {
