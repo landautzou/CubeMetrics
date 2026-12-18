@@ -22,6 +22,7 @@ import { useTimer } from "./useTimer";
 import { useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
 import { useCapture, type Capture } from "./useCapture";
+import { describeProblem } from "./cameraView";
 
 type Dialog =
   { type: "solve"; index: number } | { type: "stats"; measure: Measure; start: number } | { type: "option" } | null;
@@ -294,7 +295,7 @@ function cameraStatus(capture: Exclude<Capture, { status: "closed" }>): string {
     case "accepted":
       return `${capture.standard} fps · ${capture.width}×${capture.height}`;
     case "rejected":
-      return capture.reason;
+      return describeProblem(capture.problem, capture.source?.kind ?? "camera").text;
   }
 }
 

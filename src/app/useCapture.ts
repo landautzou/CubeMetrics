@@ -23,26 +23,23 @@ export type Capture =
       width: number;
       height: number;
     }
-  | { status: "rejected"; source: CaptureSource | null; reason: string };
+  | { status: "rejected"; source: CaptureSource | null; problem: CaptureProblem };
+
+export type CaptureProblem = { kind: "slow"; fps: number } | { kind: "denied" } | { kind: "unavailable" };
 
 type CaptureAction =
   | { type: "close" }
   | { type: "opening" }
   | { type: "source"; source: CaptureSource }
-  | { type: "refused"; reason: string }
+  | { type: "refused"; problem: CaptureProblem }
   | { type: "frame"; frame: FrameSample };
 
 const CLOSED: Capture = { status: "closed" };
 
-function slowFootage(fps: number, source: CaptureSource): string {
-  const measured = `Measured ${fps.toFixed(1)} fps; reconstruction needs 30 or 60 fps footage.`;
-  return source.kind === "camera" ? `${measured} Low light lowers a webcam's frame rate, so add light.` : measured;
-}
-
-function cameraRefusal(error: unknown): string {
-  if (error instanceof DOMException && error.name === "NotAllowedError")
-    return "Camera access was denied. Allow the camera for this page, then choose Webcam again.";
-  return "No camera could be opened. Check that one is connected and not in use by another program.";
+function cameraRefusal(error: unknown): CaptureProblem {
+  return error instanceof DOMException && error.name === "NotAllowedError"
+    ? { kind: "denied" }
+    : { kind: "unavailable" };
 }
 
 function measure(capture: Extract<Capture, { status: "measuring" }>, frame: FrameSample): Capture {
@@ -51,7 +48,7 @@ function measure(capture: Extract<Capture, { status: "measuring" }>, frame: Fram
   if (fps === null) return { ...capture, times };
   const verdict = classifyFrameRate(fps);
   if (verdict.kind === "rejected")
-    return { status: "rejected", source: capture.source, reason: slowFootage(fps, capture.source) };
+    return { status: "rejected", source: capture.source, problem: { kind: "slow", fps } };
   const { standard } = verdict;
   return { status: "accepted", source: capture.source, fps, standard, width: frame.width, height: frame.height };
 }
@@ -65,7 +62,7 @@ function reduce(capture: Capture, action: CaptureAction): Capture {
     case "source":
       return { status: "measuring", source: action.source, times: [] };
     case "refused":
-      return { status: "rejected", source: null, reason: action.reason };
+      return { status: "rejected", source: null, problem: action.problem };
     case "frame":
       return capture.status === "measuring" ? measure(capture, action.frame) : capture;
   }
@@ -113,7 +110,7 @@ export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">)
         else stopStream(stream);
       },
       (error: unknown) => {
-        if (mine === request.current) dispatch({ type: "refused", reason: cameraRefusal(error) });
+        if (mine === request.current) dispatch({ type: "refused", problem: cameraRefusal(error) });
       },
     );
   }, [deps]);

@@ -62,18 +62,18 @@ describe("choosing a source", () => {
     expect(current()).toEqual({ status: "measuring", source: { kind: "camera", stream }, times: [] });
   });
 
-  it("says so when the camera is refused, with no source", async () => {
+  it("rejects a refused camera as denied, with no source", async () => {
     const { hook, cameras, current } = setup();
     act(() => hook.result.current.camera());
     await act(async () => cameras[0]!.reject(new DOMException("Permission denied", "NotAllowedError")));
-    expect(current()).toMatchObject({ status: "rejected", source: null, reason: expect.stringMatching(/denied/i) });
+    expect(current()).toEqual({ status: "rejected", source: null, problem: { kind: "denied" } });
   });
 
-  it("says no camera could be opened when there is none", async () => {
+  it("rejects a missing camera as unavailable, with no source", async () => {
     const { hook, cameras, current } = setup();
     act(() => hook.result.current.camera());
     await act(async () => cameras[0]!.reject(new DOMException("Requested device not found", "NotFoundError")));
-    expect(current()).toMatchObject({ status: "rejected", source: null, reason: expect.stringMatching(/no camera/i) });
+    expect(current()).toEqual({ status: "rejected", source: null, problem: { kind: "unavailable" } });
   });
 
   it("measures a chosen file by name and URL", () => {
@@ -106,23 +106,27 @@ describe("measuring the frame rate", () => {
     expect(current()).toMatchObject({ status: "accepted", standard: 30 });
   });
 
-  it("rejects 24 fps footage, naming the rate and asking for 30 or 60 fps", () => {
+  it("rejects 24 fps footage as too slow, keeping the measured rate and the file", () => {
     const { hook, frames, current } = setup();
     act(() => hook.result.current.file(video("film.mp4")));
     frames(30, 24);
-    expect(current()).toMatchObject({ status: "rejected", source: { kind: "file", name: "film.mp4" } });
-    const { reason } = current() as { reason: string };
-    expect(reason).toMatch(/24\.0 fps/);
-    expect(reason).toMatch(/30 or 60 fps/);
-    expect(reason).not.toMatch(/light/);
+    expect(current()).toMatchObject({
+      status: "rejected",
+      source: { kind: "file", name: "film.mp4" },
+      problem: { kind: "slow", fps: expect.closeTo(24, 6) },
+    });
   });
 
-  it("blames low light when a webcam runs slow", async () => {
+  it("rejects a slow webcam as too slow, keeping the camera", async () => {
     const { hook, frames, current, grantCamera } = setup();
     act(() => hook.result.current.camera());
-    await grantCamera();
+    const { stream } = await grantCamera();
     frames(30, 15);
-    expect((current() as { reason: string }).reason).toMatch(/15\.0 fps.*30 or 60 fps.*light|light.*15\.0 fps/s);
+    expect(current()).toMatchObject({
+      status: "rejected",
+      source: { kind: "camera", stream },
+      problem: { kind: "slow", fps: expect.closeTo(15, 6) },
+    });
   });
 
   it("keeps the verdict while later frames arrive", () => {
