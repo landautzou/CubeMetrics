@@ -132,5 +132,5 @@ export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">)
   );
   const frame = useCallback((sample: FrameSample) => dispatch({ type: "frame", frame: sample }), []);
 
-  return { capture, open, close, camera, file, frame };
+  return { capture, source, open, close, camera, file, frame };
 }

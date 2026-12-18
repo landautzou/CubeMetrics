@@ -47,9 +47,20 @@ export function Topbar(props: {
   );
 }
 
-export function Menu({ onExport, onSettings }: { onExport: () => void; onSettings: () => void }) {
+export function Menu({
+  onCamera,
+  onExport,
+  onSettings,
+}: {
+  onCamera: () => void;
+  onExport: () => void;
+  onSettings: () => void;
+}) {
   return (
     <nav className="cm-menu cm-board" onClick={(e) => e.stopPropagation()}>
+      <button type="button" className="cm-menu-item" onClick={onCamera}>
+        <span className="icon" aria-hidden="true" /> Camera
+      </button>
       <button type="button" className="cm-menu-item" onClick={onExport}>
         <span className="icon" aria-hidden="true">
           {""}

@@ -1,6 +1,6 @@
 # Spec: video capture for solve reconstruction (phase 1 of 3)
 
-Status: phase 1 in progress.
+Status: phase 1 implemented; phases 2 and 3 not started.
 
 ## Goal
 

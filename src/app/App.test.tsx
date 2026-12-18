@@ -1,4 +1,4 @@
-import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { act, cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import type { Platform } from "../platform/browser";
@@ -665,5 +665,163 @@ describe("cube net", () => {
       )
       .join("");
     expect(stickers).toBe("UUFUUFUUF" + "RRRRRRRRR" + "FFDFFDFFD" + "DDBDDBDDB" + "LLLLLLLLL" + "UBBUBBUBB");
+  });
+});
+
+describe("camera panel", () => {
+  let frameCallbacks: Map<HTMLVideoElement, VideoFrameRequestCallback>;
+
+  beforeEach(() => {
+    frameCallbacks = new Map();
+    let handle = 0;
+    HTMLVideoElement.prototype.requestVideoFrameCallback = function (this: HTMLVideoElement, callback) {
+      frameCallbacks.set(this, callback);
+      return ++handle;
+    };
+    HTMLVideoElement.prototype.cancelVideoFrameCallback = function (this: HTMLVideoElement) {
+      frameCallbacks.delete(this);
+    };
+  });
+
+  afterEach(() => {
+    cleanup();
+    Reflect.deleteProperty(HTMLVideoElement.prototype, "requestVideoFrameCallback");
+    Reflect.deleteProperty(HTMLVideoElement.prototype, "cancelVideoFrameCallback");
+  });
+
+  const panel = () => screen.getByRole("region", { name: "Camera" });
+  const status = () => within(panel()).getByRole("status");
+  const shownVideo = () => panel().querySelector("video")!;
+  const openPanel = () => {
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Camera" }));
+  };
+  const fakeStream = () => {
+    const stop = vi.fn<() => void>();
+    return { stream: { getTracks: () => [{ stop }] } as unknown as MediaStream, stop };
+  };
+  const frame = (metadata: Partial<VideoFrameCallbackMetadata>, now: number) => {
+    const video = shownVideo();
+    const callback = frameCallbacks.get(video);
+    expect(callback).toBeDefined();
+    act(() => callback!(now, { width: 1280, height: 720, mediaTime: 0, ...metadata } as VideoFrameCallbackMetadata));
+  };
+  const chooseFile = (name: string) => {
+    const input = panel().querySelector<HTMLInputElement>('input[type="file"]')!;
+    expect(input).toHaveAttribute("accept", "video/*");
+    fireEvent.change(input, { target: { files: [new File(["frames"], name, { type: "video/mp4" })] } });
+  };
+
+  it("opens from ☰ → Camera, above the time, and closes from its Close button or the menu", () => {
+    setup();
+    openPanel();
+    expect(within(panel()).getByRole("button", { name: "Webcam" })).toBeInTheDocument();
+    expect(within(panel()).getByRole("button", { name: "Video file" })).toBeInTheDocument();
+    expect(screen.getByTestId("time")).toBeVisible();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Close" }));
+    expect(screen.queryByRole("region", { name: "Camera" })).not.toBeInTheDocument();
+    openPanel();
+    openPanel();
+    expect(screen.queryByRole("region", { name: "Camera" })).not.toBeInTheDocument();
+  });
+
+  it("shows the webcam muted and inline, and accepts it at 60 fps from 30 frames 1/60 s apart", async () => {
+    const { stream } = fakeStream();
+    const { deps } = setup({ openCamera: vi.fn<Platform["openCamera"]>(async () => stream) });
+    openPanel();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
+    expect(deps.openCamera).toHaveBeenCalledTimes(1);
+    expect(await within(panel()).findByText("Measuring…")).toBeInTheDocument();
+    const video = shownVideo();
+    expect(video.srcObject).toBe(stream);
+    expect(video.muted).toBe(true);
+    expect(video).toHaveAttribute("playsinline");
+    expect(video).toHaveAttribute("autoplay");
+    for (let i = 0; i < 30; i++) frame({ captureTime: 5_000 + (i * 1000) / 60 }, 99_999);
+    expect(status()).toHaveTextContent("60 fps · 1280×720");
+  });
+
+  it("times the webcam by the callback's clock when the browser gives no capture time", async () => {
+    const { stream } = fakeStream();
+    setup({ openCamera: vi.fn<Platform["openCamera"]>(async () => stream) });
+    openPanel();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
+    await within(panel()).findByText("Measuring…");
+    for (let i = 0; i < 30; i++) frame({}, (i * 1000) / 30);
+    expect(status()).toHaveTextContent("30 fps · 1280×720");
+  });
+
+  it("says the camera was denied", async () => {
+    setup({
+      openCamera: vi.fn<Platform["openCamera"]>(async () => {
+        throw new DOMException("Permission denied", "NotAllowedError");
+      }),
+    });
+    openPanel();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
+    expect(await within(panel()).findByText(/Camera access was denied/)).toBeInTheDocument();
+    expect(panel().querySelector("video")).toBeNull();
+  });
+
+  it("plays a video file on a loop with controls, and rejects 24 fps footage by its media time", () => {
+    setup();
+    openPanel();
+    chooseFile("film.mp4");
+    const video = shownVideo();
+    expect(video).toHaveAttribute("src", "blob:film.mp4");
+    expect(video.loop).toBe(true);
+    expect(video.controls).toBe(true);
+    for (let i = 0; i < 30; i++) frame({ mediaTime: i / 24 }, 1_000);
+    expect(status()).toHaveTextContent(/24\.0 fps.*30 or 60 fps/);
+  });
+
+  it("stops the webcam when a file replaces it, and releases the file when the panel closes", async () => {
+    const { stream, stop } = fakeStream();
+    const release = vi.fn<() => void>();
+    setup({
+      openCamera: vi.fn<Platform["openCamera"]>(async () => stream),
+      openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release })),
+    });
+    openPanel();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
+    await within(panel()).findByText("Measuring…");
+    chooseFile("solve.mp4");
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(release).not.toHaveBeenCalled();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Close" }));
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("stops a webcam that opens only after the panel was closed", async () => {
+    const { stream, stop } = fakeStream();
+    let grant!: (stream: MediaStream) => void;
+    setup({ openCamera: vi.fn<Platform["openCamera"]>(() => new Promise((resolve) => (grant = resolve))) });
+    openPanel();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
+    fireEvent.click(within(panel()).getByRole("button", { name: "Close" }));
+    await act(async () => grant(stream));
+    expect(stop).toHaveBeenCalledTimes(1);
+    expect(screen.queryByRole("region", { name: "Camera" })).not.toBeInTheDocument();
+  });
+
+  it("still times a solve with space after Webcam was clicked, without pressing Webcam again", async () => {
+    const user = userEvent.setup();
+    const { deps, at } = setup();
+    await screen.findByText("R U R' U'");
+    await user.click(screen.getByRole("button", { name: "Menu" }));
+    await user.click(screen.getByRole("button", { name: "Camera" }));
+    const webcam = within(panel()).getByRole("button", { name: "Webcam" });
+    await user.click(webcam);
+    expect(webcam).not.toHaveFocus();
+    at(1_000);
+    await user.keyboard("[Space>]");
+    at(1_600);
+    await user.keyboard("[/Space]");
+    at(13_945);
+    await user.keyboard("[Space>]");
+    at(14_000);
+    await user.keyboard("[/Space]");
+    expect(screen.getByTestId("time")).toHaveTextContent("12.34");
+    expect(deps.openCamera).toHaveBeenCalledTimes(1);
   });
 });

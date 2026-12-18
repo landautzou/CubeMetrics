@@ -13,6 +13,7 @@ import { SolveList } from "../viz/SolveList";
 import { TimeDisplay } from "../viz/TimeDisplay";
 import { SolvePopup } from "../viz/SolvePopup";
 import { OptionDialog } from "../viz/OptionDialog";
+import { CameraPanel } from "../viz/CameraPanel";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
 import type { Platform } from "../platform/browser";
 import { loadSettings, saveSettings } from "./savedData";
@@ -20,6 +21,7 @@ import { useSolves } from "./useSolves";
 import { useTimer } from "./useTimer";
 import { useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
+import { useCapture, type Capture } from "./useCapture";
 
 type Dialog =
   { type: "solve"; index: number } | { type: "stats"; measure: Measure; start: number } | { type: "option" } | null;
@@ -74,6 +76,7 @@ export function App({ deps }: { deps: Platform }) {
     [addSolve, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
+  const camera = useCapture(deps);
 
   useGlobalKeys({
     open: { dialog: dialog !== null, menu },
@@ -155,7 +158,12 @@ export function App({ deps }: { deps: Platform }) {
   const hide: CSSProperties | undefined = hidden ? { visibility: "hidden" } : undefined;
 
   return (
-    <div className="cm" style={vars} data-testid="app" onClick={() => setMenu(false)}>
+    <div
+      className={camera.capture.status === "closed" ? "cm" : "cm cm-with-camera"}
+      style={vars}
+      data-testid="app"
+      onClick={() => setMenu(false)}
+    >
       <Topbar
         scramble={scramble}
         settings={settings}
@@ -165,6 +173,11 @@ export function App({ deps }: { deps: Platform }) {
       />
       {menu && (
         <Menu
+          onCamera={() => {
+            setMenu(false);
+            if (camera.capture.status === "closed") camera.open();
+            else camera.close();
+          }}
           onExport={() => {
             setMenu(false);
             exportAll();
@@ -196,6 +209,16 @@ export function App({ deps }: { deps: Platform }) {
           onOpen={openSolve}
         />
       </aside>
+      {camera.capture.status !== "closed" && (
+        <CameraPanel
+          video={camera.source}
+          status={cameraStatus(camera.capture)}
+          onWebcam={camera.camera}
+          onFile={camera.file}
+          onClose={camera.close}
+          onFrame={camera.frame}
+        />
+      )}
       <TimeDisplay
         text={display}
         cue={shown.cue}
@@ -260,6 +283,21 @@ export function App({ deps }: { deps: Platform }) {
       )}
     </div>
   );
+}
+
+function cameraStatus(capture: Exclude<Capture, { status: "closed" }>): string {
+  switch (capture.status) {
+    case "choosing":
+      return "Choose a webcam or a video file.";
+    case "opening":
+      return "Waiting for camera permission…";
+    case "measuring":
+      return "Measuring…";
+    case "accepted":
+      return `${capture.standard} fps · ${capture.width}×${capture.height}`;
+    case "rejected":
+      return capture.reason;
+  }
 }
 
 function netFacelets(scramble: string | null): string | null {

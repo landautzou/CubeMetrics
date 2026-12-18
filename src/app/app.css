@@ -325,6 +325,54 @@ body {
   margin-top: 0.25em;
 }
 
+/* ---------- camera panel: footage in the centre column, the time moves below it ---------- */
+.cm-camera {
+  grid-column: 2;
+  grid-row: 2;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.4rem;
+  min-width: 0;
+  min-height: 0;
+  margin: 0.5rem;
+  padding: 0.5rem;
+  border: 0.15rem solid var(--line);
+  border-radius: 0.35rem;
+}
+.cm-camera-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  width: 100%;
+}
+.cm-camera-bar button {
+  font:
+    1em Arial,
+    sans-serif;
+  color: var(--font);
+  background: var(--button);
+  border: 0.1rem outset var(--button);
+  border-radius: 0.2rem;
+  padding: 0.15rem 0.5rem;
+  cursor: pointer;
+}
+.cm-camera-status {
+  flex: 1;
+  margin: 0;
+  text-align: center;
+}
+.cm-camera video {
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  object-fit: contain;
+  background: #000;
+}
+.cm-with-camera .cm-timer-area {
+  grid-row: 3;
+}
+
 /* ---------- cube net ---------- */
 .cm-net {
   grid-column: 3;
