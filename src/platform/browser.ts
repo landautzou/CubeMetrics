@@ -13,6 +13,8 @@ export interface Platform {
   openUrl: (url: string) => void;
   confirm: (message: string) => boolean;
   toggleFullscreen: () => void;
+  openCamera: () => Promise<MediaStream>;
+  openVideoFile: (file: File) => { url: string; release: () => void };
 }
 
 export function createBrowserPlatform(): Platform {
@@ -27,6 +29,8 @@ export function createBrowserPlatform(): Platform {
     openUrl: (url) => void window.open(url, "_blank", "noopener"),
     confirm: (message) => window.confirm(message),
     toggleFullscreen,
+    openCamera,
+    openVideoFile,
   };
 }
 
@@ -79,4 +83,18 @@ function download(filename: string, text: string) {
 function toggleFullscreen() {
   const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   done.catch(() => {});
+}
+
+const CAMERA_REQUEST: MediaStreamConstraints = {
+  audio: false,
+  video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
+};
+
+function openCamera(): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia(CAMERA_REQUEST);
+}
+
+function openVideoFile(file: File) {
+  const url = URL.createObjectURL(file);
+  return { url, release: () => URL.revokeObjectURL(url) };
 }

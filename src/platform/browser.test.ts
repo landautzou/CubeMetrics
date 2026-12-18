@@ -120,3 +120,40 @@ describe("storage", () => {
     expect(storage.getItem("k")).toBeNull();
   });
 });
+
+describe("camera", () => {
+  it("asks for video only, at 1280×720 and 60 fps if the camera can", async () => {
+    const stream = {} as MediaStream;
+    const getUserMedia = vi.fn<MediaDevices["getUserMedia"]>(async () => stream);
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+
+    await expect(createBrowserPlatform().openCamera()).resolves.toBe(stream);
+    expect(getUserMedia).toHaveBeenCalledWith({
+      audio: false,
+      video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
+    });
+  });
+
+  it("passes on the browser's refusal", async () => {
+    const denied = new DOMException("Permission denied", "NotAllowedError");
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => Promise.reject(denied) } });
+
+    await expect(createBrowserPlatform().openCamera()).rejects.toBe(denied);
+  });
+});
+
+describe("video file", () => {
+  it("plays the file from an object URL that is revoked when released", () => {
+    URL.createObjectURL = vi.fn<typeof URL.createObjectURL>(() => "blob:solve-video");
+    URL.revokeObjectURL = vi.fn<typeof URL.revokeObjectURL>();
+    const file = new File(["frames"], "solve.mp4", { type: "video/mp4" });
+
+    const opened = createBrowserPlatform().openVideoFile(file);
+
+    expect(URL.createObjectURL).toHaveBeenCalledWith(file);
+    expect(opened.url).toBe("blob:solve-video");
+    expect(URL.revokeObjectURL).not.toHaveBeenCalled();
+    opened.release();
+    expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:solve-video");
+  });
+});

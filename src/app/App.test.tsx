@@ -25,6 +25,8 @@ function setup(overrides: Partial<Platform> = {}, saved: Record<string, string> 
     openUrl: vi.fn<Platform["openUrl"]>(),
     confirm: vi.fn<Platform["confirm"]>(() => true),
     toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
+    openCamera: vi.fn<Platform["openCamera"]>(() => new Promise<MediaStream>(() => {})),
+    openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release: () => {} })),
     today: () => new Date(2026, 11, 17),
     ...overrides,
   };
