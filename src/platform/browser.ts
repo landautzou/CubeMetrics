@@ -90,7 +90,7 @@ const CAMERA_REQUEST: MediaStreamConstraints = {
   video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
 };
 
-function openCamera(): Promise<MediaStream> {
+async function openCamera(): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia(CAMERA_REQUEST);
 }
 

@@ -3,6 +3,12 @@ export type FrameRateStandard = 30 | 60;
 export type FrameRateVerdict =
   { kind: "accepted"; fps: number; standard: FrameRateStandard } | { kind: "rejected"; fps: number };
 
+export interface FrameSample {
+  time: number;
+  width: number;
+  height: number;
+}
+
 export const FRAMES_TO_MEASURE = 30;
 
 const LOWEST_60 = 57;

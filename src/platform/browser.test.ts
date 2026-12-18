@@ -140,6 +140,12 @@ describe("camera", () => {
 
     await expect(createBrowserPlatform().openCamera()).rejects.toBe(denied);
   });
+
+  it("refuses instead of throwing where the page has no camera API, as over plain http", async () => {
+    vi.stubGlobal("navigator", {});
+
+    await expect(createBrowserPlatform().openCamera()).rejects.toBeInstanceOf(TypeError);
+  });
 });
 
 describe("video file", () => {
