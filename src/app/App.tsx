@@ -21,8 +21,8 @@ import { useSolves } from "./useSolves";
 import { useTimer } from "./useTimer";
 import { useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
-import { useCapture, type Capture } from "./useCapture";
-import { describeProblem } from "./cameraView";
+import { useCapture } from "./useCapture";
+import { cameraView } from "./cameraView";
 
 type Dialog =
   { type: "solve"; index: number } | { type: "stats"; measure: Measure; start: number } | { type: "option" } | null;
@@ -78,6 +78,14 @@ export function App({ deps }: { deps: Platform }) {
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
   const camera = useCapture(deps);
+  const startCamera = camera.camera;
+  const cameraAtLoad = useRef(settings.camera);
+  useEffect(() => {
+    if (cameraAtLoad.current) startCamera();
+  }, [startCamera]);
+  const cameraOn = camera.capture.status !== "closed" && camera.source?.kind !== "file";
+  const cameraPanel = cameraView(camera.capture);
+  const upload = useRef<HTMLInputElement>(null);
 
   useGlobalKeys({
     open: { dialog: dialog !== null, menu },
@@ -160,7 +168,7 @@ export function App({ deps }: { deps: Platform }) {
 
   return (
     <div
-      className={camera.capture.status === "closed" ? "cm" : "cm cm-with-camera"}
+      className={cameraPanel ? "cm cm-with-camera" : "cm"}
       style={vars}
       data-testid="app"
       onClick={() => setMenu(false)}
@@ -174,10 +182,16 @@ export function App({ deps }: { deps: Platform }) {
       />
       {menu && (
         <Menu
+          cameraOn={cameraOn}
           onCamera={() => {
             setMenu(false);
-            if (camera.capture.status === "closed") camera.camera();
-            else camera.close();
+            setSettings((s) => ({ ...s, camera: !cameraOn }));
+            if (cameraOn) camera.close();
+            else camera.camera();
+          }}
+          onUpload={() => {
+            setMenu(false);
+            upload.current?.click();
           }}
           onExport={() => {
             setMenu(false);
@@ -210,16 +224,18 @@ export function App({ deps }: { deps: Platform }) {
           onOpen={openSolve}
         />
       </aside>
-      {camera.capture.status !== "closed" && (
-        <CameraPanel
-          video={camera.source}
-          status={cameraStatus(camera.capture)}
-          onWebcam={camera.camera}
-          onFile={camera.file}
-          onClose={camera.close}
-          onFrame={camera.frame}
-        />
-      )}
+      <input
+        ref={upload}
+        type="file"
+        accept="video/*"
+        hidden
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = "";
+          if (file) camera.file(file);
+        }}
+      />
+      {cameraPanel && <CameraPanel video={camera.source} view={cameraPanel} onFrame={camera.frame} />}
       <TimeDisplay
         text={display}
         cue={shown.cue}
@@ -284,19 +300,6 @@ export function App({ deps }: { deps: Platform }) {
       )}
     </div>
   );
-}
-
-function cameraStatus(capture: Exclude<Capture, { status: "closed" }>): string {
-  switch (capture.status) {
-    case "opening":
-      return "Waiting for camera permission…";
-    case "measuring":
-      return "Measuring…";
-    case "accepted":
-      return `${capture.standard} fps · ${capture.width}×${capture.height}`;
-    case "rejected":
-      return describeProblem(capture.problem, capture.source?.kind ?? "camera").text;
-  }
 }
 
 function netFacelets(scramble: string | null): string | null {

@@ -1,7 +1,18 @@
-import { useEffect, useLayoutEffect, useRef, type MouseEvent, type RefObject } from "react";
-import type { FrameSample } from "../video/frameRate";
+import { useEffect, useLayoutEffect, useRef, type RefObject } from "react";
+import type { FrameRateStandard, FrameSample } from "../video/frameRate";
 
 export type PanelVideo = { kind: "camera"; stream: MediaStream } | { kind: "file"; url: string };
+
+export type CameraView = {
+  source: { kind: "camera" } | { kind: "file"; name: string };
+  state:
+    | { kind: "opening" }
+    | { kind: "measuring"; frames: number; of: number }
+    | { kind: "accepted"; standard: FrameRateStandard; width: number; height: number }
+    | { kind: "rejected"; title: string; text: string };
+};
+
+const ICON = { camera: "\ue90f", file: "\ue913" } as const;
 
 function frameTime(video: PanelVideo, now: number, metadata: VideoFrameCallbackMetadata): number {
   if (video.kind === "file") return metadata.mediaTime;
@@ -31,19 +42,35 @@ function useEachFrame(
   }, [element, video]);
 }
 
-const letGoOfFocus = (e: MouseEvent<HTMLButtonElement>) => e.currentTarget.blur();
+function StatusText({ state }: { state: CameraView["state"] }) {
+  switch (state.kind) {
+    case "opening":
+      return "Starting camera…";
+    case "measuring":
+      return `Measuring frame rate · ${state.frames}/${state.of}`;
+    case "accepted":
+      return (
+        <>
+          <span className="cm-cam-dot" aria-hidden="true" /> {state.standard} fps · {state.width}×{state.height}
+        </>
+      );
+    case "rejected":
+      return (
+        <>
+          <span className="cm-cam-dot" aria-hidden="true" /> {state.title}
+        </>
+      );
+  }
+}
 
 export function CameraPanel(props: {
   video: PanelVideo | null;
-  status: string;
-  onWebcam: () => void;
-  onFile: (file: File) => void;
-  onClose: () => void;
+  view: CameraView;
   onFrame: (frame: FrameSample) => void;
 }) {
-  const { video } = props;
+  const { video, view } = props;
+  const { source, state } = view;
   const element = useRef<HTMLVideoElement>(null);
-  const picker = useRef<HTMLInputElement>(null);
   useEffect(() => {
     const el = element.current;
     if (!el || video?.kind !== "camera") return;
@@ -55,62 +82,42 @@ export function CameraPanel(props: {
   useEachFrame(element, video, props.onFrame);
 
   return (
-    <section className="cm-camera cm-board" aria-label="Camera">
-      <div className="cm-camera-bar">
-        <button
-          type="button"
-          onClick={(e) => {
-            letGoOfFocus(e);
-            props.onWebcam();
-          }}
-        >
-          Webcam
-        </button>
-        <button
-          type="button"
-          onClick={(e) => {
-            letGoOfFocus(e);
-            picker.current?.click();
-          }}
-        >
-          Video file
-        </button>
-        <input
-          ref={picker}
-          type="file"
-          accept="video/*"
-          hidden
-          onChange={(e) => {
-            const file = e.currentTarget.files?.[0];
-            e.currentTarget.value = "";
-            if (file) props.onFile(file);
-          }}
-        />
-        <p className="cm-camera-status" role="status">
-          {props.status}
-        </p>
-        <button
-          type="button"
-          onClick={(e) => {
-            letGoOfFocus(e);
-            props.onClose();
-          }}
-        >
-          Close
-        </button>
+    <section className={`cm-camera cm-camera-${state.kind}`} aria-label="Camera">
+      <div className="cm-cam-stage">
+        {video && (
+          <video
+            key={video.kind}
+            ref={element}
+            muted
+            playsInline
+            autoPlay
+            src={video.kind === "file" ? video.url : undefined}
+            loop={video.kind === "file"}
+          />
+        )}
+        <div className="cm-cam-top">
+          <span className="cm-cam-pill" role="status">
+            <StatusText state={state} />
+          </span>
+          <span className="cm-cam-pill cm-cam-source">
+            <span className="icon" aria-hidden="true">
+              {ICON[source.kind]}
+            </span>{" "}
+            {source.kind === "file" ? source.name : "Webcam"}
+          </span>
+        </div>
+        {state.kind === "rejected" && (
+          <div className="cm-cam-warning">
+            <span className="icon cm-cam-warning-icon" aria-hidden="true">
+              {ICON[source.kind]}
+            </span>
+            <p>{state.text}</p>
+          </div>
+        )}
+        {state.kind === "measuring" && (
+          <div className="cm-cam-progress" style={{ width: `${(100 * state.frames) / state.of}%` }} />
+        )}
       </div>
-      {video && (
-        <video
-          key={video.kind}
-          ref={element}
-          muted
-          playsInline
-          autoPlay
-          src={video.kind === "file" ? video.url : undefined}
-          loop={video.kind === "file"}
-          controls={video.kind === "file"}
-        />
-      )}
     </section>
   );
 }

@@ -1,6 +1,7 @@
 /* The cstimer look. Sizes, fonts and colours follow cstimer's style.css; the
    colours are CSS variables set from the colour settings. The timer fonts
-   ('lcd' to 'lcd5') and the iconfont are cstimer's own. */
+   ('lcd' to 'lcd5') and the iconfont are cstimer's own; the camera and film
+   icons ('iconfont-cam') are from IcoMoon Free, CC BY 4.0. */
 @font-face {
   font-family: "lcd";
   src: url("./fonts/lcd.woff") format("woff");
@@ -24,6 +25,10 @@
 @font-face {
   font-family: "iconfont";
   src: url("./fonts/iconfont.woff") format("woff");
+}
+@font-face {
+  font-family: "iconfont-cam";
+  src: url("./fonts/icomoon-camera.woff") format("woff");
 }
 
 .cm {
@@ -54,7 +59,7 @@ body {
   box-sizing: border-box;
 }
 .cm .icon {
-  font-family: iconfont;
+  font-family: iconfont, iconfont-cam;
   font-style: normal;
 }
 .cm-board {
@@ -325,52 +330,112 @@ body {
   margin-top: 0.25em;
 }
 
-/* ---------- camera panel: footage in the centre column, the time moves below it ---------- */
+/* ---------- camera panel: the feed sits in the right column above the net, its status drawn over it ---------- */
 .cm-camera {
-  grid-column: 2;
+  grid-column: 3;
   grid-row: 2;
+  align-self: end;
+  width: 26rem;
+  aspect-ratio: 16 / 9;
+  min-width: 0;
+  min-height: 0;
+  padding: 0.5rem;
+  border: 0.15rem solid var(--line);
+  border-right: 0;
+  border-bottom: 0;
+  border-top-left-radius: 0.35rem;
+}
+.cm-cam-stage {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: #000;
+  border-radius: 0.25rem;
+  overflow: hidden;
+}
+.cm-cam-stage > video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+.cm-cam-top {
+  position: absolute;
+  top: 0.45rem;
+  left: 0.45rem;
+  right: 0.45rem;
+  display: flex;
+  justify-content: space-between;
+  gap: 0.4rem;
+  pointer-events: none;
+}
+.cm-cam-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: #fff;
+  background: rgb(0 0 0 / 0.5);
+  padding: 0.2rem 0.6rem;
+  border-radius: 1rem;
+  font-size: 0.8rem;
+  text-shadow: 0 1px 2px #000;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.cm-cam-source {
+  min-width: 0;
+}
+.cm-cam-dot {
+  width: 0.55rem;
+  height: 0.55rem;
+  border-radius: 50%;
+  background: #3e4;
+  box-shadow: 0 0 0.35rem #3e4;
+}
+.cm-camera-rejected .cm-cam-dot {
+  background: #f54;
+  box-shadow: 0 0 0.35rem #f54;
+}
+.cm-cam-warning {
+  position: absolute;
+  inset: 0;
   display: flex;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 0.4rem;
-  min-width: 0;
-  min-height: 0;
-  margin: 0.5rem;
-  padding: 0.5rem;
-  border: 0.15rem solid var(--line);
-  border-radius: 0.35rem;
-}
-.cm-camera-bar {
-  display: flex;
-  align-items: center;
-  gap: 0.5rem;
-  width: 100%;
-}
-.cm-camera-bar button {
-  font:
-    1em Arial,
-    sans-serif;
-  color: var(--font);
-  background: var(--button);
-  border: 0.1rem outset var(--button);
-  border-radius: 0.2rem;
-  padding: 0.15rem 0.5rem;
-  cursor: pointer;
-}
-.cm-camera-status {
-  flex: 1;
-  margin: 0;
+  padding: 2.4rem 1.4rem 1rem;
+  color: #fff;
+  background: rgb(0 0 0 / 0.55);
   text-align: center;
+  text-shadow: 0 1px 3px #000;
+  font-size: 0.9rem;
+  line-height: 1.35;
 }
-.cm-camera video {
-  flex: 1 1 auto;
-  width: 100%;
-  min-height: 0;
-  object-fit: contain;
-  background: #000;
+.cm-cam-warning p {
+  margin: 0;
+  max-width: 28em;
 }
-.cm-with-camera .cm-timer-area {
-  grid-row: 3;
+.cm-cam-warning-icon {
+  font-size: 2.2rem;
+  opacity: 0.8;
+}
+.cm-cam-progress {
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  height: 0.25rem;
+  background: #fff;
+  box-shadow: 0 0 0.4rem #fff;
+}
+.cm-with-camera .cm-net {
+  justify-self: end;
+  border-top-left-radius: 0;
+}
+.cm-with-camera .cube-net {
+  width: max-content;
 }
 
 /* ---------- cube net ---------- */
