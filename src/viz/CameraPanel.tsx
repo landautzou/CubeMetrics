@@ -82,7 +82,7 @@ export function CameraPanel(props: {
   useEachFrame(element, video, props.onFrame);
 
   return (
-    <section className={`cm-camera cm-camera-${state.kind}`} aria-label="Camera">
+    <section className={`cm-camera cm-camera-${state.kind} cm-camera-from-${view.source.kind}`} aria-label="Camera">
       <div className="cm-cam-stage">
         {video && (
           <video

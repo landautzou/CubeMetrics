@@ -167,12 +167,7 @@ export function App({ deps }: { deps: Platform }) {
   const hide: CSSProperties | undefined = hidden ? { visibility: "hidden" } : undefined;
 
   return (
-    <div
-      className={cameraPanel ? "cm cm-with-camera" : "cm"}
-      style={vars}
-      data-testid="app"
-      onClick={() => setMenu(false)}
-    >
+    <div className="cm" style={vars} data-testid="app" onClick={() => setMenu(false)}>
       <Topbar
         scramble={scramble}
         settings={settings}
@@ -235,7 +230,6 @@ export function App({ deps }: { deps: Platform }) {
           if (file) camera.file(file);
         }}
       />
-      {cameraPanel && <CameraPanel video={camera.source} view={cameraPanel} onFrame={camera.frame} />}
       <TimeDisplay
         text={display}
         cue={shown.cue}
@@ -256,6 +250,7 @@ export function App({ deps }: { deps: Platform }) {
         onAverage={(kind) => openStats(kind, "current")}
       />
       <div className="cm-net cm-board" style={hide}>
+        {cameraPanel && <CameraPanel video={camera.source} view={cameraPanel} onFrame={camera.frame} />}
         {facelets && <CubeNet facelets={facelets} />}
       </div>
 

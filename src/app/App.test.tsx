@@ -729,12 +729,12 @@ describe("camera panel", () => {
     fireEvent.change(input, { target: { files: [new File(["frames"], name, { type: "video/mp4" })] } });
   };
 
-  it("turns the webcam on once when the page loads, beside the net, with the time still showing", () => {
+  it("turns the webcam on once when the page loads, in the net's box, with the time still showing", () => {
     const { deps } = setup();
     expect(deps.openCamera).toHaveBeenCalledTimes(1);
     expect(status()).toHaveTextContent("Starting camera…");
     expect(panel()).toHaveTextContent("Webcam");
-    expect(screen.getByTestId("app")).toHaveClass("cm-with-camera");
+    expect(panel().closest(".cm-net")).not.toBeNull();
     expect(screen.getByTestId("time")).toBeVisible();
     expect(menuItems()).toEqual(["Camera off", "Upload video", "Export", "Settings"]);
   });
@@ -743,7 +743,6 @@ describe("camera panel", () => {
     const { deps } = setup({}, { [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
-    expect(screen.getByTestId("app")).not.toHaveClass("cm-with-camera");
     expect(menuItems()).toEqual(["Camera on", "Upload video", "Export", "Settings"]);
   });
 

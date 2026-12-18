@@ -332,18 +332,9 @@ body {
 
 /* ---------- camera panel: the feed sits in the right column above the net, its status drawn over it ---------- */
 .cm-camera {
-  grid-column: 3;
-  grid-row: 2;
-  align-self: end;
-  width: 26rem;
-  aspect-ratio: 16 / 9;
-  min-width: 0;
-  min-height: 0;
-  padding: 0.5rem;
-  border: 0.15rem solid var(--line);
-  border-right: 0;
-  border-bottom: 0;
-  border-top-left-radius: 0.35rem;
+  width: 100%;
+  aspect-ratio: 4 / 3;
+  margin-bottom: 0.6rem;
 }
 .cm-cam-stage {
   position: relative;
@@ -359,6 +350,9 @@ body {
   width: 100%;
   height: 100%;
   object-fit: contain;
+}
+.cm-camera-from-camera .cm-cam-stage > video {
+  object-fit: cover;
 }
 .cm-cam-top {
   position: absolute;
@@ -430,13 +424,6 @@ body {
   height: 0.25rem;
   background: #fff;
   box-shadow: 0 0 0.4rem #fff;
-}
-.cm-with-camera .cm-net {
-  justify-self: end;
-  border-top-left-radius: 0;
-}
-.cm-with-camera .cube-net {
-  width: max-content;
 }
 
 /* ---------- cube net ---------- */
