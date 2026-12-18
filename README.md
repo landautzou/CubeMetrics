@@ -28,7 +28,7 @@ Everything lives in `src/`, one folder per concern. Tests sit next to the code t
 | `src/video/`    | Frame-rate measurement and the 30 / 60 fps standard for captured footage. Pure.                                                                 | domain folders |
 | `src/platform/` | The `Platform` contract and `createBrowserPlatform()`: clock, storage, scrambles, speech, download, clipboard, fullscreen, camera, video files. | domain folders |
 | `src/viz/`      | React components that draw what they are given.                                                                                                 | domain folders |
-| `src/app/`      | Screen composition, hooks, saved data (`savedData.ts`), key handling.                                                                           | anything       |
+| `src/app/`      | Screen composition, hooks, saved data (`savedData.ts`), key handling, what the camera panel shows (`cameraView.ts`), fonts.                     | anything       |
 | `src/fixtures/` | Test data copied from csTimer.                                                                                                                  | —              |
 | `src/main.tsx`  | Entry file: creates the browser platform and renders the screen.                                                                                | anything       |
 | `lint/`         | The local oxlint plugin that enforces this layout, and its tests.                                                                               | —              |
@@ -51,5 +51,10 @@ Each rule is enforced by a check, and each check's error message names the fix. 
 | No comments in `src/` or `lint/`, except suppressions that state their reason                    | `cubemetrics/no-comments`                                                     |
 | Tests use the globals (`describe`, `it`, `expect`, `vi`) and never import from `vitest`          | oxlint `no-restricted-imports`                                                |
 | Saved solves and settings that fail validation are dropped, and the stored format stays readable | `src/app/savedData.test.ts`                                                   |
+| Every setting is in the OPTION dialog, except the camera switch that the ☰ menu sets            | `src/settings/settings.test.ts`                                               |
 
 Exceptions go on the offending line with a reason: `// oxlint-disable-next-line <rule> -- <reason>`.
+
+## Credits
+
+The timer fonts and the iconfont are csTimer's. The camera and film icons in `src/app/fonts/icomoon-camera.woff` are from [IcoMoon Free](https://github.com/Keyamoon/IcoMoon-Free) by Keyamoon, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
