@@ -12,3 +12,10 @@ export function cstimerFilename(d: Date): string {
 export function csvFilename(d: Date): string {
   return `csTimerExport_${stamp(d)}.csv`;
 }
+
+const VIDEO_EXTENSIONS: Record<string, string> = { quicktime: "mov", "x-matroska": "mkv" };
+
+export function videoFilename(solveNumber: number, d: Date, type: string): string {
+  const subtype = /^video\/([\w.+-]+)/.exec(type)?.[1] ?? "webm";
+  return `cubemetrics_solve${solveNumber}_${stamp(d)}.${VIDEO_EXTENSIONS[subtype] ?? subtype}`;
+}

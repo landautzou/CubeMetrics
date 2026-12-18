@@ -1,4 +1,12 @@
-export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
+import type { SolveStore, Store } from "../storage/solveStore";
+import { browserSolveStore } from "./browserSolveStore";
+
+export type { Store };
+
+export interface Recording {
+  stop: () => Promise<Blob>;
+  cancel: () => void;
+}
 
 type VoiceKind = "male" | "female";
 
@@ -7,12 +15,16 @@ export interface Platform {
   today: () => Date;
   nextScramble: () => Promise<string>;
   storage: Store;
+  solveStore: SolveStore;
+  record: (stream: MediaStream) => Recording;
   speak: (text: string, voice: VoiceKind, volume: number) => void;
-  download: (filename: string, text: string) => void;
+  download: (filename: string, content: string | Blob) => void;
   clipboard: (text: string) => Promise<void>;
   openUrl: (url: string) => void;
   confirm: (message: string) => boolean;
   toggleFullscreen: () => void;
+  openCamera: () => Promise<MediaStream>;
+  openVideoFile: (file: File) => { url: string; release: () => void };
 }
 
 export function createBrowserPlatform(): Platform {
@@ -21,12 +33,16 @@ export function createBrowserPlatform(): Platform {
     today: () => new Date(),
     nextScramble,
     storage: browserStorage(),
+    solveStore: browserSolveStore(),
+    record,
     speak: createSpeaker(),
     download,
     clipboard: (text) => navigator.clipboard.writeText(text),
     openUrl: (url) => void window.open(url, "_blank", "noopener"),
     confirm: (message) => window.confirm(message),
     toggleFullscreen,
+    openCamera,
+    openVideoFile,
   };
 }
 
@@ -67,8 +83,8 @@ function createSpeaker(): Platform["speak"] {
   };
 }
 
-function download(filename: string, text: string) {
-  const url = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+function download(filename: string, content: string | Blob) {
+  const url = URL.createObjectURL(typeof content === "string" ? new Blob([content], { type: "text/plain" }) : content);
   const a = Object.assign(document.createElement("a"), { href: url, download: filename });
   document.body.append(a);
   a.click();
@@ -79,4 +95,45 @@ function download(filename: string, text: string) {
 function toggleFullscreen() {
   const done = document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();
   done.catch(() => {});
+}
+
+const CAMERA_REQUEST: MediaStreamConstraints = {
+  audio: false,
+  video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
+};
+
+async function openCamera(): Promise<MediaStream> {
+  return navigator.mediaDevices.getUserMedia(CAMERA_REQUEST);
+}
+
+const RECORDING_TYPES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+
+function record(stream: MediaStream): Recording {
+  const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type));
+  const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : {});
+  const chunks: Blob[] = [];
+  recorder.ondataavailable = (event) => {
+    if (event.data.size) chunks.push(event.data);
+  };
+  recorder.start(1000);
+  const footage = () => new Blob(chunks, { type: recorder.mimeType });
+  return {
+    stop: () =>
+      new Promise((resolve, reject) => {
+        if (recorder.state === "inactive") return resolve(footage());
+        recorder.onstop = () => resolve(footage());
+        recorder.onerror = () => reject(new Error("the recording failed"));
+        recorder.stop();
+      }),
+    cancel: () => {
+      recorder.ondataavailable = null;
+      if (recorder.state !== "inactive") recorder.stop();
+      chunks.length = 0;
+    },
+  };
+}
+
+function openVideoFile(file: File) {
+  const url = URL.createObjectURL(file);
+  return { url, release: () => URL.revokeObjectURL(url) };
 }

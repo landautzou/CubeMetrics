@@ -71,6 +71,22 @@ describe("cubemetrics/layering", () => {
     expect(f!.message).toMatch(/^settings\/ is pure logic and must not import from app\//);
   });
 
+  it("flags video importing browser glue or React, since video is a domain folder", () => {
+    const findings = lint({
+      "src/video/frameRate.ts":
+        'export { openCamera } from "../platform/browser";\nexport const r = import("react");\n',
+    });
+    expect(findings.map((f) => f.message)).toEqual([
+      expect.stringMatching(/^video\/ is pure logic and must not import from platform\/.*\(timer, .*video, storage\)/),
+      expect.stringMatching(/^video\/ is pure logic and must not import react/),
+    ]);
+  });
+
+  it("flags storage importing browser glue, since the solve store's logic is a domain folder", () => {
+    const [f] = lint({ "src/storage/library.ts": 'export { createBrowserPlatform } from "../platform/browser";\n' });
+    expect(f!.message).toMatch(/^storage\/ is pure logic and must not import from platform\//);
+  });
+
   it("flags a domain module importing React, including through a dynamic import", () => {
     const [f] = lint({ "src/stats/stats.ts": 'export const x = 1;\nexport const r = import("react");\n' });
     expect(f).toMatchObject({ file: "src/stats/stats.ts", line: 2 });

@@ -7,7 +7,7 @@ import type { Platform } from "../platform/browser";
 export function useTimer(
   deps: Pick<Platform, "now" | "speak">,
   settings: Settings,
-  onFinish: (ms: number, penalty: Penalty) => void,
+  onFinish: (ms: number, penalty: Penalty, inspectionMs: number | null) => void,
 ) {
   const [timer, setTimer] = useState<TimerState>(initialTimer);
   const [, setFrame] = useState(0);
@@ -30,7 +30,7 @@ export function useTimer(
       setTimer(out.state);
       for (const effect of out.effects) {
         if (effect.type === "voice" && s.voice !== "none") deps.speak(`${effect.seconds} seconds`, s.voice, s.volume);
-        if (effect.type === "finish") onFinish(effect.ms, effect.penalty);
+        if (effect.type === "finish") onFinish(effect.ms, effect.penalty, effect.inspectionMs);
       }
     },
     [deps, onFinish],

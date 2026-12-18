@@ -1,4 +1,4 @@
-export type Tab = "global" | "display" | "color" | "timer" | "scramble" | "statistics";
+export type Tab = "global" | "display" | "color" | "timer" | "scramble" | "statistics" | "video";
 
 export const DEFAULTS = {
   hideAll: false,
@@ -36,6 +36,8 @@ export const DEFAULTS = {
   printScr: true,
   printComment: true,
   printDate: false,
+  camera: true,
+  videoCapGb: 5,
 };
 export type Settings = typeof DEFAULTS;
 type SettingKey = keyof Settings;
@@ -272,9 +274,26 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
       },
     ],
   },
+  {
+    tab: "video",
+    icon: "\ue90f",
+    title: "Video",
+    rows: [
+      {
+        kind: "stepper",
+        key: "videoCapGb",
+        label: "Saved video limit (GB)",
+        min: 1,
+        max: 10_000,
+        help: "Saving a solve's video is refused once saved video would pass this size. Times and timing records don't count.",
+      },
+    ],
+  },
 ];
 
-const ROWS = new Map(OPTION_TABS.flatMap((t) => t.rows.map((r) => [r.key, r] as const)));
+const MENU_ROWS: OptionRow[] = [{ kind: "check", key: "camera", label: "Camera on" }];
+
+const ROWS = new Map([...OPTION_TABS.flatMap((t) => t.rows), ...MENU_ROWS].map((r) => [r.key, r] as const));
 const isColor = (v: unknown): v is string => typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
 
 function valid(row: OptionRow, v: unknown): boolean {
