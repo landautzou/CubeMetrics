@@ -7,9 +7,15 @@ function describeProblem(problem: CaptureProblem, source: CaptureSource["kind"])
     case "slow": {
       const fps = problem.fps.toFixed(1);
       const measured = `Measured ${fps} fps; reconstruction needs 30 or 60 fps footage.`;
+      const setTo = problem.setTo === null ? null : Math.round(problem.setTo);
       return {
         title: `${fps} fps · too slow`,
-        text: source === "camera" ? `${measured} Low light lowers a webcam's frame rate, so add light.` : measured,
+        text:
+          source !== "camera"
+            ? measured
+            : setTo !== null && setTo >= 28.5
+              ? `Your webcam is set to ${setTo} fps but sends only ${fps} fps. Reconstruction needs 30 or 60 fps. Turn off Low Light Compensation in the camera's settings, or add light.`
+              : `${measured} Low light lowers a webcam's frame rate, so add light.`,
       };
     }
     case "denied":

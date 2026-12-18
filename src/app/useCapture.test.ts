@@ -4,7 +4,7 @@ import { useCapture } from "./useCapture";
 
 function fakeStream() {
   const stop = vi.fn<() => void>();
-  const stream = { getTracks: () => [{ stop }, { stop }] } as unknown as MediaStream;
+  const stream = { getTracks: () => [{ stop }, { stop }], getVideoTracks: () => [] } as unknown as MediaStream;
   return { stream, stop };
 }
 

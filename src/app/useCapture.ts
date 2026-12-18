@@ -25,7 +25,8 @@ export type Capture =
     }
   | { status: "rejected"; source: CaptureSource | null; problem: CaptureProblem };
 
-export type CaptureProblem = { kind: "slow"; fps: number } | { kind: "denied" } | { kind: "unavailable" };
+export type CaptureProblem =
+  { kind: "slow"; fps: number; setTo: number | null } | { kind: "denied" } | { kind: "unavailable" };
 
 type CaptureAction =
   | { type: "close" }
@@ -42,13 +43,22 @@ function cameraRefusal(error: unknown): CaptureProblem {
     : { kind: "unavailable" };
 }
 
+function cameraSetTo(source: CaptureSource): number | null {
+  if (source.kind !== "camera") return null;
+  return source.stream.getVideoTracks()[0]?.getSettings().frameRate ?? null;
+}
+
 function measure(capture: Extract<Capture, { status: "measuring" }>, frame: FrameSample): Capture {
   const times = [...capture.times, frame.time].slice(-FRAMES_TO_MEASURE);
   const fps = times.length < FRAMES_TO_MEASURE ? null : measureFrameRate(times);
   if (fps === null) return { ...capture, times };
   const verdict = classifyFrameRate(fps);
   if (verdict.kind === "rejected")
-    return { status: "rejected", source: capture.source, problem: { kind: "slow", fps } };
+    return {
+      status: "rejected",
+      source: capture.source,
+      problem: { kind: "slow", fps, setTo: cameraSetTo(capture.source) },
+    };
   const { standard } = verdict;
   return { status: "accepted", source: capture.source, fps, standard, width: frame.width, height: frame.height };
 }

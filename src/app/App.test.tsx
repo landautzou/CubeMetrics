@@ -705,7 +705,7 @@ describe("camera panel", () => {
   };
   const fakeStream = () => {
     const stop = vi.fn<() => void>();
-    return { stream: { getTracks: () => [{ stop }] } as unknown as MediaStream, stop };
+    return { stream: { getTracks: () => [{ stop }], getVideoTracks: () => [] } as unknown as MediaStream, stop };
   };
   const camera = (stream: MediaStream) => ({ openCamera: vi.fn<Platform["openCamera"]>(async () => stream) });
   const refusingCamera = (name: string) => ({
@@ -798,6 +798,21 @@ describe("camera panel", () => {
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 30; i++) frame({}, (i * 1000) / 30);
     expect(status()).toHaveTextContent("30 fps · 1280×720");
+  });
+
+  it("names the webcam's own setting when it sends fewer frames than it is set to", async () => {
+    const stop = vi.fn<() => void>();
+    const track = { stop, getSettings: () => ({ frameRate: 30 }) };
+    const stream = { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream;
+    setup(camera(stream));
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 30; i++) frame({ captureTime: (i * 1000) / 15.6 }, 0);
+    expect(status()).toHaveTextContent("15.6 fps · too slow");
+    expect(
+      within(panel()).getByText(
+        "Your webcam is set to 30 fps but sends only 15.6 fps. Reconstruction needs 30 or 60 fps. Turn off Low Light Compensation in the camera's settings, or add light.",
+      ),
+    ).toBeInTheDocument();
   });
 
   it("asks for more light when the webcam runs too slow", async () => {
