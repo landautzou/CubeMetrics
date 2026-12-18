@@ -13,7 +13,6 @@ export type CaptureSource =
 
 export type Capture =
   | { status: "closed" }
-  | { status: "choosing" }
   | { status: "opening" }
   | { status: "measuring"; source: CaptureSource; times: number[] }
   | {
@@ -27,7 +26,6 @@ export type Capture =
   | { status: "rejected"; source: CaptureSource | null; reason: string };
 
 type CaptureAction =
-  | { type: "open" }
   | { type: "close" }
   | { type: "opening" }
   | { type: "source"; source: CaptureSource }
@@ -60,8 +58,6 @@ function measure(capture: Extract<Capture, { status: "measuring" }>, frame: Fram
 
 function reduce(capture: Capture, action: CaptureAction): Capture {
   switch (action.type) {
-    case "open":
-      return capture.status === "closed" ? { status: "choosing" } : capture;
     case "close":
       return CLOSED;
     case "opening":
@@ -104,7 +100,6 @@ export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">)
     [],
   );
 
-  const open = useCallback(() => dispatch({ type: "open" }), []);
   const close = useCallback(() => {
     request.current++;
     dispatch({ type: "close" });
@@ -132,5 +127,5 @@ export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">)
   );
   const frame = useCallback((sample: FrameSample) => dispatch({ type: "frame", frame: sample }), []);
 
-  return { capture, source, open, close, camera, file, frame };
+  return { capture, source, close, camera, file, frame };
 }

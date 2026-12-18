@@ -725,11 +725,10 @@ describe("camera panel", () => {
     expect(screen.queryByRole("region", { name: "Camera" })).not.toBeInTheDocument();
   });
 
-  it("shows the webcam muted and inline, and accepts it at 60 fps from 30 frames 1/60 s apart", async () => {
+  it("turns the webcam on from the menu, muted and inline, and accepts it at 60 fps from 30 frames 1/60 s apart", async () => {
     const { stream } = fakeStream();
     const { deps } = setup({ openCamera: vi.fn<Platform["openCamera"]>(async () => stream) });
     openPanel();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
     expect(deps.openCamera).toHaveBeenCalledTimes(1);
     expect(await within(panel()).findByText("Measuring…")).toBeInTheDocument();
     const video = shownVideo();
@@ -745,7 +744,6 @@ describe("camera panel", () => {
     const { stream } = fakeStream();
     setup({ openCamera: vi.fn<Platform["openCamera"]>(async () => stream) });
     openPanel();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
     await within(panel()).findByText("Measuring…");
     for (let i = 0; i < 30; i++) frame({}, (i * 1000) / 30);
     expect(status()).toHaveTextContent("30 fps · 1280×720");
@@ -758,7 +756,6 @@ describe("camera panel", () => {
       }),
     });
     openPanel();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
     expect(await within(panel()).findByText(/Camera access was denied/)).toBeInTheDocument();
     expect(panel().querySelector("video")).toBeNull();
   });
@@ -783,7 +780,6 @@ describe("camera panel", () => {
       openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release })),
     });
     openPanel();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
     await within(panel()).findByText("Measuring…");
     chooseFile("solve.mp4");
     expect(stop).toHaveBeenCalledTimes(1);
@@ -797,7 +793,6 @@ describe("camera panel", () => {
     let grant!: (stream: MediaStream) => void;
     setup({ openCamera: vi.fn<Platform["openCamera"]>(() => new Promise((resolve) => (grant = resolve))) });
     openPanel();
-    fireEvent.click(within(panel()).getByRole("button", { name: "Webcam" }));
     fireEvent.click(within(panel()).getByRole("button", { name: "Close" }));
     await act(async () => grant(stream));
     expect(stop).toHaveBeenCalledTimes(1);
@@ -822,6 +817,6 @@ describe("camera panel", () => {
     at(14_000);
     await user.keyboard("[/Space]");
     expect(screen.getByTestId("time")).toHaveTextContent("12.34");
-    expect(deps.openCamera).toHaveBeenCalledTimes(1);
+    expect(deps.openCamera).toHaveBeenCalledTimes(2);
   });
 });

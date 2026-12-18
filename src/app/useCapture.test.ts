@@ -48,16 +48,13 @@ function setup() {
 const video = (name: string) => new File(["frames"], name, { type: "video/mp4" });
 
 describe("choosing a source", () => {
-  it("starts closed, and opening the panel waits for a choice", () => {
-    const { hook, current } = setup();
+  it("starts closed", () => {
+    const { current } = setup();
     expect(current()).toEqual({ status: "closed" });
-    act(() => hook.result.current.open());
-    expect(current()).toEqual({ status: "choosing" });
   });
 
   it("waits for camera permission, then measures the camera's frames", async () => {
     const { hook, deps, current, grantCamera } = setup();
-    act(() => hook.result.current.open());
     act(() => hook.result.current.camera());
     expect(deps.openCamera).toHaveBeenCalledTimes(1);
     expect(current()).toEqual({ status: "opening" });
@@ -139,9 +136,11 @@ describe("measuring the frame rate", () => {
 
   it("ignores frames when no footage is being measured", () => {
     const { hook, frames, current } = setup();
-    act(() => hook.result.current.open());
     frames(30, 60);
-    expect(current()).toEqual({ status: "choosing" });
+    expect(current()).toEqual({ status: "closed" });
+    act(() => hook.result.current.camera());
+    frames(30, 60);
+    expect(current()).toEqual({ status: "opening" });
   });
 });
 

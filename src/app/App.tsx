@@ -175,7 +175,7 @@ export function App({ deps }: { deps: Platform }) {
         <Menu
           onCamera={() => {
             setMenu(false);
-            if (camera.capture.status === "closed") camera.open();
+            if (camera.capture.status === "closed") camera.camera();
             else camera.close();
           }}
           onExport={() => {
@@ -287,8 +287,6 @@ export function App({ deps }: { deps: Platform }) {
 
 function cameraStatus(capture: Exclude<Capture, { status: "closed" }>): string {
   switch (capture.status) {
-    case "choosing":
-      return "Choose a webcam or a video file.";
     case "opening":
       return "Waiting for camera permission…";
     case "measuring":
