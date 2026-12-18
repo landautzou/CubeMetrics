@@ -37,15 +37,23 @@ describe("settings", () => {
     expect(s).not.toHaveProperty("extra");
   });
 
+  it("turns the camera on by default, and keeps a saved true or false but nothing else", () => {
+    expect(DEFAULTS.camera).toBe(true);
+    expect(settingsFrom({ camera: false }).camera).toBe(false);
+    expect(settingsFrom({ camera: "off" }).camera).toBe(true);
+    expect(settingsFrom({ camera: 0 }).camera).toBe(true);
+  });
+
   it("gives the defaults for anything that is not a settings object", () => {
     expect(settingsFrom(null)).toEqual(DEFAULTS);
     expect(settingsFrom([1, 2])).toEqual(DEFAULTS);
     expect(settingsFrom("useMilli")).toEqual(DEFAULTS);
   });
 
-  it("offers every setting in the OPTION dialog, each default being one of its choices", () => {
+  it("offers every setting but the camera switch in the OPTION dialog", () => {
     const keys = OPTION_TABS.flatMap((t) => t.rows.map((r) => r.key));
-    expect(new Set(keys)).toEqual(new Set(Object.keys(DEFAULTS)));
+    expect(new Set([...keys, "camera"])).toEqual(new Set(Object.keys(DEFAULTS)));
+    expect(keys).not.toContain("camera");
     expect(OPTION_TABS.map((t) => t.tab)).toEqual(["global", "display", "color", "timer", "scramble", "statistics"]);
   });
 
