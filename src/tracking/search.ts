@@ -1,0 +1,304 @@
+import { FACE_ORDER, stickerSources, type Face, type Move } from "../cube/moves";
+import type { Reading } from "./readings";
+
+export interface FaceTurn {
+  face: Face;
+  quarters: 1 | 2 | 3;
+  at: number;
+}
+
+export interface SearchSettings {
+  beam: number;
+  wrongFace: number;
+  trust: number;
+  turnCost: number;
+  sameFaceCost: number;
+}
+
+export const SETTINGS: SearchSettings = { beam: 400, wrongFace: 0.4, trust: 0.4, turnCost: 6, sameFaceCost: 2 };
+
+export interface SearchStep {
+  at: number;
+  states: Map<string, { score: number; index: number }>;
+}
+
+export interface SearchRun {
+  steps: SearchStep[];
+  best: () => FaceTurn[];
+  turnsTo: (step: number, index: number) => FaceTurn[];
+}
+
+const SUFFIXES = ["", "2", "'"] as const;
+const TURNS = FACE_ORDER.flatMap((face, f) =>
+  SUFFIXES.map((suffix, q) => ({
+    face,
+    f,
+    quarters: (q + 1) as 1 | 2 | 3,
+    sources: stickerSources(`${face}${suffix}` as Move),
+  })),
+).map((turn) => ({
+  ...turn,
+  moved: Int32Array.from({ length: 54 }, (_, i) => i).filter((i) => turn.sources[i] !== i),
+}));
+const CELLS = Int32Array.from([0, 1, 2, 3, 5, 6, 7, 8]);
+const KEEP_WITHIN = 40;
+const PRESENT = 0.3;
+const STILL = 0.1;
+const MOVED = 0.05;
+const TABLE_BITS = 15;
+
+function zobrist(seed: number): Uint32Array {
+  const out = new Uint32Array(54 * 6);
+  let a = seed;
+  for (let i = 0; i < out.length; i++) {
+    a = (a + 0x6d2b79f5) | 0;
+    let t = Math.imul(a ^ (a >>> 15), 1 | a);
+    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+    out[i] = (t ^ (t >>> 14)) >>> 0;
+  }
+  return out;
+}
+
+const HASH_HI = zobrist(1);
+const HASH_LO = zobrist(2);
+
+function logAddExp(x: number, y: number): number {
+  const gap = x - y;
+  if (gap > 12) return x;
+  if (gap < -12) return y;
+  return Math.max(x, y) + Math.log1p(Math.exp(-Math.abs(gap)));
+}
+
+function difference(reading: Reading, reference: Reading): number {
+  let changed = 0;
+  let weight = 0;
+  for (let f = 0; f < 6; f++) {
+    const present = Math.min(reading.present[f]!, reference.present[f]!);
+    if (present <= PRESENT) continue;
+    for (let i = f * 63; i < f * 63 + 63; i++)
+      changed += present * Math.abs(reading.stickers[i]! - reference.stickers[i]!);
+    weight += present * 9;
+  }
+  return weight === 0 ? 1 : changed / 2 / weight;
+}
+
+interface FrameScore {
+  count: number;
+  faces: Int32Array;
+  presents: Float64Array;
+  bases: Float64Array;
+  table: Float64Array;
+  weight: number;
+  right: number;
+  wrong: number;
+}
+
+function frameScore(reading: Reading, settings: SearchSettings, weight: number): FrameScore {
+  const frame: FrameScore = {
+    count: 0,
+    faces: new Int32Array(6),
+    presents: new Float64Array(6),
+    bases: new Float64Array(6),
+    table: new Float64Array(54 * 6),
+    weight: settings.trust * weight,
+    right: Math.log(1 - settings.wrongFace),
+    wrong: Math.log(settings.wrongFace),
+  };
+  for (let f = 0; f < 6; f++) {
+    const present = reading.present[f]!;
+    if (present <= PRESENT) continue;
+    let visible = 0;
+    for (let n = 0; n < 8; n++) {
+      const cell = f * 9 + CELLS[n]!;
+      const seen = 1 - reading.stickers[cell * 7 + 6]!;
+      let sum = 0;
+      for (let k = 0; k < 6; k++) sum += reading.stickers[cell * 7 + k]!;
+      for (let k = 0; k < 6; k++) {
+        const chance = 0.97 * (reading.stickers[cell * 7 + k]! / Math.max(sum, 1e-9)) + 0.03 / 6;
+        frame.table[cell * 6 + k] = seen * Math.log(chance);
+      }
+      visible += seen;
+    }
+    frame.faces[frame.count] = f;
+    frame.presents[frame.count] = present;
+    frame.bases[frame.count] = Math.log(1 / 6) * visible;
+    frame.count++;
+  }
+  return frame;
+}
+
+const SAME = Uint8Array.from({ length: 54 }, (_, i) => i);
+
+function scoreState(states: Uint8Array, offset: number, sources: Uint8Array, frame: FrameScore): number {
+  const table = frame.table;
+  let total = 0;
+  for (let n = 0; n < frame.count; n++) {
+    const first = frame.faces[n]! * 9;
+    let fit = 0;
+    for (let c = 0; c < 8; c++) {
+      const cell = first + CELLS[c]!;
+      fit += table[cell * 6 + states[offset + sources[cell]!]!]!;
+    }
+    const base = frame.bases[n]!;
+    total += frame.presents[n]! * (logAddExp(frame.right + fit, frame.wrong + base) - base);
+  }
+  return total * frame.weight;
+}
+
+export function search(readings: readonly Reading[], start: string, settings: SearchSettings = SETTINGS): SearchRun {
+  const beam = settings.beam;
+  const room = beam * (TURNS.length + 1);
+  let kept = new Uint8Array(beam * 54);
+  let keptScore = new Float64Array(beam);
+  let keptLast = new Int8Array(beam);
+  let keptHi = new Uint32Array(beam);
+  let keptLo = new Uint32Array(beam);
+  let next = new Uint8Array(beam * 54);
+  let nextScore = new Float64Array(beam);
+  let nextLast = new Int8Array(beam);
+  let nextHi = new Uint32Array(beam);
+  let nextLo = new Uint32Array(beam);
+  const childScore = new Float64Array(room);
+  const childParent = new Int32Array(room);
+  const childMove = new Int8Array(room);
+  const childHi = new Uint32Array(room);
+  const childLo = new Uint32Array(room);
+  const slots = new Int32Array(1 << TABLE_BITS);
+  const mask = (1 << TABLE_BITS) - 1;
+
+  for (let i = 0; i < 54; i++) kept[i] = FACE_ORDER.indexOf(start[i] as Face);
+  keptLast[0] = -1;
+  for (let i = 0; i < 54; i++) {
+    keptHi[0] = (keptHi[0]! ^ HASH_HI[i * 6 + kept[i]!]!) >>> 0;
+    keptLo[0] = (keptLo[0]! ^ HASH_LO[i * 6 + kept[i]!]!) >>> 0;
+  }
+  let count = 1;
+
+  const steps: SearchStep[] = [];
+  const parents: Int32Array[] = [];
+  const moves: Int8Array[] = [];
+  let reference: Reading | null = null;
+
+  for (const reading of readings) {
+    const change = reference === null ? 1 : difference(reading, reference);
+    const weight = Math.min(1, STILL + ((1 - STILL) * change) / MOVED);
+    if (weight >= 1) reference = reading;
+    const frame = frameScore(reading, settings, weight);
+
+    slots.fill(-1);
+    let made = 0;
+    for (let j = 0; j < count; j++) {
+      for (let m = -1; m < TURNS.length; m++) {
+        const from = j * 54;
+        let score = keptScore[j]!;
+        let hi = keptHi[j]!;
+        let lo = keptLo[j]!;
+        const turn = m < 0 ? null : TURNS[m]!;
+        if (turn) {
+          const last = keptLast[j]!;
+          score -= settings.turnCost + (last >= 0 && TURNS[last]!.f === turn.f ? settings.sameFaceCost : 0);
+          for (let n = 0; n < turn.moved.length; n++) {
+            const i = turn.moved[n]!;
+            hi ^= HASH_HI[i * 6 + kept[from + i]!]! ^ HASH_HI[i * 6 + kept[from + turn.sources[i]!]!]!;
+            lo ^= HASH_LO[i * 6 + kept[from + i]!]! ^ HASH_LO[i * 6 + kept[from + turn.sources[i]!]!]!;
+          }
+          hi >>>= 0;
+          lo >>>= 0;
+        }
+        let slot = lo & mask;
+        while (slots[slot]! >= 0) {
+          const other = slots[slot]!;
+          if (childHi[other] === hi && childLo[other] === lo) break;
+          slot = (slot + 1) & mask;
+        }
+        const other = slots[slot]!;
+        if (other >= 0) {
+          if (score > childScore[other]!) {
+            childScore[other] = score;
+            childParent[other] = j;
+            childMove[other] = m;
+          }
+          continue;
+        }
+        slots[slot] = made;
+        childScore[made] = score;
+        childParent[made] = j;
+        childMove[made] = m;
+        childHi[made] = hi;
+        childLo[made] = lo;
+        made++;
+      }
+    }
+
+    for (let k = 0; k < made; k++) {
+      const m = childMove[k]!;
+      childScore[k] = childScore[k]! + scoreState(kept, childParent[k]! * 54, m < 0 ? SAME : TURNS[m]!.sources, frame);
+    }
+    let top = 0;
+    for (let k = 1; k < made; k++) if (childScore[k]! > childScore[top]!) top = k;
+    const floor = childScore[top]! - KEEP_WITHIN;
+    const close: number[] = [top];
+    for (let k = 0; k < made; k++) if (k !== top && childScore[k]! > floor) close.push(k);
+    const chosen = close.sort((a, b) => childScore[b]! - childScore[a]!).slice(0, beam);
+
+    const stepParents = new Int32Array(chosen.length);
+    const stepMoves = new Int8Array(chosen.length);
+    const states: SearchStep["states"] = new Map();
+    chosen.forEach((k, index) => {
+      const from = childParent[k]! * 54;
+      const sources = childMove[k]! < 0 ? SAME : TURNS[childMove[k]!]!.sources;
+      for (let i = 0; i < 54; i++) next[index * 54 + i] = kept[from + sources[i]!]!;
+      nextScore[index] = childScore[k]!;
+      nextLast[index] = childMove[k]! >= 0 ? childMove[k]! : keptLast[childParent[k]!]!;
+      nextHi[index] = childHi[k]!;
+      nextLo[index] = childLo[k]!;
+      stepParents[index] = childParent[k]!;
+      stepMoves[index] = childMove[k]!;
+      states.set(`${childHi[k]}:${childLo[k]}`, { score: childScore[k]!, index });
+    });
+    [kept, next] = [next, kept];
+    [keptScore, nextScore] = [nextScore, keptScore];
+    [keptLast, nextLast] = [nextLast, keptLast];
+    [keptHi, nextHi] = [nextHi, keptHi];
+    [keptLo, nextLo] = [nextLo, keptLo];
+    count = chosen.length;
+    steps.push({ at: reading.at, states });
+    parents.push(stepParents);
+    moves.push(stepMoves);
+  }
+
+  const turnsTo = (step: number, index: number): FaceTurn[] => {
+    const out: FaceTurn[] = [];
+    let at = index;
+    for (let i = step; i >= 0; i--) {
+      const m = moves[i]![at]!;
+      if (m >= 0) out.push({ face: TURNS[m]!.face, quarters: TURNS[m]!.quarters, at: steps[i]!.at });
+      at = parents[i]![at]!;
+    }
+    return out.reverse();
+  };
+
+  return { steps, best: () => (steps.length === 0 ? [] : turnsTo(steps.length - 1, 0)), turnsTo };
+}
+
+const OPPOSITE: Record<Face, Face> = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };
+
+export function tidyTurns(turns: readonly FaceTurn[]): FaceTurn[] {
+  const groups: Map<Face, { quarters: number; at: number }>[] = [];
+  for (const turn of turns) {
+    const top = groups.at(-1);
+    const group = top && [...top.keys()].some((f) => f === turn.face || f === OPPOSITE[turn.face]) ? top : new Map();
+    if (group !== top) groups.push(group);
+    const was = group.get(turn.face);
+    const quarters = ((was?.quarters ?? 0) + turn.quarters) % 4;
+    if (quarters === 0) group.delete(turn.face);
+    else group.set(turn.face, { quarters, at: was?.at ?? turn.at });
+    if (group.size === 0) groups.pop();
+  }
+  return groups.flatMap((group) =>
+    FACE_ORDER.filter((face) => group.has(face)).map((face) => {
+      const { quarters, at } = group.get(face)!;
+      return { face, quarters: quarters as 1 | 2 | 3, at };
+    }),
+  );
+}
