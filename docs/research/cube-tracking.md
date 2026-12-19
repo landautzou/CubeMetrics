@@ -1,0 +1,161 @@
+# Research: recovering a solve's moves from one camera
+
+Status: research notes, not a decision. The decisions are in [../specs/cube-tracking.md](../specs/cube-tracking.md). Read and measured on 2026-12-18.
+
+How to read the claims: **measured** was run on this machine, **sourced** has a link, **simulated** rests on assumed noise levels, and **inferred** is our reasoning.
+
+## Question
+
+Can one stationary camera on top of the monitor recover every face turn and whole-cube rotation of a solve, after the solve and live, at 30 fps?
+
+## Short answer
+
+- **After the solve: yes, it is realistic.** An existing browser tool recovered a full 75-turn solve exactly from 30 fps, 720p footage with our camera geometry (measured). It also got stuck on other clips.
+- **Live: plausible, not demonstrated.** No source we found publishes live accuracy against a known move log.
+- **On the owner's C920: it worked on both solves tried,** using the scramble and the solved ending (section 10). That is two solves, with settings chosen on the same clips.
+
+## 1. What the camera sees
+
+- A camera on the monitor faces the solver. It sees the top and the side facing **away** from the solver: white and blue at the start of a scramble, and mostly yellow and a side colour during the solve. (Checked by calculation, on the public clips and on the owner's clips.)
+- The front and bottom are never readable. F and D turns still change three visible stickers each, so they can be worked out. With perfect readings a decoder recovered 100 of 100 simulated solves.
+- Two tilts are bad: with the cube level with the camera, F turns cannot be seen; from directly overhead, D turns cannot be seen.
+- `r` ends in the same position as `L x`, and `M` as `R L' x'`. Stickers in settled frames cannot tell them apart. Only the motion can.
+
+## 2. Who has done this
+
+| Project                                                                                 | Result on real video                                                                                                                                                                                                               | Licence                      |
+| --------------------------------------------------------------------------------------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------------------- |
+| [cubed-core](https://github.com/KingBobJoeIV/cubed-core)                                | Last layer reached correctly in 4 of 24 complete solves, at about 120 fps and with the true end state supplied ([report](https://huggingface.co/datasets/cubed-core/cubed-data-v1/blob/main/benchmark/BENCHMARK_V0_RUN_REPORT.md)) | AGPL-3.0                     |
+| [magic-stew](https://github.com/joongpa/magic-stew)                                     | See section 3                                                                                                                                                                                                                      | None stated                  |
+| [cubevision](https://github.com/10FX/cubevision)                                        | 0 of 4 videos reached solved; 31 of 39 synthetic solves exact                                                                                                                                                                      | Apache-2.0, code and weights |
+| [cube-solve-reconstruction](https://github.com/sixtyfour1016/cube-solve-reconstruction) | A code comment claims 99.2% of moves on "regular solves"; unaudited                                                                                                                                                                | AGPL-3.0                     |
+| [pivot](https://github.com/Vasiniks/pivot)                                              | Wrong on all 3 real clips; near perfect on synthetic input                                                                                                                                                                         | MIT                          |
+
+- Every project with results on real footage uses the same design: a trained model reads the stickers, colours stay as probabilities, and a search over legal cube states picks the moves.
+- Predicting moves directly from pixels has only worked on a few moves or trimmed clips ([3 moves, 94%](https://github.com/felikemath/Rubik-s-Cube-Move-Detection); [6 moves, best F1 0.828](https://neurips.cc/virtual/2026/175108)).
+- OpenAI's robot hand used three cameras, and its headline results took the face angles from an instrumented cube ([paper](https://arxiv.org/abs/1910.07113), section 7).
+- Synthetic scores did not predict real ones (cubevision, pivot).
+
+## 3. Test of an existing tool (measured)
+
+magic-stew's prebuilt page ran in headless Edge with no internet access, on clips from [cubed-data-v1](https://huggingface.co/datasets/cubed-core/cubed-data-v1) (CC BY-SA 4.0). The smart cube's move log was the answer key. Counts are quarter turns.
+
+| Clip   | Version                         | Turns | Result                                                  |
+| ------ | ------------------------------- | ----- | ------------------------------------------------------- |
+| 5dcaf0 | 30 fps, 720p                    | 75    | All 75 correct                                          |
+| 5dcaf0 | plus blur; small cube; both     | 75    | All 75 correct in each of the three                     |
+| 4a465b | 30 fps, 720p                    | 114   | First 106 correct; the video ends before the solve does |
+| 4a465b | small cube; small cube and blur | 114   | First 106 correct in both                               |
+| 4a465b | blur only                       | 114   | First 62 correct, then stuck                            |
+| bef12b | 30 fps, 720p                    | 87    | First 53 correct, then stuck                            |
+| 140952 | 30 fps, 720p                    | 54    | First 7 correct, then wrong                             |
+| 140952 | original, about 120 fps         | 54    | First 2 correct, then wrong                             |
+
+- "Small cube" matches the cube's size in the owner's clips, about 150 px across at 1080p. "Blur" averages four 120 fps frames, about a 1/30 s shutter.
+- Limits: four clips, one solver, one cube, and the harder versions used only clips that had already worked. The tool stops after 20 seconds without progress, and other work was loading the machine, so some "stuck" results may be timeouts. Its author may have tuned it on this dataset.
+- Reconstruction took about 2 to 4 times the length of the video on most clips.
+
+## 4. Reading the stickers
+
+- cubevision's reader got **84% and 87%** of visible stickers right on two public solves at about 2 turns per second (measured). Whole faces were right about half the time. Shrinking the cube to webcam size and adding blur changed nothing.
+- Simple colour matching got 59% and 82%, so the colours should be learned.
+- cubevision reports **that** a layer is turning, not **which** one. Section 5 shows why that matters.
+- MediaPipe's hand tracker found no hand in at least half of the frames, and its [model card](<https://storage.googleapis.com/mediapipe-assets/Model%20Card%20Hand%20Tracking%20(Lite_Full)%20with%20Fairness%20Oct%202021.pdf>) puts hands holding objects out of scope.
+
+## 5. How good the reading must be (simulated)
+
+Share of 100 solves recovered exactly, at 30 fps and 5 turns per second. Roughly plus or minus 4 to 10 points.
+
+| Stickers hidden / wrong | Colours only: live / after | Knowing which layer turns: live / after |
+| ----------------------- | -------------------------- | --------------------------------------- |
+| 20% / 10%               | 86 / 97                    | 98 / 100                                |
+| 40% / 10%               | 57 / 86                    | 90 / 99                                 |
+| 40% / 20%               | 32 / 62                    | 79 / 98                                 |
+| 60% / 10%               | 31 / 61                    | 78 / 99                                 |
+
+- The knowing-which-layer column assumes the layer and direction are right in 70% of turning frames. Nobody has shown that on a webcam.
+- In a pessimistic mix of assumptions, recovery after the solve fell to 36% without the layer cue and 65% with a weaker one.
+- The known scramble and the solved end help about equally: 57% and 61% alone, 86% together (40% hidden, 10% wrong, colours only).
+- Forcing a solved ending on a DNF gives a wrong answer that looks right. Comparing it with a free ending caught 86 to 90% of solves stopped one turn short.
+- Moving the camera about 40 degrees to one side helped most (57 / 86 to 83 / 97, colours only). Raising it did not help. The gain is probably flattered, because a hand covers that side.
+- Decoding took 0.25 to 1.1 ms per frame in Python.
+
+## 6. Speed in the browser (measured)
+
+Headless Edge 159, ONNX Runtime Web, warm. Best-run median in milliseconds. At 30 fps the whole budget is 33 ms.
+
+| Model                        | NVIDIA | Intel (Edge's default) |
+| ---------------------------- | ------ | ---------------------- |
+| YOLOX-nano detector, 256 px  | 10.6   | 20.4                   |
+| RTMPose-t keypoints, 256x192 | 11.1   | 33                     |
+| cubevision reader, 224 px    | 43     | 94                     |
+| cubevision detector, 320 px  | 24     | 53                     |
+
+- cubevision's two models take about 67 ms together on NVIDIA: fine for files, too slow live.
+- Edge picked the Intel GPU even when asked for high performance. A command-line flag forced NVIDIA. The Windows graphics setting is untested.
+- First inference took 1 to 9 seconds, so the model must be warmed up before a solve.
+
+## 7. Getting frames to the tracker (measured)
+
+| Route                                                                | Frames delivered                                        |
+| -------------------------------------------------------------------- | ------------------------------------------------------- |
+| File: [Mediabunny](https://mediabunny.dev) and WebCodecs in a worker | 300 of 300, in order, also with 40 ms of work per frame |
+| File: `<video>` with `requestVideoFrameCallback`                     | 241 of 300 idle, 179 under load                         |
+| Webcam: `MediaStreamTrackProcessor` to a worker, page busy           | 152 in 5 s                                              |
+| Webcam: `requestVideoFrameCallback`, page busy                       | 65 in 5 s                                               |
+
+- Starting `MediaRecorder` caused a 200 to 230 ms gap in 2 of 3 runs.
+- A clip's rotation tag is not applied by WebCodecs. The worker must apply it.
+- These used synthetic clips and a fake camera.
+
+## 8. Training data
+
+- cubed-data-v1 has 35 solves with timed moves, scrambles and cube orientation, filmed facing the solver. It has no sticker labels, but the known state supplies them.
+- Training only on rendered images can transfer, and adding real images helps ([BOP 2020](https://arxiv.org/pdf/2009.07378), Table 3: 57 to 69 rises to 73 to 82).
+- A ResNet-18 heatmap model trained at about 150 images per second on the RTX 3000 Ada. 50,000 images for 20 epochs is about 1.9 hours before data loading.
+- **A clip can label itself.** Film a scramble from the app being applied to a solved cube: the moves are known.
+- A smart cube is worth considering only for recording training clips. cubing.js 0.66.1 supports only first-generation GAN cubes; [smartcube-web-bluetooth](https://github.com/poliva/smartcube-web-bluetooth) (MIT) covers newer ones.
+
+## 9. Blur
+
+Calculated for a C920 at 720p, 50 cm away, and a 100 ms turn: a 1/30 s shutter smears a sticker by 0.74 of its width, 1/60 s by 0.37, 1/250 s by 0.09. A 50 ms turn doubles each figure.
+
+## 10. The owner's own clips (measured, 2026-12-18)
+
+Three clips from the monitor-top C920: two timed solves (26.83 s and 18.01 s) and one routine of single turns, rotations and slices.
+
+- **The owner's move lists had slips,** so they could not be used as an answer key as written. Corrected lists were found that end solved from the scramble and fit the video. The corrections are in `clips/*.checked.txt`. One list had a group of four turns in the wrong place; the search found that, and the frames at 28.1 to 28.5 s confirm it.
+- **Finding the cube:** cubevision's detector on the whole frame found it in 18 to 38% of frames. With 720-pixel tiles, then following the last position: every frame but one.
+- **Reading stickers between turns:** 83%, 81% and 78% right, allowing a face to be read turned; 76%, 69% and 67% without that allowance. Two faces readable in 61%, 61% and 71% of those frames. Errors were spread across all colours.
+- **Finding the moves:** a small beam search (400 states, 18 face turns, faces named by centre colour, run forwards from the scramble and backwards from solved, then joined) recovered both solves exactly in all six settings of the final run. It is not yet robust: in earlier runs, two settings with low trust in each frame found no join for one or both solves, and one run with a 3,000-state beam returned a wrong stretch of the first solve that still ended solved. Forwards only: the first solve was exact in all six, the second in none of those six, though one run with a wider beam was exact.
+- **The routine clip** was exact in one setting of four.
+- **magic-stew** stalled on the full clips, because it gives up after 20 seconds without a move and the clips start with inspection. Trimmed, it got 4 of 29 s and 16 of 21 s before stopping.
+
+Limits: three clips, one person, one cube, one afternoon's light. The same clips were used to choose the settings. The answer key for the order of those four turns came from the search first and the video second.
+
+## 11. Ways to be more accurate (2026-12-18)
+
+**Cubiq,** a web app that rebuilds a solve from a video and its scramble. This comes from watching [its TikTok clip](https://www.tiktok.com/@cubiq.coach/video/7715593937813015839); its website refuses automated visits and was not read. Its method and accuracy are not published in what was seen.
+
+- It works after the solve, not live. The person marks the start and the end.
+- Its upload page asks for at least 50 fps and recommends 1080p at 60 fps.
+- The example is filmed from the solver's side, close up, with two or three faces in view.
+- It names wide moves and rotations (`r`, `d`, `x`, `y'`), and marks moves "uncertain from video".
+- Uploads can be used for training.
+
+**Measured on the owner's clips:**
+
+- **Reading each frame through several views of the crop and averaging.** Eight views (tilts, sizes, brightness) raised stickers right from 76, 69 and 66% to 79, 70 and 71%. The search gained more: with 300 states, the first solve was exact in 6 of 12 settings, against 0 of 12 with one view. The second was exact in 6 of 12 either way. Three views (tilts of -20, 0 and 20 degrees) gave the same counts for a third of the work.
+- **With several views, every setting that failed put low trust in each frame,** or middling trust with a high cost per turn. The two directions then never met.
+- **Following how the cube is held, over the whole solve.** Using which centres are read, the reader's pose, and a cost for changing hold, all 7 whole-cube rotations in the two solves were found and none invented, in 7 of 9 settings. The camera's viewpoint was learned from the first clip and reused, because the camera does not move. Without that, the second clip settled on a wrong viewpoint.
+- **Still weak:** the quick `r' U r` in the second solve was missed, and on the routine clip 3 to 9 hold changes out of 9 were wrong.
+
+**Not tested:** training the reader on the owner's solved clips, which now label themselves; 60 fps; a closer or sideways camera; preferring known algorithms when two names fit equally well.
+
+## Not verified
+
+- Accuracy on a clip that was not used to choose the settings, or in other light.
+- Whether a smaller network keeps cubevision's accuracy.
+- Whether a webcam can show which layer is turning at 30 fps.
+- Decoding a real iPhone HEVC clip. H.264 avoids the question.
+- The delay between a C920 frame being exposed and arriving.
