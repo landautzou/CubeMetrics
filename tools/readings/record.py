@@ -129,8 +129,8 @@ def main():
 
     at, data, frames, started = [], bytearray(), 0, time.time()
     while True:
-        t = video.get(cv2.CAP_PROP_POS_MSEC) / 1000
         ok, frame = video.read()
+        t = video.get(cv2.CAP_PROP_POS_MSEC) / 1000
         if not ok or t > args.end:
             break
         box = finder.find(frame)

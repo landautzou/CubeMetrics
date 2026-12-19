@@ -43,7 +43,7 @@ Everything lives in `src/`, one folder per concern. Tests sit next to the code t
 | `lint/`           | The local oxlint plugin that enforces this layout, and its tests.                                                                                                                                | —              |
 | `tools/readings/` | Offline Python script that records a clip's sticker readings with cubevision v7 (models not in this repo).                                                                                       | —              |
 
-The domain folders are `timer`, `cube`, `stats`, `settings`, `formats`, `video` and `storage`.
+The domain folders are `timer`, `cube`, `stats`, `settings`, `formats`, `video`, `storage` and `tracking`.
 
 ## Enforced rules
 

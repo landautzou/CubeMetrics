@@ -52,6 +52,9 @@ export function unpackClip(raw: unknown): RecordedClip {
       `${raw.name} has ${bytes.length} values for ${raw.at.length} frames, not ${FRAME_VALUES} per frame`,
     );
   }
+  if (raw.at.some((at, i) => !Number.isFinite(at) || (i > 0 && at <= raw.at[i - 1]!))) {
+    throw new Error(`${raw.name} has frame times out of order`);
+  }
   const readings = raw.at.map((at, i) => {
     const frame = bytes.subarray(i * FRAME_VALUES, (i + 1) * FRAME_VALUES);
     const pose = Float32Array.from(frame.subarray(384), (v) => v / 127.5 - 1);

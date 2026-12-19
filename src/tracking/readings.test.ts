@@ -53,6 +53,12 @@ describe("unpackClip", () => {
     expect(() => unpackClip({ ...routine, at: [0] })).toThrow(/393/);
   });
 
+  it("refuses a clip whose frame times are not in order", () => {
+    const at = [...routine.at];
+    [at[1], at[2]] = [at[2]!, at[1]!];
+    expect(() => unpackClip({ ...routine, at })).toThrow(/order/);
+  });
+
   it("refuses something that is not a recorded clip", () => {
     expect(() => unpackClip({ name: "x" })).toThrow(/not a recorded clip/);
   });
