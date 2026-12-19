@@ -92,7 +92,7 @@ export function stickerSources(move: Move): Uint8Array {
 
 export function parseMoves(text: string): Move[] {
   return text
-    .replace(/[’‘`′]/g, "'")
+    .replace(/[’‘`′´ʼ]/g, "'")
     .replace(/[()]/g, " ")
     .split(/\s+/)
     .filter(Boolean)

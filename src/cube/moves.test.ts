@@ -56,6 +56,10 @@ describe("parseMoves", () => {
     expect(parseMoves("  R’ U2\n Rw  (M2 F`) ")).toEqual(["R'", "U2", "r", "M2", "F'"]);
   });
 
+  it("reads the acute accent and the modifier apostrophe some keyboards type as a prime", () => {
+    expect(parseMoves("R´ Uʼ")).toEqual(["R'", "U'"]);
+  });
+
   it("reads a double turn written with a prime as a double turn", () => {
     expect(parseMoves("R2' u2")).toEqual(["R2", "u2"]);
   });
