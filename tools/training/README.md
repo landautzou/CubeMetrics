@@ -11,6 +11,8 @@ clips/training/venv/Scripts/python -m pip install -r tools/training/requirements
 npx rolldown tools/training/labels.ts --file clips/training/labels.mjs --format esm --platform node
 ```
 
+With an NVIDIA graphics card, make `clips/training/venv-gpu` the same way but install torch from `https://download.pytorch.org/whl/cu126` and `onnxruntime-directml` in place of `onnxruntime`. Reading and training then run about ten times faster. The same commands work in either.
+
 ## Each time
 
 1. Record each clip's readings with `tools/readings/record.py`, as for the move search.
@@ -20,18 +22,24 @@ npx rolldown tools/training/labels.ts --file clips/training/labels.mjs --format 
    node clips/training/labels.mjs label <readings.json> <video file name in clips/> <start seconds>
    ```
 
-3. Train, keeping one solve back:
+3. Keep the cube from each video. This stores a small picture around the cube for every frame, so the video can be deleted afterwards and the reader retrained or judged without it.
 
    ```sh
-   clips/training/venv/Scripts/python -I tools/training/train.py clips --hold-out solve-2
+   clips/training/venv/Scripts/python -I tools/training/crops.py keep clips/<video> clips/training/crops/<clip>.npz
    ```
 
-4. Judge the new reader on the held-back solve, beside the original:
+4. Train, keeping some solves back for judging and one for choosing the best round:
 
    ```sh
-   clips/training/venv/Scripts/python -I tools/training/judge.py clips/models/reader-<date>.onnx <held-back readings.json>
+   clips/training/venv/Scripts/python -I tools/training/train.py clips --hold-out new-4 new-9 --check new-11
    ```
 
-Use the new reader only if both its stickers right and its move recovery improve on the held-back solve. Otherwise keep the original and write down why.
+5. Judge the new reader on the held-back solves, beside the original. Both read the same kept pictures.
+
+   ```sh
+   clips/training/venv/Scripts/python -I tools/training/judge.py clips/models/reader-<date>.onnx clips/readings/new-4.json clips/readings/new-9.json
+   ```
+
+Use the new reader only if its stickers right and its move recovery improve on the held-back solves. Compare stickers right on the same stickers for both readers, since a reader that calls more stickers visible is scored on harder ones. Otherwise keep the original and write down why.
 
 If `clips/algorithms/jperm.json` exists (from `tools/algorithms/fetch-jperm.mjs`), labelling uses J Perm's algorithms as naming hints.

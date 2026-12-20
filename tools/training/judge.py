@@ -1,15 +1,13 @@
-"""Judge a trained reader on the held-out clip, side by side with the original.
+"""Judge a trained reader on held-out clips, side by side with the original.
 
     clips/training/venv/Scripts/python -I tools/training/judge.py clips/models/reader-<date>.onnx \
-        src/fixtures/readings/solve-2.json
+        clips/readings/new-4.json clips/readings/new-9.json
 
-The held-out clip's readings (recorded with the original reader) and its labels
-(clips/training/<clip>.labels.json) must exist. The clip is recorded again with the
-new reader through tools/readings/record.py. For each reader this prints the share of
-stickers it calls visible that match the labelled cube, and whether the move search
-recovers every face turn (through clips/training/labels.mjs, built from labels.ts).
-
-A new reader replaces the old one only if both numbers improve.
+Each clip needs its labels (clips/training/<clip>.labels.json) and its kept pictures
+(tools/training/crops.py). Both readers read the same pictures. For each this prints
+the share of stickers it calls visible that match the labelled cube, how many it calls
+visible, and the face turns wrong: with the solved ending known, and without it.
+The move search runs through clips/training/labels.mjs, built from labels.ts.
 """
 
 import argparse
@@ -21,7 +19,9 @@ import sys
 
 import numpy as np
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import crops  # noqa: E402
+
 FACES = "URFDLB"
 FRAME = 6 + 54 * 7 + 9
 
@@ -47,7 +47,7 @@ def stickers_right(readings, labels):
 
 def recovered(path, clips):
     out = subprocess.run(
-        ["node", os.path.join(clips, "training", "labels.mjs"), "check", path],
+        ["node", "--max-old-space-size=8000", os.path.join(clips, "training", "labels.mjs"), "check", path],
         capture_output=True,
         text=True,
         check=True,
@@ -58,53 +58,29 @@ def recovered(path, clips):
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("model", help="the trained reader")
-    ap.add_argument("readings", help="the held-out clip's readings from the original reader")
+    ap.add_argument("readings", nargs="+", help="the held-out clips' readings from the original reader")
     ap.add_argument("--clips", default="clips")
     ap.add_argument("--models", default=None)
     args = ap.parse_args()
     models = args.models or os.path.join(args.clips, "models", "cubevision-v7")
+    readers = {"original": os.path.join(models, "cube-reader.fp32.onnx"), "trained": args.model}
 
-    with open(args.readings, encoding="utf-8") as f:
-        old = json.load(f)
-    with open(os.path.join(args.clips, "training", f"{old['name']}.labels.json"), encoding="utf-8") as f:
-        labels = json.load(f)
-
-    os.makedirs(os.path.join(args.clips, "training", "judge"), exist_ok=True)
-    new_path = os.path.join(args.clips, "training", "judge", f"{old['name']}.json")
-    command = [
-        sys.executable,
-        "-I",
-        os.path.join(HERE, "..", "readings", "record.py"),
-        os.path.join(args.clips, labels["video"]),
-        models,
-        new_path,
-        "--start",
-        str(labels["start"]),
-        "--end",
-        str(labels["start"] + old["at"][-1] / 1000 + 0.01),
-        "--scramble",
-        old["scramble"],
-        "--hold",
-        old["startHold"],
-        "--moves",
-        old["moves"],
-        "--reader",
-        args.model,
-    ] + (["--solved"] if old["endsSolved"] else [])
-    subprocess.run(command, check=True)
-    with open(new_path, encoding="utf-8") as f:
-        new = json.load(f)
-
-    print(f"held-out clip: {old['name']}")
-    for name, readings, path in (("original", old, args.readings), ("trained", new, new_path)):
-        share, seen = stickers_right(readings, labels)
-        result = recovered(path, args.clips)
-        exact = result["outcome"] == "full" and result["errors"] == 0
-        print(
-            f"{name:9} stickers right {share:.3f} of {seen} seen; "
-            f"face turns: {result['outcome']}, {result['errors']} errors of {result['total']}"
-            f"{' (exact)' if exact else ''}"
-        )
+    for old_path in args.readings:
+        with open(old_path, encoding="utf-8") as f:
+            name = json.load(f)["name"]
+        with open(os.path.join(args.clips, "training", f"{name}.labels.json"), encoding="utf-8") as f:
+            labels = json.load(f)
+        for which, model in readers.items():
+            path = os.path.join(args.clips, "training", "judge", f"{name}.{which}.json")
+            crops.read(os.path.join(args.clips, "training", "crops", f"{name}.npz"), old_path, path, model, labels["start"])
+            with open(path, encoding="utf-8") as f:
+                share, seen = stickers_right(json.load(f), labels)
+            result = recovered(path, args.clips)
+            print(
+                f"{name:8} {which:9} stickers right {share:.3f} of {seen}; {result['outcome']}, fit {result['fit']:.2f}; "
+                f"turns wrong {result['errors']}, without the ending {result['openErrors']}, of {result['total']}",
+                flush=True,
+            )
 
 
 if __name__ == "__main__":

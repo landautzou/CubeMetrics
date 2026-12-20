@@ -33,7 +33,12 @@ FRAME_BYTES = 6 + 54 * 7 + 9
 def session(path):
     options = ort.SessionOptions()
     options.intra_op_num_threads = max(1, (os.cpu_count() or 4) // 4)
-    return ort.InferenceSession(path, options, providers=["CPUExecutionProvider"])
+    graphics = "DmlExecutionProvider"
+    if graphics not in ort.get_available_providers():
+        return ort.InferenceSession(path, options, providers=["CPUExecutionProvider"])
+    options.enable_mem_pattern = False
+    options.log_severity_level = 3
+    return ort.InferenceSession(path, options, providers=[graphics, "CPUExecutionProvider"])
 
 
 def tensor(images):
@@ -92,7 +97,12 @@ def probabilities(x, axis=-1):
 
 def read_frame(reader, frame, box):
     views = [square(frame, box[0], box[1], 1.5 * box[2], CROP, tilt) for tilt in TILTS]
-    present, stickers, _, pose = reader.run(None, {"image": tensor(views)})
+    return combine(reader.run(None, {"image": tensor(views)}))
+
+
+def combine(outputs):
+    """One reading from the reader's outputs for the tilted views of a frame."""
+    present, stickers, _, pose = outputs
     present = present if present.min() >= 0 and present.max() <= 1 else 1 / (1 + np.exp(-present))
     stickers = probabilities(stickers)
     weight = present[:, :, None, None] + 1e-3

@@ -135,6 +135,7 @@ Milestones 1 and 2 decide whether the rest is worth building, and neither touche
 - **Names (2026-12-19, in the app's code): 164 of 177 moves (93%) named as the checked lists give them.** Rotations 10 of 12 and both wide moves (with J Perm's list as a hint) are right; the 4 slices are not, because the routine's face turns are wrong. The camera viewpoint has to be learned from a clip whose moves are known.
 - **Reading each frame three times, slightly tilted, helps.** It made the first solve exact in 6 of 12 settings instead of none when the search was kept small.
 - **Both solves have now been used for tuning.** Milestone 3 needs one new clip that has not.
+- **The new camera passes milestones 1 and 2 (2026-12-20).** At 60 fps from the side: 90 to 95% of stickers right, two faces readable in 73 to 94% of frames, the routine's 90 face turns all right and all 17 new solves recovered in full. Trained on 15 of them, the reader makes 30 to 45% fewer errors on three solves it never saw.
 
 ## Test clips
 

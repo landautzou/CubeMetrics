@@ -220,6 +220,39 @@ On its own training frames the trained reader went from 0.877 to 0.917 stickers 
 
 Three things had to be done before the reader would convert to PyTorch, none of which changes what it computes (checked against onnxruntime, largest difference under 1e-6): its one `If` node is replaced by the branch it always takes, its `Clip` limits are made constants, and `GridSample` is mapped to PyTorch's own. The exported reader takes exactly three images per call, the recorder's three tilted views.
 
+## 12. The new camera (measured, 2026-12-20)
+
+An Acer A640 to the solver's side, below the monitor, about 40 cm from the cube, at 2560×1440 and 60 fps (the only mode it offers Windows; it has no low-light setting and held 59.6 to 59.8 fps under auto exposure in a dim room). It sees the cube's back and two sides.
+
+|                                               | Monitor-top webcam, 30 fps (2026-12-18) | New camera, 60 fps |
+| --------------------------------------------- | --------------------------------------- | ------------------ |
+| Stickers right between turns, original reader | 78 to 83%                               | 89.7 to 94.5%      |
+| Two faces readable, labelled frames           | 61 to 71%                               | 73 to 94%          |
+| Routine, face turns                           | 20 errors                               | 90 of 90 right     |
+| Solves recovered in full                      | 2 of 2                                  | 17 of 17           |
+
+The camera, the frame rate and the light all changed together, so the gain is not the angle's alone. The old routine clip also turned out to run at 22.7 fps, not 30.
+
+- **The routine.** A new one in five lines, each of which returns the cube to solved, with holds written as colours. The owner could not finish an earlier 43-move routine with `E`, `S` and wide moves; nothing showed where a slip happened. The camera viewpoint learned from it names its moves with 16 edits in 88, mostly slow `M` moves named as a rotation with `R` and `L'`.
+- **Solves.** 15 solves plus two repeats, at normal speed, 22 to 46 s each. All 17 were recovered in full, the same under four settings, and a scramble with its last move changed was refused for each. One (solve 9) needed a beam of 800; the search now doubles its beam once when the first search does not recover a solve that ends solved. Two scrambles had slips, found from the video: matching the first seconds against every one- and two-move slip of the written scramble gave `F` for `F'` in one and `L2 D` done twice in the other, and both were then recovered in full.
+- **Names.** The owner checked one solve's 59 named moves: all right.
+- **Speed.** Reading a 25 s clip takes about 5 minutes on the CPU and 70 s on the laptop's NVIDIA GPU (DirectML). GPU and CPU readings differ after a few frames because the box-following feeds each box into the next; single frames match exactly. Averaging pixels when shrinking, a closer detector crop and a smoothed box all changed stickers right by under ±1%.
+
+### Training on 15 solves (measured, 2026-12-20)
+
+Trained on 13 solves, both repeats and the routine (15,391 labelled frames); solve 11 chose the best round; solves 4, 9 and 14 and the old camera's solve-2 were held back. Each frame's view was tilted ±25°, shifted ±6%, scaled ±12% and relit. A rate of 3×10⁻⁵ wrecked the reader (stickers right fell from 89% to 20% in one round); 3×10⁻⁶ with gradient clipping rose steadily. The best round was the second.
+
+Stickers right, both readers scored on the stickers both call visible:
+
+| Held back           | Original | Trained |
+| ------------------- | -------- | ------- |
+| solve 4             | 92.8%    | 95.3%   |
+| solve 9             | 95.5%    | 97.6%   |
+| solve 14            | 91.9%    | 94.7%   |
+| old camera, solve-2 | 86.7%    | 85.5%   |
+
+The trained reader also calls 13 to 21% more stickers visible; on stickers either reader calls visible it gets 89.6 to 93.9% right against 79.9 to 83.3%. All three new solves are recovered exactly by both. Without the solved ending, solve 9 has 10 wrong turns with the original and none with the trained reader. On the old camera it is worse (29 wrong turns without the ending), so it is used for the new camera only. Scoring each reader only on the stickers it calls visible gives a misleading tie (90.9 against 90.2% on solve 14), because the trained reader also answers on harder stickers.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.

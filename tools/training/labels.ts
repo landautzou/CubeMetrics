@@ -1,8 +1,9 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { basename, dirname, resolve } from "node:path";
 import { frameLabels } from "../../src/tracking/labels";
-import { unpackClip } from "../../src/tracking/readings";
+import { unpackClip, type RecordedClip } from "../../src/tracking/readings";
 import { findTurns, reconstructSolve, turnErrors } from "../../src/tracking/reconstruct";
+import type { FaceTurn } from "../../src/tracking/search";
 import { turnsByCentre } from "../../src/tracking/simulate";
 
 const ALGORITHMS = "clips/algorithms/jperm.json";
@@ -31,16 +32,31 @@ function label(readingsPath: string, video: string, start: number, out?: string)
   }
   const path = resolve(out ?? `clips/training/${clip.name}.labels.json`);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify({ name: clip.name, video: basename(video), start, labels }));
+  writeFileSync(path, JSON.stringify({ name: clip.name, video: basename(video), start, turns: result.turns, labels }));
   console.log(`${clip.name}: ${labels.length} of ${clip.readings.length} frames labelled, written to ${path}`);
+}
+
+function knownTurns(clip: RecordedClip): FaceTurn[] {
+  if (clip.moves.length > 0) return turnsByCentre(clip.scramble, [...clip.startHold, ...clip.moves]);
+  const labels = JSON.parse(readFileSync(`clips/training/${clip.name}.labels.json`, "utf8")) as { turns: FaceTurn[] };
+  return labels.turns;
 }
 
 function check(readingsPath: string) {
   const clip = load(readingsPath);
-  const truth = turnsByCentre(clip.scramble, [...clip.startHold, ...clip.moves]);
+  const truth = knownTurns(clip);
   const found = findTurns(clip.readings, clip.scramble, { expectSolved: clip.endsSolved });
-  const errors = turnErrors(found.turns, truth);
-  console.log(JSON.stringify({ name: clip.name, outcome: found.outcome.kind, errors, total: turnErrors([], truth) }));
+  const open = findTurns(clip.readings, clip.scramble, { expectSolved: false, floor: 0, stretchFloor: 0 });
+  console.log(
+    JSON.stringify({
+      name: clip.name,
+      outcome: found.outcome.kind,
+      fit: found.fit,
+      errors: turnErrors(found.turns, truth),
+      openErrors: turnErrors(open.turns, truth),
+      total: turnErrors([], truth),
+    }),
+  );
 }
 
 const [command, ...rest] = process.argv.slice(2);
