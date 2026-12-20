@@ -43,3 +43,17 @@ With an NVIDIA graphics card, make `clips/training/venv-gpu` the same way but in
 Use the new reader only if its stickers right and its move recovery improve on the held-back solves. Compare stickers right on the same stickers for both readers, since a reader that calls more stickers visible is scored on harder ones. Otherwise keep the original and write down why.
 
 If `clips/algorithms/jperm.json` exists (from `tools/algorithms/fetch-jperm.mjs`), labelling uses J Perm's algorithms as naming hints.
+
+## Checking the move names
+
+Read the kept pictures again with the trained reader, so every clip is named from the same reader. Take `<start>` from `clips/training/<clip>.labels.json`.
+
+```sh
+clips/training/venv-gpu/Scripts/python -I tools/training/crops.py read clips/training/crops/<clip>.npz clips/readings/<clip>.json clips/readings/trained/<clip>.json --reader clips/models/reader-acer-60.onnx --start <start>
+```
+
+Name the moves. This writes `<clip>.names.json` (each move with its time and whether it is sure) and `<clip>.txt` (the plain list, from the first turn) to `clips/review/`, and prints how many edits the list is from the clip's answer key, if it has one. The camera defaults to `clips/readings/camera-60.json`.
+
+```sh
+node clips/training/labels.mjs names clips/readings/trained/<clip>.json [--camera <camera.json>] [--out <dir>]
+```

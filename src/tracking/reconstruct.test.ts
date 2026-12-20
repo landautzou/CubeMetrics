@@ -1,6 +1,7 @@
-import { findTurns, turnErrors } from "./reconstruct";
+import { CAMERA } from "./naming";
+import { findTurns, reconstructSolve, turnErrors } from "./reconstruct";
 import { unpackClip, type Reading } from "./readings";
-import { simulateReadings, turnsByCentre } from "./simulate";
+import { simulateMoves, simulateReadings, turnsByCentre } from "./simulate";
 import { tidyTurns } from "./search";
 import { scrambleToFacelets } from "../cube/cube";
 import { parseMoves, recentre } from "../cube/moves";
@@ -92,5 +93,20 @@ describe("findTurns", () => {
     expect(turnErrors(of("R U U' R"), of("R2"))).toBe(0);
     expect(turnErrors(of("R U F"), of("R F"))).toBe(1);
     expect(turnErrors(of("R U"), of("R U'"))).toBe(1);
+  });
+});
+
+describe("reconstructSolve", () => {
+  it("uses the camera it is given to name moves", () => {
+    const [c, s] = [Math.cos(1.2), Math.sin(1.2)];
+    const turn = [c, 0, s, 0, 1, 0, -s, 0, c];
+    const matrix = CAMERA.matrix.map((_, i) =>
+      [0, 1, 2].reduce((sum, k) => sum + turn[3 * Math.floor(i / 3) + k]! * CAMERA.matrix[3 * k + (i % 3)]!, 0),
+    );
+    const tilted = { ...CAMERA, matrix };
+    const [, readings] = simulateMoves("y R x U", { pauseMs: 400, camera: tilted });
+    expect(reconstructSolve(readings, "", { expectSolved: false, camera: tilted }).moves.map((m) => m.move)).toEqual(
+      parseMoves("y R x U"),
+    );
   });
 });
