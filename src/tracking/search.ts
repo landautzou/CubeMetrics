@@ -145,6 +145,56 @@ function scoreState(states: Uint8Array, offset: number, sources: Uint8Array, fra
   return total * frame.weight;
 }
 
+function colours(facelets: string): Uint8Array {
+  return Uint8Array.from(facelets, (letter) => FACE_ORDER.indexOf(letter as Face));
+}
+
+function hashOf(state: Uint8Array): [number, number] {
+  let hi = 0;
+  let lo = 0;
+  for (let i = 0; i < 54; i++) {
+    hi ^= HASH_HI[i * 6 + state[i]!]!;
+    lo ^= HASH_LO[i * 6 + state[i]!]!;
+  }
+  return [hi >>> 0, lo >>> 0];
+}
+
+export function stateKey(facelets: string): string {
+  const [hi, lo] = hashOf(colours(facelets));
+  return `${hi}:${lo}`;
+}
+
+function stillWeights(readings: readonly Reading[]): Float64Array {
+  const weights = new Float64Array(readings.length);
+  let reference: Reading | null = null;
+  readings.forEach((reading, r) => {
+    const change = reference === null ? 1 : difference(reading, reference);
+    weights[r] = Math.min(1, STILL + ((1 - STILL) * change) / MOVED);
+    if (weights[r] >= 1) reference = reading;
+  });
+  return weights;
+}
+
+export function frameFits(
+  readings: readonly Reading[],
+  start: string,
+  turns: readonly FaceTurn[],
+  settings: SearchSettings = SETTINGS,
+): { at: number; score: number; weight: number }[] {
+  const weights = stillWeights(readings);
+  let state = colours(start);
+  let next = 0;
+  return readings.map((reading, r) => {
+    while (next < turns.length && turns[next]!.at <= reading.at) {
+      const turn = turns[next++]!;
+      const sources = TURNS[FACE_ORDER.indexOf(turn.face) * 3 + turn.quarters - 1]!.sources;
+      state = state.map((_, i) => state[sources[i]!]!);
+    }
+    const score = scoreState(state, 0, SAME, frameScore(reading, settings, weights[r]!));
+    return { at: reading.at, score, weight: weights[r]! };
+  });
+}
+
 export function search(readings: readonly Reading[], start: string, settings: SearchSettings = SETTINGS): SearchRun {
   const beam = settings.beam;
   const room = beam * (TURNS.length + 1);
@@ -166,24 +216,18 @@ export function search(readings: readonly Reading[], start: string, settings: Se
   const slots = new Int32Array(1 << TABLE_BITS);
   const mask = (1 << TABLE_BITS) - 1;
 
-  for (let i = 0; i < 54; i++) kept[i] = FACE_ORDER.indexOf(start[i] as Face);
+  kept.set(colours(start));
   keptLast[0] = -1;
-  for (let i = 0; i < 54; i++) {
-    keptHi[0] = (keptHi[0]! ^ HASH_HI[i * 6 + kept[i]!]!) >>> 0;
-    keptLo[0] = (keptLo[0]! ^ HASH_LO[i * 6 + kept[i]!]!) >>> 0;
-  }
+  [keptHi[0], keptLo[0]] = hashOf(kept);
   let count = 1;
 
   const steps: SearchStep[] = [];
   const parents: Int32Array[] = [];
   const moves: Int8Array[] = [];
-  let reference: Reading | null = null;
+  const weights = stillWeights(readings);
 
-  for (const reading of readings) {
-    const change = reference === null ? 1 : difference(reading, reference);
-    const weight = Math.min(1, STILL + ((1 - STILL) * change) / MOVED);
-    if (weight >= 1) reference = reading;
-    const frame = frameScore(reading, settings, weight);
+  for (const [r, reading] of readings.entries()) {
+    const frame = frameScore(reading, settings, weights[r]!);
 
     slots.fill(-1);
     let made = 0;

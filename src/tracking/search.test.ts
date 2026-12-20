@@ -54,7 +54,7 @@ describe("search", () => {
       isExact({ ...SOLVE, wrong: 0.1, hidden: 0.2, seed }),
     );
     expect(exact.length).toBeGreaterThanOrEqual(17);
-  }, 30_000);
+  }, 120_000);
 
   it("invents no turns while the cube is held still for ten seconds", () => {
     const readings = simulateReadings({

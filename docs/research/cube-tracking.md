@@ -133,6 +133,35 @@ Three clips from the monitor-top C920: two timed solves (26.83 s and 18.01 s) an
 
 Limits: three clips, one person, one cube, one afternoon's light. The same clips were used to choose the settings. The answer key for the order of those four turns came from the search first and the video second.
 
+### The move search on the recorded readings (measured, 2026-12-19)
+
+Turn errors, counted as the edit distance between tidied face turns, with each setting 25% lower and 25% higher, one at a time. The first row is the base setting: beam 400, wrong face 0.4, trust 0.4, turn cost 6, same-face cost 2.
+
+| Setting           | solve-1 (82 turns) | solve-2 (67 turns) | routine |
+| ----------------- | ------------------ | ------------------ | ------- |
+| base              | 0                  | 0                  | 20      |
+| beam × 0.75       | 0                  | 0                  | 12      |
+| beam × 1.25       | 0                  | 0                  | 20      |
+| wrong face × 0.75 | 0                  | 0                  | 20      |
+| wrong face × 1.25 | 0                  | 0                  | 20      |
+| trust × 0.75      | 0                  | 40                 | 6       |
+| trust × 1.25      | 0                  | 0                  | 13      |
+| turn cost × 0.75  | 0                  | 0                  | 15      |
+| turn cost × 1.25  | 0                  | 0                  | 6       |
+| same face × 0.75  | 0                  | 0                  | 20      |
+| same face × 1.25  | 0                  | 0                  | 20      |
+
+Both solves are exact in 10 of 10 and 9 of 10 settings. No setting gets the routine right: the best leaves 6 errors. Raising the turn cost further (10, 14) or halving trust fixes no more of the routine and breaks the solves.
+
+Fit (mean score per counted frame) with the right scramble: 4.59 and 5.02. With ten wrong scrambles: 0.25 to 1.28. The worst one-second stretch of a correct solve fits 1.05 (solve-1) and 1.41 (solve-2). A solve cut 5 s short never joins its two ends and comes back partial.
+
+Where the routine goes wrong, with the base setting (times from the clip's first frame):
+
+- 1.0 to 6.6 s, the six face turns: U, D, L and R are found; the F turn is missed and B comes out as B2 at 6.6 s. The camera sees mostly the white and blue faces here, so F shows only on the white face's row nearest the solver.
+- 12.5 to 17 s, the five rotations: no turns are invented here.
+- 17.6 to 23 s, M M' M2 M2: the slices are found as pairs of opposite turns, but on the red–orange axis where the checked moves put them on green–blue, with 8 single turns invented between them (D', F, D', U', L2, U, D, U'). The reader sees unusual faces here (yellow, orange, blue) and loses a face for 100 to 180 ms several times.
+- 27.7 to 28.5 s, U2 D2 B2: U2 and D2 are found; B2 comes out as F2 L2 F2 next to the clip's longest gap, 256 ms without a frame.
+
 ## 11. Ways to be more accurate (2026-12-18)
 
 **Cubiq,** a web app that rebuilds a solve from a video and its scramble. This comes from watching [its TikTok clip](https://www.tiktok.com/@cubiq.coach/video/7715593937813015839); its website refuses automated visits and was not read. Its method and accuracy are not published in what was seen.
