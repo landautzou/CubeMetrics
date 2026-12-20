@@ -15,6 +15,7 @@ export interface TurnSearch {
 export const FIT_FLOOR = 2.94;
 export const STRETCH_FLOOR = 0.5;
 const STRETCH = 1000;
+const WIDER = 2;
 const EDGE = 300;
 
 export function turnErrors(found: readonly FaceTurn[], truth: readonly FaceTurn[]): number {
@@ -91,12 +92,27 @@ function firstPoorStretch(fits: { at: number; score: number; weight: number }[],
   return null;
 }
 
-export function findTurns(
+interface TurnOptions {
+  expectSolved: boolean;
+  settings?: SearchSettings;
+  floor?: number;
+  stretchFloor?: number;
+}
+
+export function findTurns(readings: readonly Reading[], scramble: string, options: TurnOptions): TurnSearch {
+  const settings = options.settings ?? SETTINGS;
+  const first = searchOnce(readings, scramble, options, settings);
+  if (first.outcome.kind === "full" || !options.expectSolved) return first;
+  const wider = searchOnce(readings, scramble, options, { ...settings, beam: settings.beam * WIDER });
+  return wider.outcome.kind === "full" ? wider : first;
+}
+
+function searchOnce(
   readings: readonly Reading[],
   scramble: string,
-  options: { expectSolved: boolean; settings?: SearchSettings; floor?: number; stretchFloor?: number },
+  options: TurnOptions,
+  settings: SearchSettings,
 ): TurnSearch {
-  const settings = options.settings ?? SETTINGS;
   const floor = options.floor ?? FIT_FLOOR;
   if (readings.length === 0) return { turns: [], outcome: { kind: "noFit" }, fit: 0 };
   const start = recentre(scrambleToFacelets(scramble));

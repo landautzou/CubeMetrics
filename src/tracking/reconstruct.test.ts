@@ -6,6 +6,7 @@ import { scrambleToFacelets } from "../cube/cube";
 import { parseMoves, recentre } from "../cube/moves";
 import solve1 from "../fixtures/readings/solve-1.json";
 import solve2 from "../fixtures/readings/solve-2.json";
+import solve9 from "../fixtures/readings/solve-9.json";
 
 const clip2 = unpackClip(solve2);
 const SOLVE_SCRAMBLE = clip2.scramble;
@@ -78,6 +79,12 @@ describe("findTurns", () => {
     expect(found.outcome.kind === "partial" && Math.abs(found.outcome.until - 9000)).toBeLessThanOrEqual(1000);
     expect(found.turns.filter((t) => t.at > 9000)).toEqual([]);
   });
+
+  it("searches wider when the first search does not recover the whole solve", () => {
+    const clip = unpackClip(solve9);
+    const found = findTurns(clip.readings, clip.scramble, { expectSolved: true });
+    expect(found.outcome).toEqual({ kind: "full" });
+  }, 120_000);
 
   it("counts turn errors as the edit distance between tidied turns", () => {
     const of = (moves: string) => turnsByCentre("", parseMoves(moves));
