@@ -1,4 +1,4 @@
-import { CAMERA, learnCamera, nameMoves, type NamedMove } from "./naming";
+import { CAMERA, firstTurn, learnCamera, nameErrors, nameMoves, type NamedMove } from "./naming";
 import { findTurns } from "./reconstruct";
 import { unpackClip, type Reading } from "./readings";
 import { simulateMoves } from "./simulate";
@@ -129,5 +129,24 @@ describe("learnCamera", () => {
     const camera = learnCamera(knownReadings, knownTurns, parseMoves(known));
     const [turns, readings] = simulateMoves("y R x U", { pauseMs: 400, camera: tilted });
     expect(nameMoves(turns, readings, { camera }).map((m) => m.move)).toEqual(parseMoves("y R x U"));
+  });
+});
+
+describe("measuring names", () => {
+  it.each([
+    ["R U R'", "R U R'", 0],
+    ["R U R'", "R U2 R'", 1],
+    ["M2 M2", "M2 M2 M2 M2", 2],
+    ["", "R U", 2],
+  ])("counts %s against the key %s as %i edits", (named, key, edits) => {
+    expect(nameErrors(parseMoves(named), parseMoves(key))).toBe(edits);
+  });
+
+  it.each([
+    ["y x' R U", 2],
+    ["M' U", 0],
+    ["y y'", 2],
+  ])("starts the list of %s at move %i", (moves, first) => {
+    expect(firstTurn(parseMoves(moves))).toBe(first);
   });
 });

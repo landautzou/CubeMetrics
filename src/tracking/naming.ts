@@ -719,3 +719,18 @@ function withAlgorithms(
 export function holdMoves(held: string): Move[] {
   return [...HOLDS[holdOf(held)]!];
 }
+
+export function nameErrors(named: readonly Move[], key: readonly Move[]): number {
+  let row = Array.from({ length: key.length + 1 }, (_, j) => j);
+  named.forEach((move, i) => {
+    const next = [i + 1];
+    key.forEach((want, j) => next.push(Math.min(row[j + 1]! + 1, next[j]! + 1, row[j]! + (move === want ? 0 : 1))));
+    row = next;
+  });
+  return row[key.length]!;
+}
+
+export function firstTurn(moves: readonly Move[]): number {
+  const i = moves.findIndex((move) => !"xyz".includes(move[0]!));
+  return i < 0 ? moves.length : i;
+}
