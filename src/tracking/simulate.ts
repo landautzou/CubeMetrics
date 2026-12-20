@@ -1,50 +1,17 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { FACE_ORDER, applyMoves, stickerSources, type Face, type Move } from "../cube/moves";
+import { FACE_ORDER, applyMoves, parseMoves, stickerSources, type Face, type Move } from "../cube/moves";
+import { CAMERA, heldPose, turnsOfMove, type Camera } from "./naming";
 import type { Reading } from "./readings";
 import type { FaceTurn } from "./search";
-
-const CENTRE: Record<Face, number> = { U: 4, R: 13, F: 22, D: 31, L: 40, B: 49 };
-
-const MADE_OF: Record<string, [Face, 1 | -1][]> = {
-  r: [["L", 1]],
-  l: [["R", 1]],
-  u: [["D", 1]],
-  d: [["U", 1]],
-  f: [["B", 1]],
-  b: [["F", 1]],
-  M: [
-    ["R", 1],
-    ["L", -1],
-  ],
-  E: [
-    ["U", 1],
-    ["D", -1],
-  ],
-  S: [
-    ["F", -1],
-    ["B", 1],
-  ],
-  x: [],
-  y: [],
-  z: [],
-};
 
 export function turnsByCentre(scramble: string, moves: readonly Move[], firstAt = 1000, every = 250): FaceTurn[] {
   let held = scrambleToFacelets(scramble);
   let at = firstAt;
   const out: FaceTurn[] = [];
   for (const move of moves) {
-    const layer = move[0]!;
-    const quarters = move.endsWith("2") ? 2 : move.endsWith("'") ? 3 : 1;
-    const parts: [Face, 1 | -1][] = MADE_OF[layer] ?? [[layer as Face, 1]];
-    for (const [where, sign] of parts) {
-      out.push({
-        face: held[CENTRE[where]] as Face,
-        quarters: (sign === 1 ? quarters : 4 - quarters) as 1 | 2 | 3,
-        at,
-      });
-    }
-    if (parts.length > 0) at += every;
+    const made = turnsOfMove(held, move);
+    out.push(...made.map((turn) => ({ ...turn, at })));
+    if (made.length > 0) at += every;
     held = applyMoves(held, [move]);
   }
   return out;
@@ -137,4 +104,47 @@ export function simulateReadings(options: {
     });
   }
   return readings;
+}
+
+const FIRST = 500;
+const ROTATING = 150;
+
+export function simulateMoves(
+  made: string,
+  options: { pauseMs: number; startHold?: readonly Move[]; camera?: Camera; fps?: number },
+): [FaceTurn[], Reading[]] {
+  const camera = options.camera ?? CAMERA;
+  const solved = scrambleToFacelets("");
+  const startHeld = applyMoves(solved, options.startHold ?? []);
+  const turns: FaceTurn[] = [];
+  const holds: { at: number; held: string; next: string }[] = [];
+  let held = startHeld;
+  parseMoves(made).forEach((move, j) => {
+    const at = FIRST + j * options.pauseMs;
+    turns.push(...turnsOfMove(held, move).map((turn) => ({ ...turn, at })));
+    const next = applyMoves(held, [move]);
+    holds.push({ at, held, next });
+    held = next;
+  });
+  const end = FIRST + holds.length * options.pauseMs + 1000;
+  const readings = simulateReadings({
+    start: solved,
+    turns,
+    end,
+    fps: options.fps ?? 30,
+    wrong: 0,
+    hidden: 0,
+    seed: 1,
+  });
+  return [
+    turns,
+    readings.map((reading) => {
+      const moving = holds.find((h) => Math.abs(reading.at - h.at) < ROTATING / 2);
+      const done = holds.filter((h) => h.at + ROTATING / 2 <= reading.at).at(-1);
+      const pose = moving
+        ? heldPose(camera, moving.held, moving.next, (reading.at - moving.at + ROTATING / 2) / ROTATING)
+        : heldPose(camera, done ? done.next : startHeld);
+      return { ...reading, pose };
+    }),
+  ];
 }

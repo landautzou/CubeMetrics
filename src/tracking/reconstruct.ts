@@ -1,5 +1,6 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { recentre } from "../cube/moves";
+import { recentre, type Move } from "../cube/moves";
+import { nameMoves, type NamedMove } from "./naming";
 import type { Reading } from "./readings";
 import { SETTINGS, frameFits, search, stateKey, tidyTurns, type FaceTurn, type SearchSettings } from "./search";
 
@@ -116,4 +117,25 @@ export function findTurns(
     late === undefined ? Infinity : (readings.filter((r) => r.at < late.at).at(-1)?.at ?? readings[0]!.at);
   const until = Math.min(poorUntil, lateUntil);
   return { turns: turns.filter((t) => t.at <= until), outcome: { kind: "partial", until }, fit };
+}
+
+export interface Reconstruction {
+  moves: NamedMove[];
+  outcome: Outcome;
+  fit: number;
+}
+
+export function reconstructSolve(
+  readings: readonly Reading[],
+  scramble: string,
+  options: { expectSolved?: boolean; startHold?: readonly Move[]; algorithms?: readonly string[] } = {},
+): Reconstruction {
+  const found = findTurns(readings, scramble, { expectSolved: options.expectSolved ?? true });
+  const named = nameMoves(found.turns, readings, {
+    ...(options.startHold ? { startHold: options.startHold } : {}),
+    ...(options.algorithms ? { algorithms: options.algorithms } : {}),
+  });
+  const until = found.outcome.kind === "partial" ? found.outcome.until : Infinity;
+  const moves = found.outcome.kind === "noFit" ? [] : named.filter((m) => m.at <= until);
+  return { moves, outcome: found.outcome, fit: found.fit };
 }

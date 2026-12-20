@@ -162,6 +162,30 @@ Where the routine goes wrong, with the base setting (times from the clip's first
 - 17.6 to 23 s, M M' M2 M2: the slices are found as pairs of opposite turns, but on the red–orange axis where the checked moves put them on green–blue, with 8 single turns invented between them (D', F, D', U', L2, U, D, U'). The reader sees unusual faces here (yellow, orange, blue) and loses a face for 100 to 180 ms several times.
 - 27.7 to 28.5 s, U2 D2 B2: U2 and D2 are found; B2 comes out as F2 L2 F2 next to the clip's longest gap, 256 ms without a frame.
 
+### Ends of the video (measured, 2026-12-19)
+
+Both solves are still for about 1.1 s before the first turn and after the last. Cut one, two or three turns before solved, the search used to invent the missing turns on the last frame, where no frame has to show them, and called the solve full. A scramble missing its last move did the same on the first frame. Now no turn may come before the first frame, and a turn within 300 ms of the first frame means the scramble does not fit; within 300 ms of the last frame of a solve that should end solved, the result is partial.
+
+### Naming the moves (measured, 2026-12-19)
+
+How the cube is held is followed with the Viterbi algorithm over the 24 holds (weight 0.3, change cost 12 per quarter turn), from which faces are seen and from the reader's orientation against a stored camera viewpoint.
+
+- **The camera viewpoint has to be learned from a clip whose moves are known.** Learned blind from solve-1, it settled on a wrong viewpoint and named 22 of 87 moves right. Fitted to solve-1's checked moves, it named 76 of 87, and the same fit on solve-2 gives nearly the same viewpoint, so the camera really is fixed. The stored viewpoint comes from solve-1; a moved camera needs one clip with known moves (the routine will do).
+- **The reader's orientation is rough:** only 42% of frames are within 35 degrees of the fitted viewpoint (median 47 degrees). Following the hold over many frames is what makes it usable.
+- **Turns that cancel out:** the search's turns contain pairs such as U2 … U2 that undo each other and only vanish when tidied. They are cancelled after wide moves and slices have claimed their turns, so M M' is kept. A rotation undone before any turn is dropped.
+- **Quick back-and-forth rotations are missed:** a hold that lasts about 0.3 s or less (r' U r, or S' then z 0.4 s later) costs more to change into and out of than its frames win back. J Perm's algorithms recover the r' U r in solve-2's Ja perm. At 60 fps each second carries twice the evidence, so the change cost will need checking.
+
+Moves named as the checked lists give them, with the J Perm list as hints:
+
+| Clip    | Moves right      | Wide   | Slices | Rotations | Sure     |
+| ------- | ---------------- | ------ | ------ | --------- | -------- |
+| solve-1 | 81 of 87         | —      | —      | 2 of 3    | 62 of 84 |
+| solve-2 | 72 of 72         | 2/2    | —      | 4 of 4    | 48 of 72 |
+| routine | 12 of 18         | —      | 0 of 4 | 4 of 5    | 30 of 43 |
+| All     | 165 of 177 (93%) | 2 of 2 | 0 of 4 | 10 of 12  |          |
+
+Without the list, solve-2 gets 69 of 72: the Ja perm's r' U r comes out as L' B L. solve-1's misses are mostly a quick R x' named l, and moves done at the same moment listed in the other order. The routine's slices fail because its face turns are wrong (section above). With all 94 J Perm algorithms, naming adds under 0.2 s per clip.
+
 ## 11. Ways to be more accurate (2026-12-18)
 
 **Cubiq,** a web app that rebuilds a solve from a video and its scramble. This comes from watching [its TikTok clip](https://www.tiktok.com/@cubiq.coach/video/7715593937813015839); its website refuses automated visits and was not read. Its method and accuracy are not published in what was seen.

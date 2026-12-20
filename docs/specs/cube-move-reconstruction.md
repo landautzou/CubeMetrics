@@ -128,7 +128,7 @@ interface Reconstruction {
 }
 ```
 
-(Shape from the plan, not yet built.)
+(Built as `reconstructSolve` in the tracking folder, 2026-12-19.)
 
 **Process**
 
