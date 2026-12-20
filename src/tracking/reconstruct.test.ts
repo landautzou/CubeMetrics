@@ -42,6 +42,22 @@ describe("findTurns", () => {
     expect(findTurns(cut, clip2.scramble, { expectSolved: true }).outcome.kind).not.toBe("full");
   }, 60_000);
 
+  it.each([1, 2, 3])(
+    "does not call a solve full when the video stops %i turns before solved",
+    (short) => {
+      const { turns } = findTurns(clip2.readings, clip2.scramble, { expectSolved: true });
+      const stop = tidyTurns(turns).at(-short)!.at - 100;
+      const cut = clip2.readings.filter((r) => r.at < stop);
+      expect(findTurns(cut, clip2.scramble, { expectSolved: true }).outcome.kind).not.toBe("full");
+    },
+    120_000,
+  );
+
+  it("says a scramble missing its last move does not fit", () => {
+    const missing = parseMoves(clip2.scramble).slice(0, -1).join(" ");
+    expect(findTurns(clip2.readings, missing, { expectSolved: true }).outcome.kind).toBe("noFit");
+  }, 60_000);
+
   it.each([
     ["solve-1", solve1],
     ["solve-2", solve2],

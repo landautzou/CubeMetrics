@@ -29,13 +29,9 @@ describe("the recorded clips", () => {
     60_000,
   );
 
-  it.fails(
-    "does not yet recover the routine, until the 60 fps clip from the new camera position",
-    () => {
-      const result = exact("routine");
-      expect(result.errors).toBe(0);
-      expect(result.found.outcome).toEqual({ kind: "full" });
-    },
-    60_000,
-  );
+  it("still gets the routine wrong, until the 60 fps clip from the new camera position replaces it", () => {
+    const result = exact("routine");
+    expect(result.total).toBeGreaterThan(0);
+    expect(result.errors).toBeGreaterThan(0);
+  }, 60_000);
 });

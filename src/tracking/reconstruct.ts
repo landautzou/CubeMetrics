@@ -14,6 +14,7 @@ export interface TurnSearch {
 export const FIT_FLOOR = 2.94;
 export const STRETCH_FLOOR = 0.5;
 const STRETCH = 1000;
+const EDGE = 300;
 
 export function turnErrors(found: readonly FaceTurn[], truth: readonly FaceTurn[]): number {
   const a = tidyTurns(found).map((t) => `${t.face}${t.quarters}`);
@@ -102,10 +103,17 @@ export function findTurns(
   const turns = both ?? search(readings, start, settings).best();
   const fits = frameFits(readings, start, turns, settings);
   const fit = fits.reduce((sum, f) => sum + f.score, 0) / fits.reduce((sum, f) => sum + f.weight, 0);
-  if (fit < floor) return { turns: [], outcome: { kind: "noFit" }, fit };
+  if (fit < floor || tidyTurns(turns).some((t) => t.at <= readings[0]!.at + EDGE))
+    return { turns: [], outcome: { kind: "noFit" }, fit };
 
   const poor = firstPoorStretch(fits, options.stretchFloor ?? STRETCH_FLOOR);
-  if (poor === null && (both !== null || !options.expectSolved)) return { turns, outcome: { kind: "full" }, fit };
-  const until = poor === null ? readings.at(-1)!.at : readings[Math.max(poor - 1, 0)]!.at;
+  const late = options.expectSolved ? tidyTurns(turns).find((t) => t.at >= readings.at(-1)!.at - EDGE) : undefined;
+  if (poor === null && late === undefined && (both !== null || !options.expectSolved)) {
+    return { turns, outcome: { kind: "full" }, fit };
+  }
+  const poorUntil = poor === null ? readings.at(-1)!.at : readings[Math.max(poor - 1, 0)]!.at;
+  const lateUntil =
+    late === undefined ? Infinity : (readings.filter((r) => r.at < late.at).at(-1)?.at ?? readings[0]!.at);
+  const until = Math.min(poorUntil, lateUntil);
   return { turns: turns.filter((t) => t.at <= until), outcome: { kind: "partial", until }, fit };
 }

@@ -232,7 +232,7 @@ export function search(readings: readonly Reading[], start: string, settings: Se
     slots.fill(-1);
     let made = 0;
     for (let j = 0; j < count; j++) {
-      for (let m = -1; m < TURNS.length; m++) {
+      for (let m = -1; m < (r === 0 ? 0 : TURNS.length); m++) {
         const from = j * 54;
         let score = keptScore[j]!;
         let hi = keptHi[j]!;
