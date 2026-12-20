@@ -43,6 +43,7 @@ Everything lives in `src/`, one folder per concern. Tests sit next to the code t
 | `lint/`             | The local oxlint plugin that enforces this layout, and its tests.                                                                                                                                | —              |
 | `tools/readings/`   | Offline Python script that records a clip's sticker readings with cubevision v7 (models not in this repo).                                                                                       | —              |
 | `tools/algorithms/` | Node script that fetches J Perm's OLL and PLL lists from jperm.net into `clips/` (kept out of git).                                                                                              | —              |
+| `tools/training/`   | Offline pipeline that labels frames of exactly recovered solves and fine-tunes a copy of the reader on them, judged on a held-back solve. Everything it writes stays in `clips/`.                | —              |
 
 The domain folders are `timer`, `cube`, `stats`, `settings`, `formats`, `video`, `storage` and `tracking`.
 

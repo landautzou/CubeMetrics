@@ -205,6 +205,19 @@ Without the list, solve-2 gets 69 of 72: the Ja perm's r' U r comes out as L' B 
 
 **Not tested:** training the reader on the owner's solved clips, which now label themselves; 60 fps; a closer or sideways camera; preferring known algorithms when two names fit equally well.
 
+### Training the reader on one solve (measured, 2026-12-19)
+
+The training pipeline runs end to end on the clips that exist: label solve-1 from its exact reconstruction (339 of its 855 frames, leaving out frames within 150 ms of a move), fine-tune a copy of cubevision v7's reader on them for four epochs on the CPU, and judge on solve-2, which it never saw.
+
+| Reader             | solve-2 stickers right (of those it calls seen) | solve-2 face turns    |
+| ------------------ | ----------------------------------------------- | --------------------- |
+| cubevision v7      | 0.752 of 3,551                                  | exact (0 of 67 wrong) |
+| trained on solve-1 | 0.752 of 3,929                                  | partial, 30 wrong     |
+
+On its own training frames the trained reader went from 0.749 to 0.769 stickers right. On the held-out solve it calls more stickers visible at the same accuracy, and the move search loses track. By the spec's rule the original reader stays. One solve is far too little to train on; this measured only that the pipeline works. The 15 solves from the new camera position are the real test.
+
+Three things had to be done before the reader would convert to PyTorch, none of which changes what it computes (checked against onnxruntime, largest difference under 1e-6): its one `If` node is replaced by the branch it always takes, its `Clip` limits are made constants, and `GridSample` is mapped to PyTorch's own. The exported reader takes exactly three images per call, the recorder's three tilted views.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.
