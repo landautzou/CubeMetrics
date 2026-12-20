@@ -154,8 +154,9 @@ def main():
         found = 0
         for crop, stickers in labelled_crops(args.clips, labels, detector):
             present, chances, _, pose = original.run(None, {"image": record.tensor([crop])})
+            seen_face = present if present.min() >= 0 and present.max() <= 1 else 1 / (1 + np.exp(-present))
             visible = record.probabilities(chances[0]).reshape(54, 7).argmax(-1) != HIDDEN
-            seen = visible & (np.repeat(present[0], 9) > 0.5)
+            seen = visible & (np.repeat(seen_face[0], 9) > 0.5)
             crops.append(crop)
             colours.append([FACES.index(c) for c in stickers])
             masks.append(seen)

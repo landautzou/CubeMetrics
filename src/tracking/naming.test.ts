@@ -96,6 +96,10 @@ describe("nameMoves keeps the cube as it was made", () => {
     expect(namesOf(simulateMoves(made, { pauseMs: 400 }))).toEqual(parseMoves(made));
   });
 
+  it.each(["R L R'", "R L R", "U D U"])("keeps same-face turns made far apart in %s", (made) => {
+    expect(namesOf(simulateMoves(made, { pauseMs: 1500 }))).toEqual(parseMoves(made));
+  });
+
   it("never changes the cube, over random moves of every kind", () => {
     let seed = 7;
     const next = () => {

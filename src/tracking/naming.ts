@@ -33,6 +33,7 @@ const REFIT_LIMIT = 40;
 const INLIER = 35;
 const MIN_POSE = 0.5;
 const ACROSS_ROTATION = 400;
+const SETTLE = 1000;
 
 const SOLVED = scrambleToFacelets("");
 const CENTRE: Record<Face, number> = { U: 4, R: 13, F: 22, D: 31, L: 40, B: 49 };
@@ -540,12 +541,19 @@ function settle(planned: readonly Planned[], merged: FaceTurn[]): Planned[] {
   let group: Planned[] = [];
   const flush = () => {
     for (const face of new Set(group.map((p) => merged[p.turns[0]!]!.face))) {
-      const same = group.filter((p) => merged[p.turns[0]!]!.face === face);
-      const quarters = same.reduce((sum, p) => sum + merged[p.turns[0]!]!.quarters, 0) % 4;
-      same.slice(quarters === 0 ? 0 : 1).forEach((p) => dropped.add(p));
-      if (quarters !== 0 && same.length > 1) {
-        const first = same[0]!.turns[0]!;
-        merged[first] = { ...merged[first]!, quarters: quarters as 1 | 2 | 3 };
+      const chains: Planned[][] = [];
+      for (const p of group.filter((q) => merged[q.turns[0]!]!.face === face)) {
+        const chain = chains.at(-1);
+        if (chain && p.at - chain.at(-1)!.at <= SETTLE) chain.push(p);
+        else chains.push([p]);
+      }
+      for (const same of chains) {
+        const quarters = same.reduce((sum, p) => sum + merged[p.turns[0]!]!.quarters, 0) % 4;
+        same.slice(quarters === 0 ? 0 : 1).forEach((p) => dropped.add(p));
+        if (quarters !== 0 && same.length > 1) {
+          const first = same[0]!.turns[0]!;
+          merged[first] = { ...merged[first]!, quarters: quarters as 1 | 2 | 3 };
+        }
       }
     }
     group = [];

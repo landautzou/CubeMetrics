@@ -121,6 +121,7 @@ export function findTurns(
 
 export interface Reconstruction {
   moves: NamedMove[];
+  turns: FaceTurn[];
   outcome: Outcome;
   fit: number;
 }
@@ -137,5 +138,5 @@ export function reconstructSolve(
   });
   const until = found.outcome.kind === "partial" ? found.outcome.until : Infinity;
   const moves = found.outcome.kind === "noFit" ? [] : named.filter((m) => m.at <= until);
-  return { moves, outcome: found.outcome, fit: found.fit };
+  return { moves, turns: found.turns, outcome: found.outcome, fit: found.fit };
 }

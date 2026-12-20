@@ -179,8 +179,8 @@ Moves named as the checked lists give them, with the J Perm list as hints:
 
 | Clip    | Moves right      | Wide   | Slices | Rotations | Sure     |
 | ------- | ---------------- | ------ | ------ | --------- | -------- |
-| solve-1 | 81 of 87         | —      | —      | 2 of 3    | 62 of 84 |
-| solve-2 | 71 of 72         | 2/2    | —      | 4 of 4    | 48 of 72 |
+| solve-1 | 82 of 87         | —      | —      | 2 of 3    | 62 of 84 |
+| solve-2 | 70 of 72         | 2/2    | —      | 4 of 4    | 48 of 72 |
 | routine | 12 of 18         | —      | 0 of 4 | 4 of 5    | 30 of 43 |
 | All     | 164 of 177 (93%) | 2 of 2 | 0 of 4 | 10 of 12  |          |
 
@@ -207,14 +207,16 @@ Without the list, solve-2 gets 69 of 72: the Ja perm's r' U r comes out as L' B 
 
 ### Training the reader on one solve (measured, 2026-12-19)
 
-The training pipeline runs end to end on the clips that exist: label solve-1 from its exact reconstruction (339 of its 855 frames, leaving out frames within 150 ms of a move), fine-tune a copy of cubevision v7's reader on them for four epochs on the CPU, and judge on solve-2, which it never saw.
+The training pipeline runs end to end on the clips that exist: label solve-1 from its exact reconstruction, fine-tune a copy of cubevision v7's reader on those frames for four epochs on the CPU, and judge on solve-2, which it never saw.
+
+Labels replay the face turns the search found, not the named moves (names move times and merge turns). Frames within 150 ms of a turn or a named move are left out, and so is every frame between two turns of one face that undo each other within 1 s, since the search sometimes adds such pairs. That leaves 245 of solve-1's 855 frames and 150 of solve-2's 585. A first version that labelled from the names and kept the frames between undone pairs made the original reader look 0.749 right on solve-1's labels; against the stricter labels it is 0.877, so the first labels were wrong in places.
 
 | Reader             | solve-2 stickers right (of those it calls seen) | solve-2 face turns    |
 | ------------------ | ----------------------------------------------- | --------------------- |
-| cubevision v7      | 0.752 of 3,551                                  | exact (0 of 67 wrong) |
-| trained on solve-1 | 0.752 of 3,929                                  | partial, 30 wrong     |
+| cubevision v7      | 0.832 of 2,751                                  | exact (0 of 67 wrong) |
+| trained on solve-1 | 0.805 of 3,049                                  | exact (0 of 67 wrong) |
 
-On its own training frames the trained reader went from 0.749 to 0.769 stickers right. On the held-out solve it calls more stickers visible at the same accuracy, and the move search loses track. By the spec's rule the original reader stays. One solve is far too little to train on; this measured only that the pipeline works. The 15 solves from the new camera position are the real test.
+On its own training frames the trained reader went from 0.877 to 0.917 stickers right. On the held-out solve it calls more stickers visible but gets a smaller share right. By the spec's rule (both numbers must improve) the original reader stays. One solve is far too little to train on; this measured only that the pipeline works. The 15 solves from the new camera position are the real test.
 
 Three things had to be done before the reader would convert to PyTorch, none of which changes what it computes (checked against onnxruntime, largest difference under 1e-6): its one `If` node is replaced by the branch it always takes, its `Clip` limits are made constants, and `GridSample` is mapped to PyTorch's own. The exported reader takes exactly three images per call, the recorder's three tilted views.
 

@@ -44,8 +44,9 @@ function check(readingsPath: string) {
 }
 
 const [command, ...rest] = process.argv.slice(2);
-if (command === "label" && rest.length >= 3) label(rest[0]!, rest[1]!, Number(rest[2]), rest[3]);
-else if (command === "check" && rest.length === 1) check(rest[0]!);
+if (command === "label" && rest.length >= 3 && Number.isFinite(Number(rest[2]))) {
+  label(rest[0]!, rest[1]!, Number(rest[2]), rest[3]);
+} else if (command === "check" && rest.length === 1) check(rest[0]!);
 else {
   console.error("usage: labels.mjs label <readings.json> <video.mp4> <start seconds> [out.json]");
   console.error("       labels.mjs check <readings.json>");

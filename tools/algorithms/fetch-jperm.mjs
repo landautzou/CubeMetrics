@@ -50,12 +50,14 @@ try {
       socket.send(JSON.stringify({ id, method, params }));
     });
 
-  const read = () =>
-    [...document.querySelectorAll(".tdgroup-top")].flatMap((row) => {
-      const name = row.querySelector(".td.name .td-text")?.textContent.trim();
-      const alg = row.querySelector(".td.alg .td-text")?.textContent.trim();
-      return name && alg ? [{ name, alg }] : [];
-    });
+  const read = (url) =>
+    location.href.replace(/\/$/, "") !== url
+      ? []
+      : [...document.querySelectorAll(".tdgroup-top")].flatMap((row) => {
+          const name = row.querySelector(".td.name .td-text")?.textContent.trim();
+          const alg = row.querySelector(".td.alg .td-text")?.textContent.trim();
+          return name && alg ? [{ name, alg }] : [];
+        });
 
   const sets = [];
   for (const [name, url] of SETS) {
@@ -63,7 +65,8 @@ try {
     let cases = [];
     for (let i = 0; i < 40 && cases.length === 0; i++) {
       await wait(500);
-      cases = (await send("Runtime.evaluate", { expression: `(${read})()`, returnByValue: true })).result.value ?? [];
+      const expression = `(${read})(${JSON.stringify(url)})`;
+      cases = (await send("Runtime.evaluate", { expression, returnByValue: true })).result.value ?? [];
     }
     if (cases.length === 0) throw new Error(`No algorithms found on ${url}`);
     sets.push({ name, cases });

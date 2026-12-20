@@ -12,7 +12,7 @@ const result = reconstructSolve(clip.readings, clip.scramble, { startHold: clip.
 describe("frameLabels", () => {
   it("labels every frame away from a move with the cube as it was then", () => {
     const labels = frameLabels(clip, result)!;
-    expect(labels.length).toBeGreaterThan(200);
+    expect(labels.length).toBeGreaterThan(100);
     expect(labels[0]!.stickers).toBe(recentre(applyMoves(scrambleToFacelets(clip.scramble), clip.startHold)));
     expect(labels.at(-1)!.stickers).toBe(SOLVED);
   }, 60_000);
@@ -28,8 +28,15 @@ describe("frameLabels", () => {
     expect(near).toEqual([]);
   });
 
+  it("labels the cube from the turns found, not from the names", () => {
+    const labels = frameLabels(clip, { ...result, moves: [] })!;
+    expect(labels.at(-1)!.stickers).toBe(SOLVED);
+    const near = labels.filter((label) => result.turns.some((t) => Math.abs(t.at - label.at) <= 150));
+    expect(near).toEqual([]);
+  });
+
   it("labels nothing from a reconstruction that is not full", () => {
-    expect(frameLabels(clip, { moves: [], outcome: { kind: "noFit" }, fit: 0 })).toBeNull();
+    expect(frameLabels(clip, { moves: [], turns: [], outcome: { kind: "noFit" }, fit: 0 })).toBeNull();
     expect(frameLabels(clip, { ...result, outcome: { kind: "partial", until: 5000 } })).toBeNull();
   });
 });
