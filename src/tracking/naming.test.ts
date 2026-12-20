@@ -4,7 +4,7 @@ import { unpackClip, type Reading } from "./readings";
 import { simulateMoves } from "./simulate";
 import type { FaceTurn } from "./search";
 import { scrambleToFacelets } from "../cube/cube";
-import { MOVES, applyMoves, parseMoves, recentre } from "../cube/moves";
+import { MOVES, applyMoves, parseMoves, recentre, type Move } from "../cube/moves";
 import solve2 from "../fixtures/readings/solve-2.json";
 
 const SOLVED = scrambleToFacelets("");
@@ -79,15 +79,8 @@ describe("nameMoves", () => {
 });
 
 describe("nameMoves keeps the cube as it was made", () => {
-  const sameCube = (made: string, named: readonly NamedMove[]) =>
-    expect(
-      recentre(
-        applyMoves(
-          SOLVED,
-          named.map((m) => m.move),
-        ),
-      ),
-    ).toBe(recentre(applyMoves(SOLVED, parseMoves(made))));
+  const cubeOf = (moves: readonly Move[]) => recentre(applyMoves(SOLVED, moves));
+  const named = (moves: readonly NamedMove[]) => cubeOf(moves.map((m) => m.move));
 
   it("never pairs a slice's layers across a turn on another axis", () => {
     const [, readings] = simulateMoves("M", { pauseMs: 400 });
@@ -96,7 +89,7 @@ describe("nameMoves keeps the cube as it was made", () => {
       { face: "U", quarters: 1, at: 500 },
       { face: "L", quarters: 3, at: 560 },
     ];
-    sameCube("R U L'", nameMoves(turns, readings));
+    expect(named(nameMoves(turns, readings))).toBe(cubeOf(parseMoves("R U L'")));
   });
 
   it.each(["U y U", "U y' U'", "U2 y U2", "R x' R"])("keeps the turns on either side of a rotation in %s", (made) => {
@@ -112,8 +105,9 @@ describe("nameMoves keeps the cube as it was made", () => {
     for (let round = 0; round < 24; round++) {
       const made = Array.from({ length: 8 }, () => MOVES[Math.floor(next() * MOVES.length)]!).join(" ");
       const [turns, readings] = simulateMoves(made, { pauseMs: round % 2 === 0 ? 400 : 150 });
-      sameCube(made, nameMoves(turns, readings, round % 3 === 0 ? { algorithms: [made, "R U R' U'"] } : {}));
-      sameCube(made, nameMoves(...withoutPose([turns, readings])));
+      const options = round % 3 === 0 ? { algorithms: [made, "R U R' U'"] } : {};
+      expect(named(nameMoves(turns, readings, options))).toBe(cubeOf(parseMoves(made)));
+      expect(named(nameMoves(...withoutPose([turns, readings])))).toBe(cubeOf(parseMoves(made)));
     }
   }, 60_000);
 });
