@@ -1,5 +1,5 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { FACE_ORDER, MOVES, applyMoves, parseMoves, type Face, type Move } from "../cube/moves";
+import { FACE_ORDER, MOVES, applyMoves, parseMoves, recentre, type Face, type Move } from "../cube/moves";
 import type { Reading } from "./readings";
 import { tidyTurns, type FaceTurn } from "./search";
 
@@ -32,6 +32,7 @@ const MARGIN = 3;
 const REFIT_LIMIT = 40;
 const INLIER = 35;
 const MIN_POSE = 0.5;
+const ACROSS_ROTATION = 400;
 
 const SOLVED = scrambleToFacelets("");
 const CENTRE: Record<Face, number> = { U: 4, R: 13, F: 22, D: 31, L: 40, B: 49 };
@@ -445,7 +446,9 @@ export function nameMoves(
       .sort((a, b) => Math.abs(merged[a]!.at - change.at) - Math.abs(merged[b]!.at - change.at));
     const tries = [
       ...near.flatMap((i) =>
-        near.filter((j) => j > i && merged[j]!.face === OPPOSITE[merged[i]!.face]).map((j) => [i, j]),
+        near
+          .filter((j) => j > i && merged[j]!.face === OPPOSITE[merged[i]!.face] && !crossed(merged, i, j))
+          .map((j) => [i, j]),
       ),
       ...near.map((i) => [i]),
     ];
@@ -494,7 +497,35 @@ export function nameMoves(
   });
 
   if (options.algorithms?.length) events = withAlgorithms(events, merged, options.algorithms, readings, path, e);
-  return events.flatMap((event) => event.moves);
+  const named = events.flatMap((event) => event.moves);
+  const inOrder = [...turns].sort((a, b) => a.at - b.at);
+  const made = recentre(
+    applyMoves(
+      SOLVED,
+      inOrder.map((t) => faceMove(t.face, t.quarters)),
+    ),
+  );
+  const start = applyMoves(SOLVED, HOLDS[startHold]!);
+  if (
+    recentre(
+      applyMoves(
+        start,
+        named.map((m) => m.move),
+      ),
+    ) === made
+  )
+    return named;
+  return inOrder.map((t) => ({
+    move: faceMove(FACE_ORDER[HOLD_CENTRES[startHold]!.indexOf(t.face)]!, t.quarters),
+    at: t.at,
+    sure: false,
+  }));
+}
+
+function crossed(merged: readonly FaceTurn[], i: number, j: number): boolean {
+  const [from, to] = [Math.min(merged[i]!.at, merged[j]!.at), Math.max(merged[i]!.at, merged[j]!.at)];
+  const axis = [merged[i]!.face, merged[j]!.face];
+  return merged.some((t, k) => k !== i && k !== j && t.at >= from && t.at <= to && !axis.includes(t.face));
 }
 
 interface Planned {
@@ -520,7 +551,6 @@ function settle(planned: readonly Planned[], merged: FaceTurn[]): Planned[] {
     group = [];
   };
   for (const p of planned) {
-    if (p.change && p.turns.length === 0) continue;
     if (p.change) {
       flush();
       continue;
@@ -531,6 +561,17 @@ function settle(planned: readonly Planned[], merged: FaceTurn[]): Planned[] {
     group.push(p);
   }
   flush();
+
+  const turnsLeft = planned.filter((p) => !dropped.has(p) && p.turns.length > 0);
+  turnsLeft.forEach((p, k) => {
+    const q = turnsLeft[k + 1];
+    if (!q || p.change || q.change || dropped.has(p)) return;
+    const [a, b] = [merged[p.turns[0]!]!, merged[q.turns[0]!]!];
+    const between = planned.some((r) => r.at > p.at && r.at < q.at && r.turns.length === 0);
+    if (!between || a.face !== b.face || (a.quarters + b.quarters) % 4 !== 0 || b.at - a.at > ACROSS_ROTATION) return;
+    dropped.add(p);
+    dropped.add(q);
+  });
 
   const left = planned.filter((p) => !dropped.has(p));
   const out: Planned[] = [];
@@ -665,4 +706,8 @@ function withAlgorithms(
     s += used;
   }
   return events;
+}
+
+export function holdMoves(held: string): Move[] {
+  return [...HOLDS[holdOf(held)]!];
 }

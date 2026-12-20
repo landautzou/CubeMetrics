@@ -180,9 +180,9 @@ Moves named as the checked lists give them, with the J Perm list as hints:
 | Clip    | Moves right      | Wide   | Slices | Rotations | Sure     |
 | ------- | ---------------- | ------ | ------ | --------- | -------- |
 | solve-1 | 81 of 87         | —      | —      | 2 of 3    | 62 of 84 |
-| solve-2 | 72 of 72         | 2/2    | —      | 4 of 4    | 48 of 72 |
+| solve-2 | 71 of 72         | 2/2    | —      | 4 of 4    | 48 of 72 |
 | routine | 12 of 18         | —      | 0 of 4 | 4 of 5    | 30 of 43 |
-| All     | 165 of 177 (93%) | 2 of 2 | 0 of 4 | 10 of 12  |          |
+| All     | 164 of 177 (93%) | 2 of 2 | 0 of 4 | 10 of 12  |          |
 
 Without the list, solve-2 gets 69 of 72: the Ja perm's r' U r comes out as L' B L. solve-1's misses are mostly a quick R x' named l, and moves done at the same moment listed in the other order. The routine's slices fail because its face turns are wrong (section above). With all 94 J Perm algorithms, naming adds under 0.2 s per clip.
 

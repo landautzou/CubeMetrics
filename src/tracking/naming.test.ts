@@ -1,10 +1,10 @@
-import { CAMERA, learnCamera, nameMoves } from "./naming";
+import { CAMERA, learnCamera, nameMoves, type NamedMove } from "./naming";
 import { findTurns } from "./reconstruct";
 import { unpackClip, type Reading } from "./readings";
 import { simulateMoves } from "./simulate";
 import type { FaceTurn } from "./search";
 import { scrambleToFacelets } from "../cube/cube";
-import { applyMoves, parseMoves, recentre } from "../cube/moves";
+import { MOVES, applyMoves, parseMoves, recentre } from "../cube/moves";
 import solve2 from "../fixtures/readings/solve-2.json";
 
 const SOLVED = scrambleToFacelets("");
@@ -76,6 +76,46 @@ describe("nameMoves", () => {
     const [turns, readings] = withoutPose(simulateMoves("r U", { pauseMs: 400 }));
     expect(nameMoves(turns, readings).some((m) => !m.sure)).toBe(true);
   });
+});
+
+describe("nameMoves keeps the cube as it was made", () => {
+  const sameCube = (made: string, named: readonly NamedMove[]) =>
+    expect(
+      recentre(
+        applyMoves(
+          SOLVED,
+          named.map((m) => m.move),
+        ),
+      ),
+    ).toBe(recentre(applyMoves(SOLVED, parseMoves(made))));
+
+  it("never pairs a slice's layers across a turn on another axis", () => {
+    const [, readings] = simulateMoves("M", { pauseMs: 400 });
+    const turns: FaceTurn[] = [
+      { face: "R", quarters: 1, at: 440 },
+      { face: "U", quarters: 1, at: 500 },
+      { face: "L", quarters: 3, at: 560 },
+    ];
+    sameCube("R U L'", nameMoves(turns, readings));
+  });
+
+  it.each(["U y U", "U y' U'", "U2 y U2", "R x' R"])("keeps the turns on either side of a rotation in %s", (made) => {
+    expect(namesOf(simulateMoves(made, { pauseMs: 400 }))).toEqual(parseMoves(made));
+  });
+
+  it("never changes the cube, over random moves of every kind", () => {
+    let seed = 7;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let round = 0; round < 24; round++) {
+      const made = Array.from({ length: 8 }, () => MOVES[Math.floor(next() * MOVES.length)]!).join(" ");
+      const [turns, readings] = simulateMoves(made, { pauseMs: round % 2 === 0 ? 400 : 150 });
+      sameCube(made, nameMoves(turns, readings, round % 3 === 0 ? { algorithms: [made, "R U R' U'"] } : {}));
+      sameCube(made, nameMoves(...withoutPose([turns, readings])));
+    }
+  }, 60_000);
 });
 
 describe("learnCamera", () => {
