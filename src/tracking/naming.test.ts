@@ -223,6 +223,16 @@ describe("naming every move made", () => {
     expect(nameMoves(turns, readings).map((m) => m.move)).toEqual(parseMoves("U R R'"));
   });
 
+  it("marks a quick move and its undo as unsure, so a person can check them", () => {
+    const named = nameMoves(...simulateMoves("U R R' F", { pauseMs: 400, fps: 60 }));
+    expect(named.map((m) => m.sure)).toEqual([true, false, false, true]);
+  });
+
+  it("leaves a move and its undo sure when they are far apart", () => {
+    const named = nameMoves(...simulateMoves("U R R' F", { pauseMs: 900, fps: 60 }));
+    expect(named.every((m) => m.sure)).toBe(true);
+  });
+
   it("lists a look at another side and back as two rotations", () => {
     expect(namesOf(simulateMoves("U y y' R", { pauseMs: 400, fps: 60 }))).toEqual(parseMoves("U y y' R"));
   });

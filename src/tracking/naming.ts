@@ -29,6 +29,7 @@ const NEAR = 150;
 const SAME_TURN = 100;
 const WOBBLE_FRAMES = 6;
 const JOIN = 250;
+const DOUBT = 600;
 const SLICE = 600;
 const CHEAP = 0.5;
 const LOOK = 300;
@@ -69,6 +70,8 @@ const MADE_OF: Record<string, [Face, 1 | -1][]> = {
 
 const centresOf = (facelets: string) => FACE_ORDER.map((face) => facelets[CENTRE[face]]!).join("");
 const faceMove = (face: Face, quarters: number) => `${face}${SUFFIX[quarters]}` as Move;
+const inverse = (move: Move) =>
+  (move.endsWith("2") ? move : move.endsWith("'") ? move.slice(0, -1) : `${move}'`) as Move;
 const quartersOf = (move: Move) => (move.endsWith("2") ? 2 : move.endsWith("'") ? 3 : 1);
 
 export function turnsOfMove(held: string, move: Move): { face: Face; quarters: 1 | 2 | 3 }[] {
@@ -527,6 +530,13 @@ export function nameMoves(
 
   if (options.algorithms?.length) events = withAlgorithms(events, merged, options.algorithms, readings, path, e);
   const named = events.flatMap((event) => event.moves);
+  named.forEach((move, i) => {
+    const next = named[i + 1];
+    if (next && next.at - move.at <= DOUBT && next.move === inverse(move.move)) {
+      named[i] = { ...move, sure: false };
+      named[i + 1] = { ...next, sure: false };
+    }
+  });
   const inOrder = [...turns].sort((a, b) => a.at - b.at);
   const made = recentre(
     applyMoves(

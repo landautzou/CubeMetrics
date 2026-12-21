@@ -57,3 +57,9 @@ Name the moves. This writes `<clip>.names.json` (each move with its time and whe
 ```sh
 node clips/training/labels.mjs names clips/readings/trained/<clip>.json [--camera <camera.json>] [--out <dir>]
 ```
+
+Make a review video for each solve from its kept pictures: the cube beside the named moves, the move being made highlighted, unsure moves in orange, at half speed. Then correct `clips/review/<clip>.txt` by hand, as a plain move list from the first turn.
+
+```sh
+clips/training/venv-gpu/Scripts/python -I tools/training/review.py clips/training/crops/<clip>.npz clips/review/<clip>.names.json clips/review/<clip>.mp4 --start <start>
+```
