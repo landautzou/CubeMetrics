@@ -1,10 +1,12 @@
-import { CAMERA, firstTurn, learnCamera, nameErrors, nameMoves, type NamedMove } from "./naming";
+import { CAMERA, firstTurn, learnCamera, nameErrors, nameMoves, type Camera, type NamedMove } from "./naming";
 import { findTurns } from "./reconstruct";
 import { unpackClip, type Reading } from "./readings";
 import { simulateMoves } from "./simulate";
 import type { FaceTurn } from "./search";
 import { scrambleToFacelets } from "../cube/cube";
 import { MOVES, applyMoves, parseMoves, recentre, type Move } from "../cube/moves";
+import camera60 from "../fixtures/readings/camera-60.json";
+import slices from "../fixtures/readings/slices.json";
 import solve2 from "../fixtures/readings/solve-2.json";
 
 const SOLVED = scrambleToFacelets("");
@@ -149,4 +151,85 @@ describe("measuring names", () => {
   ])("starts the list of %s at move %i", (moves, first) => {
     expect(firstTurn(parseMoves(moves))).toBe(first);
   });
+});
+
+describe("naming real clips move for move", () => {
+  it("names every move in the slice video", () => {
+    const clip = unpackClip(slices);
+    const found = findTurns(clip.readings, clip.scramble, { expectSolved: clip.endsSolved });
+    const moves = nameMoves(found.turns, clip.readings, {
+      camera: camera60 as Camera,
+      startHold: clip.startHold,
+    }).map((m) => m.move);
+    expect(moves.slice(firstTurn(moves))).toEqual(clip.moves.slice(firstTurn(clip.moves)));
+  }, 120_000);
+});
+
+describe("naming every move made", () => {
+  const at = (made: string, pauseMs: number, turns: FaceTurn[]) =>
+    nameMoves(turns, simulateMoves(made, { pauseMs, fps: 60 })[1]).map((m) => m.move);
+
+  it("joins two quarter turns with no stop between them into one half turn", () => {
+    const turns: FaceTurn[] = [
+      { face: "U", quarters: 1, at: 500 },
+      { face: "U", quarters: 1, at: 580 },
+    ];
+    expect(at("U2", 400, turns)).toEqual(parseMoves("U2"));
+  });
+
+  it("keeps two quarter turns with a stop between them as two moves", () => {
+    expect(namesOf(simulateMoves("U U", { pauseMs: 300, fps: 60 }))).toEqual(parseMoves("U U"));
+  });
+
+  it("names opposite layers turning together over a slow slice as the slice", () => {
+    const turns: FaceTurn[] = [
+      { face: "R", quarters: 1, at: 440 },
+      { face: "L", quarters: 3, at: 840 },
+    ];
+    expect(at("M", 400, turns)).toEqual(parseMoves("M"));
+  });
+
+  it("keeps opposite layers as two moves when the centres clearly stay put", () => {
+    expect(namesOf(simulateMoves("R L'", { pauseMs: 400, fps: 60 }))).toEqual(parseMoves("R L'"));
+  });
+
+  it("does not list a wobble towards another hold as a rotation", () => {
+    const [turns, readings] = simulateMoves("U R", { pauseMs: 400, fps: 60 });
+    const [, turned] = simulateMoves("y", { pauseMs: 400, fps: 60 });
+    const wobble = readings.map((r) => {
+      const like = turned.find((t) => t.at === r.at);
+      return like && r.at >= 680 && r.at <= 740 ? { ...r, present: like.present, pose: like.pose } : r;
+    });
+    expect(nameMoves(turns, wobble).map((m) => m.move)).toEqual(parseMoves("U R"));
+  });
+
+  it("treats a layer turned and back within a few frames of a slow camera as a wobble", () => {
+    const [, readings] = simulateMoves("U", { pauseMs: 400, fps: 25 });
+    const turns: FaceTurn[] = [
+      { face: "U", quarters: 1, at: 500 },
+      { face: "R", quarters: 1, at: 1000 },
+      { face: "R", quarters: 3, at: 1200 },
+    ];
+    expect(nameMoves(turns, readings).map((m) => m.move)).toEqual(parseMoves("U"));
+  });
+
+  it("keeps the same turn and undo as two moves at the frame rate that can tell them apart", () => {
+    const [, readings] = simulateMoves("U", { pauseMs: 400, fps: 60 });
+    const turns: FaceTurn[] = [
+      { face: "U", quarters: 1, at: 500 },
+      { face: "R", quarters: 1, at: 1000 },
+      { face: "R", quarters: 3, at: 1200 },
+    ];
+    expect(nameMoves(turns, readings).map((m) => m.move)).toEqual(parseMoves("U R R'"));
+  });
+
+  it("lists a look at another side and back as two rotations", () => {
+    expect(namesOf(simulateMoves("U y y' R", { pauseMs: 400, fps: 60 }))).toEqual(parseMoves("U y y' R"));
+  });
+  it.each(["R R' U", "U U' R", "M2 M2 U", "R U y y' R", "R y R' y' U"])(
+    "keeps a move and its undo as two moves in %s",
+    (made) => {
+      expect(namesOf(simulateMoves(made, { pauseMs: 400, fps: 60 }))).toEqual(parseMoves(made));
+    },
+  );
 });
