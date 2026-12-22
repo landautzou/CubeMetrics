@@ -1,5 +1,6 @@
 import { FACE_ORDER, type Face } from "../cube/moves";
 import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
+import type { CaseKey, StepRecord } from "../tracking/cases";
 import type { StepName } from "../tracking/steps";
 
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -20,16 +21,7 @@ export interface MoveEvent {
   at: number;
 }
 
-export type CaseKey = string;
-
-export interface StepRecord {
-  name: StepName;
-  start: number;
-  first: number;
-  end: number;
-  case: CaseKey | null;
-  whole: CaseKey | null;
-}
+export type { CaseKey, StepRecord };
 
 export interface AnalysisRecord {
   id: number;
