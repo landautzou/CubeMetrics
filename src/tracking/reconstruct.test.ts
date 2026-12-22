@@ -109,4 +109,12 @@ describe("reconstructSolve", () => {
       parseMoves("y R x U"),
     );
   });
+
+  it("names moves with only the wide moves the solver is known to use", () => {
+    const [, readings] = simulateMoves("R d' R", { pauseMs: 400, fps: 60 });
+    const named = reconstructSolve(readings, "", { expectSolved: false, uses: new Set(["r"]) }).moves.map(
+      (m) => m.move,
+    );
+    expect(["R U' y R", "R y U' R"]).toContain(named.join(" "));
+  });
 });

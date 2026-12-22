@@ -1,6 +1,6 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { recentre, type Move } from "../cube/moves";
-import { nameMoves, type Camera, type NamedMove } from "./naming";
+import { recentre } from "../cube/moves";
+import { nameMoves, type NamedMove } from "./naming";
 import type { Reading } from "./readings";
 import { SETTINGS, frameFits, search, stateKey, tidyTurns, type FaceTurn, type SearchSettings } from "./search";
 
@@ -145,19 +145,11 @@ export interface Reconstruction {
 export function reconstructSolve(
   readings: readonly Reading[],
   scramble: string,
-  options: {
-    expectSolved?: boolean;
-    startHold?: readonly Move[];
-    algorithms?: readonly string[];
-    camera?: Camera;
-  } = {},
+  options: { expectSolved?: boolean } & NonNullable<Parameters<typeof nameMoves>[2]> = {},
 ): Reconstruction {
-  const found = findTurns(readings, scramble, { expectSolved: options.expectSolved ?? true });
-  const named = nameMoves(found.turns, readings, {
-    ...(options.startHold ? { startHold: options.startHold } : {}),
-    ...(options.algorithms ? { algorithms: options.algorithms } : {}),
-    ...(options.camera ? { camera: options.camera } : {}),
-  });
+  const { expectSolved, ...naming } = options;
+  const found = findTurns(readings, scramble, { expectSolved: expectSolved ?? true });
+  const named = nameMoves(found.turns, readings, naming);
   const until = found.outcome.kind === "partial" ? found.outcome.until : Infinity;
   const moves = found.outcome.kind === "noFit" ? [] : named.filter((m) => m.at <= until);
   return { moves, turns: found.turns, outcome: found.outcome, fit: found.fit };
