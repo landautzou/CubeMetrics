@@ -1,7 +1,9 @@
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { basename, dirname, resolve } from "node:path";
+import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from "node:fs";
+import { basename, dirname, join, resolve } from "node:path";
+import { scrambleToFacelets } from "../../src/cube/cube";
+import { applyMoves, parseMoves, recentre } from "../../src/cube/moves";
 import { frameLabels } from "../../src/tracking/labels";
-import { firstTurn, nameErrors, type Camera } from "../../src/tracking/naming";
+import { firstTurn, nameErrors, nameMoves, type Camera } from "../../src/tracking/naming";
 import { unpackClip, type RecordedClip } from "../../src/tracking/readings";
 import { findTurns, reconstructSolve, turnErrors } from "../../src/tracking/reconstruct";
 import type { FaceTurn } from "../../src/tracking/search";
@@ -61,23 +63,49 @@ function check(readingsPath: string) {
   );
 }
 
+function cameraFrom(cameraPath: string | undefined): Camera | undefined {
+  const cameraFile = cameraPath ?? (existsSync(CAMERA_FILE) ? CAMERA_FILE : undefined);
+  return cameraFile ? (JSON.parse(readFileSync(cameraFile, "utf8")) as Camera) : undefined;
+}
+
+function usesBeside(readingsPath: string): Set<string> | undefined {
+  const dir = dirname(resolve(readingsPath));
+  const keys = readdirSync(dir)
+    .filter((file) => file.endsWith(".json"))
+    .map((file) => JSON.parse(readFileSync(join(dir, file), "utf8")) as { moves?: unknown })
+    .flatMap((raw) => (typeof raw.moves === "string" && raw.moves.trim() ? [parseMoves(raw.moves)] : []));
+  return keys.length > 0 ? new Set(keys.flat().map((move) => move[0]!)) : undefined;
+}
+
+function edited(out: string, name: string): boolean {
+  const txt = resolve(out, `${name}.txt`);
+  const json = resolve(out, `${name}.names.json`);
+  if (!existsSync(txt) || !existsSync(json)) return false;
+  const listed = (JSON.parse(readFileSync(json, "utf8")) as { moves: { move: string }[] }).moves.map((m) => m.move);
+  return readFileSync(txt, "utf8").trim().split(/\s+/).join(" ") !== listed.join(" ");
+}
+
 function names(readingsPath: string, cameraPath: string | undefined, out: string) {
   const clip = load(readingsPath);
-  const cameraFile = cameraPath ?? (existsSync(CAMERA_FILE) ? CAMERA_FILE : undefined);
-  const camera = cameraFile ? (JSON.parse(readFileSync(cameraFile, "utf8")) as Camera) : undefined;
+  const camera = cameraFrom(cameraPath);
+  const uses = usesBeside(readingsPath);
   const result = reconstructSolve(clip.readings, clip.scramble, {
     expectSolved: clip.endsSolved,
     startHold: clip.startHold,
     algorithms: algorithms(),
     ...(camera ? { camera } : {}),
+    ...(uses ? { uses } : {}),
   });
   const shown = result.moves.slice(firstTurn(result.moves.map((m) => m.move)));
   mkdirSync(resolve(out), { recursive: true });
-  writeFileSync(
-    resolve(out, `${clip.name}.names.json`),
-    JSON.stringify({ name: clip.name, outcome: result.outcome.kind, fit: result.fit, moves: shown }),
-  );
-  writeFileSync(resolve(out, `${clip.name}.txt`), `${shown.map((m) => m.move).join(" ")}\n`);
+  const kept = edited(out, clip.name);
+  if (!kept) {
+    writeFileSync(
+      resolve(out, `${clip.name}.names.json`),
+      JSON.stringify({ name: clip.name, outcome: result.outcome.kind, fit: result.fit, moves: shown }),
+    );
+    writeFileSync(resolve(out, `${clip.name}.txt`), `${shown.map((m) => m.move).join(" ")}\n`);
+  }
   const key = clip.moves.slice(firstTurn(clip.moves));
   const keyed = key.length > 0;
   console.log(
@@ -85,6 +113,7 @@ function names(readingsPath: string, cameraPath: string | undefined, out: string
       name: clip.name,
       outcome: result.outcome.kind,
       moves: shown.length,
+      keptCorrection: kept,
       unsure: shown.filter((m) => !m.sure).length,
       edits: keyed
         ? nameErrors(
@@ -94,6 +123,26 @@ function names(readingsPath: string, cameraPath: string | undefined, out: string
         : null,
       keyMoves: keyed ? key.length : null,
     }),
+  );
+}
+
+function key(readingsPath: string, correctedPath: string, cameraPath: string | undefined) {
+  const raw = JSON.parse(readFileSync(readingsPath, "utf8")) as Record<string, unknown>;
+  const clip = unpackClip(raw);
+  const camera = cameraFrom(cameraPath);
+  const found = findTurns(clip.readings, clip.scramble, { expectSolved: clip.endsSolved });
+  const named = nameMoves(found.turns, clip.readings, {
+    startHold: clip.startHold,
+    ...(camera ? { camera } : {}),
+  }).map((m) => m.move);
+  const corrected = parseMoves(readFileSync(correctedPath, "utf8"));
+  const moves = [...named.slice(0, firstTurn(named)), ...corrected];
+  const start = applyMoves(scrambleToFacelets(clip.scramble), clip.startHold);
+  const solves = recentre(applyMoves(start, moves)) === recentre(scrambleToFacelets(""));
+  writeFileSync(readingsPath, JSON.stringify({ ...raw, moves: moves.join(" ") }));
+  const truth = turnsByCentre(clip.scramble, [...clip.startHold, ...moves]);
+  console.log(
+    JSON.stringify({ name: clip.name, moves: corrected.length, solves, turnErrors: turnErrors(found.turns, truth) }),
   );
 }
 
@@ -107,9 +156,13 @@ else if (command === "names" && rest.length >= 1) {
     return i > 0 ? rest[i + 1] : undefined;
   };
   names(rest[0]!, option("--camera"), option("--out") ?? "clips/review");
+} else if (command === "key" && rest.length >= 2) {
+  const i = rest.indexOf("--camera");
+  key(rest[0]!, rest[1]!, i > 0 ? rest[i + 1] : undefined);
 } else {
   console.error("usage: labels.mjs label <readings.json> <video.mp4> <start seconds> [out.json]");
   console.error("       labels.mjs check <readings.json>");
   console.error("       labels.mjs names <readings.json> [--camera <camera.json>] [--out <dir>]");
+  console.error("       labels.mjs key <readings.json> <corrected.txt> [--camera <camera.json>]");
   process.exit(2);
 }

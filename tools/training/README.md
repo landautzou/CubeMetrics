@@ -52,7 +52,7 @@ Read the kept pictures again with the trained reader, so every clip is named fro
 clips/training/venv-gpu/Scripts/python -I tools/training/crops.py read clips/training/crops/<clip>.npz clips/readings/<clip>.json clips/readings/trained/<clip>.json --reader clips/models/reader-acer-60.onnx --start <start>
 ```
 
-Name the moves. This writes `<clip>.names.json` (each move with its time and whether it is sure) and `<clip>.txt` (the plain list, from the first turn) to `clips/review/`, and prints how many edits the list is from the clip's answer key, if it has one. The camera defaults to `clips/readings/camera-60.json`.
+Name the moves. This writes `<clip>.names.json` (each move with its time and whether it is sure) and `<clip>.txt` (the plain list, from the first turn) to `clips/review/`, and prints how many edits the list is from the clip's answer key, if it has one. The camera defaults to `clips/readings/camera-60.json`. The wide moves and slices it may use are the ones found in the answer keys of the readings files beside the clip: a turn with a cube turn becomes, say, `d'` only once a corrected list contains a `d`, and is `U' y` until then. A `.txt` that no longer matches its `.names.json` has been corrected by hand, so the command leaves both files alone.
 
 ```sh
 node clips/training/labels.mjs names clips/readings/trained/<clip>.json [--camera <camera.json>] [--out <dir>]
@@ -62,4 +62,10 @@ Make a review video for each solve from its kept pictures: the cube beside the n
 
 ```sh
 clips/training/venv-gpu/Scripts/python -I tools/training/review.py clips/training/crops/<clip>.npz clips/review/<clip>.names.json clips/review/<clip>.mp4 --start <start>
+```
+
+Turn a corrected list into the clip's answer key. This writes the list into the readings file's `moves`, after the cube turns named before the first turn, and prints whether the list solves the cube from the scramble and how many turns the search missed (`turnErrors`).
+
+```sh
+node clips/training/labels.mjs key clips/readings/trained/<clip>.json clips/review/<clip>.txt [--camera <camera.json>]
 ```

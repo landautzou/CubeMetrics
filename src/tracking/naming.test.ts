@@ -8,6 +8,8 @@ import { MOVES, applyMoves, parseMoves, recentre, type Move } from "../cube/move
 import camera60 from "../fixtures/readings/camera-60.json";
 import slices from "../fixtures/readings/slices.json";
 import solve2 from "../fixtures/readings/solve-2.json";
+import solve2at60 from "../fixtures/readings/solve-2-60.json";
+import solve3at60 from "../fixtures/readings/solve-3-60.json";
 
 const SOLVED = scrambleToFacelets("");
 
@@ -163,6 +165,28 @@ describe("naming real clips move for move", () => {
     }).map((m) => m.move);
     expect(moves.slice(firstTurn(moves))).toEqual(clip.moves.slice(firstTurn(clip.moves)));
   }, 120_000);
+
+  const corrected = [solve2at60, solve3at60];
+  const uses = new Set(corrected.flatMap((solve) => solve.key.map((move) => move[0]!)));
+  const named = (solve: (typeof corrected)[number]) => {
+    const clip = unpackClip(solve);
+    const moves = nameMoves(solve.turns as FaceTurn[], clip.readings, {
+      camera: camera60 as Camera,
+      startHold: clip.startHold,
+      uses,
+    }).map((m) => m.move);
+    return moves.slice(firstTurn(moves));
+  };
+
+  it("joins quick quarter turns between slices in a corrected solve", () => {
+    const moves = named(solve3at60).join(" ");
+    expect(moves).toContain("L2 M2 U2 M2 R'");
+    expect(moves).toContain("M2 U' M U2 M' U' M2");
+  });
+
+  it("names a wide move whose cube turn passed through other holds on the way", () => {
+    expect(named(solve2at60).join(" ")).toContain("F' f R U R' U' f'");
+  });
 });
 
 describe("naming every move made", () => {
@@ -187,6 +211,47 @@ describe("naming every move made", () => {
       { face: "L", quarters: 3, at: 840 },
     ];
     expect(at("M", 400, turns)).toEqual(parseMoves("M"));
+  });
+
+  it("joins two quick quarter turns between two slices into one half turn", () => {
+    const [made, readings] = simulateMoves("M2 U2 M2", { pauseMs: 200, fps: 60 });
+    const turns = made.flatMap((t): FaceTurn[] =>
+      t.at === 700
+        ? [
+            { face: t.face, quarters: 3, at: 644 },
+            { face: t.face, quarters: 3, at: 756 },
+          ]
+        : [t],
+    );
+    expect(nameMoves(turns, readings).map((m) => m.move)).toEqual(parseMoves("M2 U2 M2"));
+  });
+
+  it("names a turn with a cube turn as a wide move only when the solver is known to use it", () => {
+    const [turns, readings] = simulateMoves("R d' R", { pauseMs: 400, fps: 60 });
+    expect(nameMoves(turns, readings).map((m) => m.move)).toEqual(parseMoves("R d' R"));
+    const rare = nameMoves(turns, readings, { uses: new Set(["r", "M"]) }).map((m) => m.move);
+    expect(["R U' y R", "R y U' R"]).toContain(rare.join(" "));
+    expect(nameMoves(turns, readings, { uses: new Set(["d"]) }).map((m) => m.move)).toEqual(parseMoves("R d' R"));
+  });
+
+  it("joins a half turn made just before a cube turn when the solver does not use wide moves there", () => {
+    const [turns, readings] = simulateMoves("R U' d' R", { pauseMs: 192, fps: 60 });
+    expect(nameMoves(turns, readings).map((m) => m.move)).toEqual(parseMoves("R U' d' R"));
+    const rare = nameMoves(turns, readings, { uses: new Set(["r"]) }).map((m) => m.move);
+    expect(["R U2 y R", "R y U2 R"]).toContain(rare.join(" "));
+  });
+
+  it("names quick slices whose half turns were seen as two quarter turns", () => {
+    const [made, readings] = simulateMoves("M2 U2 M2", { pauseMs: 220, fps: 60 });
+    const turns = made.flatMap((t): FaceTurn[] =>
+      t.quarters === 2 && t.at !== 720
+        ? [
+            { face: t.face, quarters: 1, at: t.at - 48 },
+            { face: t.face, quarters: 1, at: t.at + 48 },
+          ]
+        : [t],
+    );
+    expect(nameMoves(turns, readings).map((m) => m.move)).toEqual(parseMoves("M2 U2 M2"));
   });
 
   it("keeps opposite layers as two moves when the centres clearly stay put", () => {

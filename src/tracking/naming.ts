@@ -371,29 +371,46 @@ interface Event {
 export function nameMoves(
   turns: readonly FaceTurn[],
   readings: readonly Reading[],
-  options: { startHold?: readonly Move[]; algorithms?: readonly string[]; camera?: Camera } = {},
+  options: {
+    startHold?: readonly Move[];
+    algorithms?: readonly string[];
+    camera?: Camera;
+    uses?: ReadonlySet<string>;
+  } = {},
 ): NamedMove[] {
   const camera = options.camera ?? CAMERA;
+  const used = (move: Move | null) =>
+    move !== null && (!options.uses || !"udfblrMES".includes(move[0]!) || options.uses.has(move[0]!));
   const startHold = options.startHold ? holdAfter(0, options.startHold) : 0;
   const first = options.startHold ? HOLDS.map((_, h) => (h === startHold ? 0 : -Infinity)) : FREE_START;
   const sorted = [...turns].sort((a, b) => a.at - b.at);
   const frame = readings.length > 1 ? (readings.at(-1)!.at - readings[0]!.at) / (readings.length - 1) : 0;
   const sameTurn = Math.max(SAME_TURN, WOBBLE_FRAMES * frame);
   const cheap = new Uint8Array(readings.length);
-  const spans = sorted.flatMap((t) =>
-    sorted
+  const quick: FaceTurn[] = [];
+  for (const turn of sorted) {
+    let k = quick.length - 1;
+    while (k >= 0 && quick[k]!.face === OPPOSITE[turn.face]) k--;
+    const last = quick[k];
+    if (last?.face !== turn.face || turn.at - last.at > sameTurn) quick.push({ ...turn });
+    else if ((last.quarters + turn.quarters) % 4 === 0) quick.splice(k, 1);
+    else quick[k] = { ...last, quarters: ((last.quarters + turn.quarters) % 4) as 1 | 2 | 3 };
+  }
+  const spans = quick.flatMap((t) =>
+    quick
       .filter(
         (u) =>
           u.face === OPPOSITE[t.face] &&
           u.at >= t.at &&
           u.at - t.at <= SLICE &&
           (t.quarters + u.quarters) % 4 === 0 &&
-          !sorted.some((v) => v.at > t.at && v.at < u.at && v.face !== t.face && v.face !== u.face),
+          !quick.some((v) => v.at > t.at && v.at < u.at && v.face !== t.face && v.face !== u.face),
       )
       .map((u) => [t.at - NEAR, u.at + NEAR] as const),
   );
+  const inSlice = (at: number) => spans.some(([from, to]) => at >= from && at <= to);
   readings.forEach((r, i) => {
-    if (spans.some(([from, to]) => r.at >= from && r.at <= to)) cheap[i] = 1;
+    if (inSlice(r.at)) cheap[i] = 1;
   });
   let e = evidence(readings, camera);
   let path = viterbi(e, first, cheap);
@@ -416,23 +433,6 @@ export function nameMoves(
     was = hold;
   });
 
-  const merged: FaceTurn[] = [];
-  for (const turn of sorted) {
-    let k = merged.length - 1;
-    while (k >= 0 && merged[k]!.face === OPPOSITE[turn.face]) k--;
-    const last = merged[k];
-    const quarters = last ? (last.quarters + turn.quarters) % 4 : 0;
-    const gap = last ? turn.at - last.at : Infinity;
-    const across = changes.some((c) => last && c.at >= last.at - NEAR && c.at <= turn.at + NEAR);
-    const joins =
-      last?.face === turn.face &&
-      (gap <= sameTurn || !across) &&
-      (gap <= sameTurn || (last.quarters === turn.quarters && turn.quarters !== 2 && gap <= JOIN));
-    if (joins && quarters === 0) merged.splice(k, 1);
-    else if (joins) merged[k] = { ...last, quarters: quarters as 1 | 2 | 3 };
-    else merged.push({ ...turn });
-  }
-
   const explained = new Map<string, Move | null>();
   const explain = (from: number, to: number, made: readonly FaceTurn[]): Move | null => {
     const key = `${from} ${to} ${made.map((t) => faceMove(t.face, t.quarters)).join(" ")}`;
@@ -449,6 +449,45 @@ export function nameMoves(
     }
     return explained.get(key)!;
   };
+
+  for (let i = 0; i < changes.length; i++) {
+    let last = i;
+    while (last + 1 < changes.length && changes[last + 1]!.at - readings[changes[last]!.end]!.at <= JOIN) last++;
+    for (let j = last; j > i; j--) {
+      const [from, to] = [changes[i]!.from, changes[j]!.to];
+      const near = quick.some(
+        (t) =>
+          t.at >= changes[i]!.at - NEAR && t.at <= changes[j]!.at + NEAR && from !== to && used(explain(from, to, [t])),
+      );
+      if (!near) continue;
+      changes.splice(i, j - i + 1, { from, to, at: changes[i]!.at, end: changes[j]!.end });
+      break;
+    }
+  }
+
+  const merged: FaceTurn[] = [];
+  for (const turn of sorted) {
+    let k = merged.length - 1;
+    while (k >= 0 && merged[k]!.face === OPPOSITE[turn.face]) k--;
+    const last = merged[k];
+    const quarters = last ? (last.quarters + turn.quarters) % 4 : 0;
+    const gap = last ? turn.at - last.at : Infinity;
+    const across = changes.some(
+      (c) =>
+        last &&
+        !inSlice(c.at) &&
+        c.at >= last.at - NEAR &&
+        c.at <= turn.at + NEAR &&
+        used(explain(c.from, c.to, [turn])),
+    );
+    const joins =
+      last?.face === turn.face &&
+      (gap <= sameTurn || !across) &&
+      (gap <= sameTurn || (last.quarters === turn.quarters && turn.quarters !== 2 && gap <= JOIN));
+    if (joins && quarters === 0) merged.splice(k, 1);
+    else if (joins) merged[k] = { ...last, quarters: quarters as 1 | 2 | 3 };
+    else merged.push({ ...turn });
+  }
 
   const frameAt = (at: number) => {
     const i = readings.findIndex((r) => r.at >= at);
@@ -472,18 +511,20 @@ export function nameMoves(
   const claimed = new Set<number>();
   const planned: Planned[] = [];
   for (const change of changes) {
+    const away = (i: number) => Math.max(0, change.at - merged[i]!.at, merged[i]!.at - readings[change.end]!.at);
     const within = (window: number) =>
       merged
         .map((_, i) => i)
-        .filter((i) => !claimed.has(i) && Math.abs(merged[i]!.at - change.at) <= window)
-        .sort((a, b) => Math.abs(merged[a]!.at - change.at) - Math.abs(merged[b]!.at - change.at));
+        .filter((i) => !claimed.has(i) && away(i) <= window)
+        .sort((a, b) => away(a) - away(b));
     const pairs = (near: number[]) =>
       near.flatMap((i) =>
         near
           .filter((j) => j > i && merged[j]!.face === OPPOSITE[merged[i]!.face] && !crossed(merged, i, j))
           .map((j) => [i, j]),
       );
-    const tries = [...pairs(within(NEAR)), ...pairs(within(SLICE)), ...within(NEAR).map((i) => [i])];
+    const slow = pairs(within(SLICE)).filter(([i]) => merged[i!]!.at >= change.at - NEAR);
+    const tries = [...pairs(within(NEAR)), ...slow, ...within(NEAR).map((i) => [i])];
     const found = tries
       .map((group) => ({
         group,
@@ -493,7 +534,7 @@ export function nameMoves(
           group.map((i) => merged[i]!),
         ),
       }))
-      .find(({ move }) => move !== null);
+      .find(({ move }) => used(move));
     if (found) {
       found.group.forEach((i) => claimed.add(i));
       const at = Math.min(...found.group.map((i) => merged[i]!.at));
