@@ -44,6 +44,12 @@ Use the new reader only if its stickers right and its move recovery improve on t
 
 If `clips/algorithms/jperm.json` exists (from `tools/algorithms/fetch-jperm.mjs`), labelling uses J Perm's algorithms as naming hints.
 
+The trained reader is the original reader's graph with the trained weights written in, so like the original it takes any number of views per call: 3 for the recorder, 24 for the browser's 8 frames at a time. A reader written by an older `train.py`, such as `reader-acer-60.onnx`, takes exactly 3. Write it again so it takes any number; its outputs stay within 1e-4 of the old file's:
+
+```sh
+clips/training/venv/Scripts/python -I tools/training/train.py reexport clips/models/reader-acer-60.onnx clips/models/reader-acer-60-any.onnx
+```
+
 ## Checking the move names
 
 Read the kept pictures again with the trained reader, so every clip is named from the same reader. Take `<start>` from `clips/training/<clip>.labels.json`.
