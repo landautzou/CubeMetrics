@@ -406,9 +406,10 @@ export function nameMoves(
           (t.quarters + u.quarters) % 4 === 0 &&
           !quick.some((v) => v.at > t.at && v.at < u.at && v.face !== t.face && v.face !== u.face),
       )
-      .map((u) => [t.at - NEAR, u.at + NEAR] as const),
+      .map((u) => [t.at - NEAR, u.at + NEAR, t.face, u.face] as const),
   );
-  const inSlice = (at: number) => spans.some(([from, to]) => at >= from && at <= to);
+  const inSlice = (at: number, face?: Face) =>
+    spans.some(([from, to, a, b]) => at >= from && at <= to && face !== a && face !== b);
   readings.forEach((r, i) => {
     if (inSlice(r.at)) cheap[i] = 1;
   });
@@ -455,11 +456,8 @@ export function nameMoves(
     while (last + 1 < changes.length && changes[last + 1]!.at - readings[changes[last]!.end]!.at <= JOIN) last++;
     for (let j = last; j > i; j--) {
       const [from, to] = [changes[i]!.from, changes[j]!.to];
-      const near = quick.some(
-        (t) =>
-          t.at >= changes[i]!.at - NEAR && t.at <= changes[j]!.at + NEAR && from !== to && used(explain(from, to, [t])),
-      );
-      if (!near) continue;
+      const inside = quick.filter((t) => t.at >= changes[i]!.at - NEAR && t.at <= changes[j]!.at + NEAR);
+      if (from === to || inside.length !== 1 || !used(explain(from, to, inside))) continue;
       changes.splice(i, j - i + 1, { from, to, at: changes[i]!.at, end: changes[j]!.end });
       break;
     }
@@ -475,7 +473,7 @@ export function nameMoves(
     const across = changes.some(
       (c) =>
         last &&
-        !inSlice(c.at) &&
+        !inSlice(c.at, turn.face) &&
         c.at >= last.at - NEAR &&
         c.at <= turn.at + NEAR &&
         used(explain(c.from, c.to, [turn])),

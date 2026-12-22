@@ -254,6 +254,10 @@ describe("naming every move made", () => {
     expect(nameMoves(turns, readings).map((m) => m.move)).toEqual(parseMoves("M2 U2 M2"));
   });
 
+  it("does not join a slice's own layer with the next turn of that layer", () => {
+    expect(namesOf(simulateMoves("R M L' R", { pauseMs: 240, fps: 60 }))).toEqual(parseMoves("R M L' R"));
+  });
+
   it("keeps opposite layers as two moves when the centres clearly stay put", () => {
     expect(namesOf(simulateMoves("R L'", { pauseMs: 400, fps: 60 }))).toEqual(parseMoves("R L'"));
   });
