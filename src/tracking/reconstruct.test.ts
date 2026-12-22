@@ -1,12 +1,13 @@
 import { CAMERA } from "./naming";
-import { findTurns, reconstructSolve, turnErrors } from "./reconstruct";
+import { findTurns, reconstructSolve, streamTurns, turnErrors } from "./reconstruct";
 import { unpackClip, type Reading } from "./readings";
 import { simulateMoves, simulateReadings, turnsByCentre } from "./simulate";
-import { tidyTurns } from "./search";
+import { SETTINGS, search, stateKey, tidyTurns, type FaceTurn } from "./search";
 import { scrambleToFacelets } from "../cube/cube";
 import { parseMoves, recentre } from "../cube/moves";
 import solve1 from "../fixtures/readings/solve-1.json";
 import solve2 from "../fixtures/readings/solve-2.json";
+import solve3at60 from "../fixtures/readings/solve-3-60.json";
 import solve9 from "../fixtures/readings/solve-9.json";
 
 const clip2 = unpackClip(solve2);
@@ -94,6 +95,38 @@ describe("findTurns", () => {
     expect(turnErrors(of("R U F"), of("R F"))).toBe(1);
     expect(turnErrors(of("R U"), of("R U'"))).toBe(1);
   });
+});
+
+describe("streamTurns", () => {
+  it("takes a solve one reading at a time and finds the same turns as the whole clip", () => {
+    const clip = unpackClip(solve3at60);
+    const stream = streamTurns(clip.scramble, { expectSolved: true });
+    for (const reading of clip.readings) stream.push(reading);
+    const streamed = stream.finish();
+    expect(streamed).toEqual(findTurns(clip.readings, clip.scramble, { expectSolved: true }));
+    expect(streamed.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(streamed.turns, solve3at60.turns as FaceTurn[])).toBe(0);
+  }, 120_000);
+
+  it("recovers the end of a solve from solved when the forward search alone loses it", () => {
+    const start = recentre(scrambleToFacelets(SOLVE_SCRAMBLE));
+    const end = SOLVE_TURNS.at(-1)!.at + 1000;
+    const readings = simulateReadings({ start, turns: SOLVE_TURNS, end, fps: 30, wrong: 0.05, hidden: 0.1, seed: 6 });
+    const onlyBottom = readings.map((r) =>
+      r.at >= end - 4000 && r.at < end - 1000 ? { ...r, present: Float32Array.from([0, 0, 0, 1, 0, 0]) } : r,
+    );
+    const solved = stateKey(recentre(scrambleToFacelets("")));
+    for (const beam of [SETTINGS.beam, SETTINGS.beam * 2]) {
+      expect(
+        search(onlyBottom, start, { ...SETTINGS, beam })
+          .steps.at(-1)!
+          .states.has(solved),
+      ).toBe(false);
+    }
+    const found = findTurns(onlyBottom, SOLVE_SCRAMBLE, { expectSolved: true });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(found.turns, SOLVE_TURNS)).toBe(0);
+  }, 60_000);
 });
 
 describe("reconstructSolve", () => {
