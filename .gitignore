@@ -3,3 +3,9 @@ dist/
 .env
 .DS_Store
 *.tsbuildinfo
+clips/
+*.onnx
+*.mp4
+*.mov
+*.webm
+__pycache__/

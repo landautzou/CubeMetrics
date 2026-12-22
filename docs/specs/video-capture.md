@@ -1,6 +1,6 @@
 # Spec: video capture for solve reconstruction (phase 1 of 3)
 
-Status: phase 1 implemented, with the camera panel rebuilt to the chosen layout (right column above the net, status over the feed, camera on at load, upload from the ☰ menu); phases 2 and 3 not started.
+Status: phase 1 implemented, with the camera panel rebuilt to the chosen layout (right column above the net, status over the feed, camera on at load, upload from the ☰ menu); phases 2 and 3 are specified in [cube-tracking.md](cube-tracking.md) and not started.
 
 ## Goal
 

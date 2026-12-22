@@ -25,23 +25,27 @@ Node 24 (see `.nvmrc`).
 
 Everything lives in `src/`, one folder per concern. Tests sit next to the code they test.
 
-| Folder          | Holds                                                                                                                                                                                            | May import     |
-| --------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
-| `src/timer/`    | Timer state machine and its view. Pure.                                                                                                                                                          | domain folders |
-| `src/cube/`     | Cube model: scramble to facelets. Pure.                                                                                                                                                          | domain folders |
-| `src/stats/`    | Solves, penalties, averages, rounds, personal bests, time formatting, list query. Pure.                                                                                                          | domain folders |
-| `src/settings/` | Setting definitions, defaults, themes, validation. Pure.                                                                                                                                         | domain folders |
-| `src/formats/`  | csTimer and CSV file formats, round-stats text, export filenames. Pure.                                                                                                                          | domain folders |
-| `src/video/`    | Frame-rate measurement and the 30 / 60 fps standard for captured footage. Pure.                                                                                                                  | domain folders |
-| `src/storage/`  | The `SolveStore` contract, moving old local-storage solves, the saved-video limit, persistence check, and the in-memory store tests use. Pure.                                                   | domain folders |
-| `src/platform/` | The `Platform` contract and `createBrowserPlatform()`: clock, storage, scrambles, speech, download, clipboard, fullscreen, camera, video files, recording, and the IndexedDB + OPFS solve store. | domain folders |
-| `src/viz/`      | React components that draw what they are given.                                                                                                                                                  | domain folders |
-| `src/app/`      | Screen composition, hooks, saved data (`savedData.ts`), key handling, what the camera panel shows (`cameraView.ts`), fonts.                                                                      | anything       |
-| `src/fixtures/` | Test data copied from csTimer.                                                                                                                                                                   | —              |
-| `src/main.tsx`  | Entry file: creates the browser platform and renders the screen.                                                                                                                                 | anything       |
-| `lint/`         | The local oxlint plugin that enforces this layout, and its tests.                                                                                                                                | —              |
+| Folder              | Holds                                                                                                                                                                                            | May import     |
+| ------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------- |
+| `src/timer/`        | Timer state machine and its view. Pure.                                                                                                                                                          | domain folders |
+| `src/cube/`         | Cube model: every face, wide, slice and rotation move, pasted-move parsing, recentring, scramble to facelets. Pure.                                                                              | domain folders |
+| `src/stats/`        | Solves, penalties, averages, rounds, personal bests, time formatting, list query. Pure.                                                                                                          | domain folders |
+| `src/settings/`     | Setting definitions, defaults, themes, validation. Pure.                                                                                                                                         | domain folders |
+| `src/formats/`      | csTimer and CSV file formats, round-stats text, export filenames. Pure.                                                                                                                          | domain folders |
+| `src/video/`        | Frame-rate measurement and the 30 / 60 fps standard for captured footage. Pure.                                                                                                                  | domain folders |
+| `src/storage/`      | The `SolveStore` contract, moving old local-storage solves, the saved-video limit, persistence check, and the in-memory store tests use. Pure.                                                   | domain folders |
+| `src/tracking/`     | Recorded sticker readings and the move search that turns them into a solve's moves. Pure.                                                                                                        | domain folders |
+| `src/platform/`     | The `Platform` contract and `createBrowserPlatform()`: clock, storage, scrambles, speech, download, clipboard, fullscreen, camera, video files, recording, and the IndexedDB + OPFS solve store. | domain folders |
+| `src/viz/`          | React components that draw what they are given.                                                                                                                                                  | domain folders |
+| `src/app/`          | Screen composition, hooks, saved data (`savedData.ts`), key handling, what the camera panel shows (`cameraView.ts`), fonts.                                                                      | anything       |
+| `src/fixtures/`     | Test data copied from csTimer, and sticker readings recorded from the owner's clips (numbers only, no pictures).                                                                                 | —              |
+| `src/main.tsx`      | Entry file: creates the browser platform and renders the screen.                                                                                                                                 | anything       |
+| `lint/`             | The local oxlint plugin that enforces this layout, and its tests.                                                                                                                                | —              |
+| `tools/readings/`   | Offline Python script that records a clip's sticker readings with cubevision v7 (models not in this repo).                                                                                       | —              |
+| `tools/algorithms/` | Node script that fetches J Perm's OLL and PLL lists from jperm.net into `clips/` (kept out of git).                                                                                              | —              |
+| `tools/training/`   | Offline pipeline that labels frames of exactly recovered solves and fine-tunes a copy of the reader on them, judged on a held-back solve. Everything it writes stays in `clips/`.                | —              |
 
-The domain folders are `timer`, `cube`, `stats`, `settings`, `formats`, `video` and `storage`.
+The domain folders are `timer`, `cube`, `stats`, `settings`, `formats`, `video`, `storage` and `tracking`.
 
 ## Enforced rules
 

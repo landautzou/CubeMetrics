@@ -1,0 +1,133 @@
+import { CAMERA, learnCamera, nameMoves, type NamedMove } from "./naming";
+import { findTurns } from "./reconstruct";
+import { unpackClip, type Reading } from "./readings";
+import { simulateMoves } from "./simulate";
+import type { FaceTurn } from "./search";
+import { scrambleToFacelets } from "../cube/cube";
+import { MOVES, applyMoves, parseMoves, recentre, type Move } from "../cube/moves";
+import solve2 from "../fixtures/readings/solve-2.json";
+
+const SOLVED = scrambleToFacelets("");
+
+const namesOf = ([turns, readings]: readonly [FaceTurn[], Reading[]]) => nameMoves(turns, readings).map((m) => m.move);
+
+const withoutPose = ([turns, readings]: readonly [FaceTurn[], Reading[]]): [FaceTurn[], Reading[]] => [
+  turns,
+  readings.map((r) => ({ ...r, pose: new Float32Array(9) })),
+];
+
+describe("nameMoves", () => {
+  it.each([
+    ["r U r'", "r U r'"],
+    ["L x U", "L x U"],
+    ["M U M'", "M U M'"],
+    ["R L' U", "R L' U"],
+    ["y R U R'", "y R U R'"],
+    ["u R E2 S' U z f", "u R E2 S' U z f"],
+  ])("names %s as it was made", (made, expected) => {
+    expect(namesOf(simulateMoves(made, { pauseMs: 400 }))).toEqual(parseMoves(expected));
+  });
+
+  it("marks every move it can see clearly as sure", () => {
+    const [turns, readings] = simulateMoves("r U M' y R", { pauseMs: 400 });
+    expect(nameMoves(turns, readings).every((m) => m.sure)).toBe(true);
+  });
+
+  it("gives each move the time it was made", () => {
+    const [turns, readings] = simulateMoves("R y U", { pauseMs: 400 });
+    const times = nameMoves(turns, readings).map((m) => m.at);
+    expect(times[0]).toBeCloseTo(500, -2);
+    expect(times[1]).toBeCloseTo(900, -2);
+    expect(times[2]).toBeCloseTo(1300, -2);
+  });
+
+  it("names the moves after the hold the solve starts in", () => {
+    const [turns, readings] = simulateMoves("R U", { pauseMs: 400, startHold: parseMoves("z y") });
+    expect(nameMoves(turns, readings, { startHold: parseMoves("z y") }).map((m) => m.move)).toEqual(parseMoves("R U"));
+  });
+
+  it("never changes the cube by naming it", () => {
+    const clip = unpackClip(solve2);
+    const { turns } = findTurns(clip.readings, clip.scramble, { expectSolved: true });
+    const named = nameMoves(turns, clip.readings).map((m) => m.move);
+    expect(recentre(applyMoves(scrambleToFacelets(clip.scramble), named))).toBe(SOLVED);
+  }, 60_000);
+
+  it("uses a known algorithm to choose between names, and marks it unsure", () => {
+    const [turns, readings] = withoutPose(simulateMoves("x R2 F R F' R U2 r' U r U2", { pauseMs: 150 }));
+    const named = nameMoves(turns, readings, { algorithms: ["x R2 F R F' R U2 r' U r U2"] });
+    expect(named.map((m) => m.move)).toEqual(parseMoves("x R2 F R F' R U2 r' U r U2"));
+    expect(named.filter((m) => m.move.startsWith("r")).every((m) => !m.sure)).toBe(true);
+  });
+
+  it("never lets an algorithm change which layers turned", () => {
+    const [turns, readings] = simulateMoves("R U R' U'", { pauseMs: 400 });
+    const named = nameMoves(turns, readings, { algorithms: ["R U R' U2"] });
+    expect(named.map((m) => m.move)).toEqual(parseMoves("R U R' U'"));
+  });
+
+  it("never lets an algorithm override names the video shows clearly", () => {
+    const [turns, readings] = simulateMoves("L' U L", { pauseMs: 400 });
+    const named = nameMoves(turns, readings, { algorithms: ["r' U r"] });
+    expect(named.map((m) => m.move)).toEqual(parseMoves("L' U L"));
+  });
+
+  it("marks a name it cannot tell as unsure", () => {
+    const [turns, readings] = withoutPose(simulateMoves("r U", { pauseMs: 400 }));
+    expect(nameMoves(turns, readings).some((m) => !m.sure)).toBe(true);
+  });
+});
+
+describe("nameMoves keeps the cube as it was made", () => {
+  const cubeOf = (moves: readonly Move[]) => recentre(applyMoves(SOLVED, moves));
+  const named = (moves: readonly NamedMove[]) => cubeOf(moves.map((m) => m.move));
+
+  it("never pairs a slice's layers across a turn on another axis", () => {
+    const [, readings] = simulateMoves("M", { pauseMs: 400 });
+    const turns: FaceTurn[] = [
+      { face: "R", quarters: 1, at: 440 },
+      { face: "U", quarters: 1, at: 500 },
+      { face: "L", quarters: 3, at: 560 },
+    ];
+    expect(named(nameMoves(turns, readings))).toBe(cubeOf(parseMoves("R U L'")));
+  });
+
+  it.each(["U y U", "U y' U'", "U2 y U2", "R x' R"])("keeps the turns on either side of a rotation in %s", (made) => {
+    expect(namesOf(simulateMoves(made, { pauseMs: 400 }))).toEqual(parseMoves(made));
+  });
+
+  it.each(["R L R'", "R L R", "U D U"])("keeps same-face turns made far apart in %s", (made) => {
+    expect(namesOf(simulateMoves(made, { pauseMs: 1500 }))).toEqual(parseMoves(made));
+  });
+
+  it("never changes the cube, over random moves of every kind", () => {
+    let seed = 7;
+    const next = () => {
+      seed = (seed * 1103515245 + 12345) % 2147483648;
+      return seed / 2147483648;
+    };
+    for (let round = 0; round < 24; round++) {
+      const made = Array.from({ length: 8 }, () => MOVES[Math.floor(next() * MOVES.length)]!).join(" ");
+      const [turns, readings] = simulateMoves(made, { pauseMs: round % 2 === 0 ? 400 : 150 });
+      const options = round % 3 === 0 ? { algorithms: [made, "R U R' U'"] } : {};
+      expect(named(nameMoves(turns, readings, options))).toBe(cubeOf(parseMoves(made)));
+      expect(named(nameMoves(...withoutPose([turns, readings])))).toBe(cubeOf(parseMoves(made)));
+    }
+  }, 60_000);
+});
+
+describe("learnCamera", () => {
+  it("learns where the camera looks from from a clip whose moves are known", () => {
+    const [c, s] = [Math.cos(0.5), Math.sin(0.5)];
+    const turn = [c, 0, s, 0, 1, 0, -s, 0, c];
+    const matrix = CAMERA.matrix.map((_, i) =>
+      [0, 1, 2].reduce((sum, k) => sum + turn[3 * Math.floor(i / 3) + k]! * CAMERA.matrix[3 * k + (i % 3)]!, 0),
+    );
+    const tilted = { ...CAMERA, matrix };
+    const known = "R y U x' F z L y' B";
+    const [knownTurns, knownReadings] = simulateMoves(known, { pauseMs: 400, camera: tilted });
+    const camera = learnCamera(knownReadings, knownTurns, parseMoves(known));
+    const [turns, readings] = simulateMoves("y R x U", { pauseMs: 400, camera: tilted });
+    expect(nameMoves(turns, readings, { camera }).map((m) => m.move)).toEqual(parseMoves("y R x U"));
+  });
+});

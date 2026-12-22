@@ -1,0 +1,96 @@
+import { findTurns, turnErrors } from "./reconstruct";
+import { unpackClip, type Reading } from "./readings";
+import { simulateReadings, turnsByCentre } from "./simulate";
+import { tidyTurns } from "./search";
+import { scrambleToFacelets } from "../cube/cube";
+import { parseMoves, recentre } from "../cube/moves";
+import solve1 from "../fixtures/readings/solve-1.json";
+import solve2 from "../fixtures/readings/solve-2.json";
+import solve9 from "../fixtures/readings/solve-9.json";
+
+const clip2 = unpackClip(solve2);
+const SOLVE_SCRAMBLE = clip2.scramble;
+const SOLVE_TURNS = turnsByCentre(SOLVE_SCRAMBLE, [...clip2.startHold, ...clip2.moves]);
+const SOLVE_READINGS = simulateReadings({
+  start: recentre(scrambleToFacelets(SOLVE_SCRAMBLE)),
+  turns: SOLVE_TURNS,
+  end: SOLVE_TURNS.at(-1)!.at + 1000,
+  fps: 30,
+  wrong: 0.05,
+  hidden: 0.1,
+  seed: 4,
+});
+
+const blindFrom = (readings: Reading[], from: number): Reading[] =>
+  readings.map((r) => (r.at < from ? r : { ...r, present: new Float32Array(6) }));
+
+describe("findTurns", () => {
+  it("joins both ends of a simulated solve that ends solved", () => {
+    const found = findTurns(SOLVE_READINGS, SOLVE_SCRAMBLE, { expectSolved: true });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(found.turns, SOLVE_TURNS)).toBe(0);
+  });
+
+  it("gives joined turns the time of the frame after them", () => {
+    const found = tidyTurns(findTurns(SOLVE_READINGS, SOLVE_SCRAMBLE, { expectSolved: true }).turns);
+    const truth = tidyTurns(SOLVE_TURNS);
+    const late = found.filter((turn, i) => Math.abs(turn.at - truth[i]!.at) > 150);
+    expect(late).toEqual([]);
+  });
+
+  it("does not force an ending on a solve that was cut short", () => {
+    const cut = clip2.readings.filter((r) => r.at < clip2.readings.at(-1)!.at - 5000);
+    expect(findTurns(cut, clip2.scramble, { expectSolved: true }).outcome.kind).not.toBe("full");
+  }, 60_000);
+
+  it.each([1, 2, 3])(
+    "does not call a solve full when the video stops %i turns before solved",
+    (short) => {
+      const { turns } = findTurns(clip2.readings, clip2.scramble, { expectSolved: true });
+      const stop = tidyTurns(turns).at(-short)!.at - 100;
+      const cut = clip2.readings.filter((r) => r.at < stop);
+      expect(findTurns(cut, clip2.scramble, { expectSolved: true }).outcome.kind).not.toBe("full");
+    },
+    120_000,
+  );
+
+  it("says a scramble missing its last move does not fit", () => {
+    const missing = parseMoves(clip2.scramble).slice(0, -1).join(" ");
+    expect(findTurns(clip2.readings, missing, { expectSolved: true }).outcome.kind).toBe("noFit");
+  }, 60_000);
+
+  it.each([
+    ["solve-1", solve1],
+    ["solve-2", solve2],
+  ])(
+    "says the wrong scramble does not fit %s",
+    (_, raw) => {
+      const clip = unpackClip(raw);
+      const found = findTurns(clip.readings, "R U F2 D' L B2 U' R2", { expectSolved: true });
+      expect(found.outcome.kind).toBe("noFit");
+      expect(found.turns).toEqual([]);
+    },
+    60_000,
+  );
+
+  it("keeps the part before the picture is lost", () => {
+    const found = findTurns(blindFrom(SOLVE_READINGS, 9000), SOLVE_SCRAMBLE, { expectSolved: false });
+    expect(found.outcome.kind).toBe("partial");
+    expect(found.outcome.kind === "partial" && Math.abs(found.outcome.until - 9000)).toBeLessThanOrEqual(1000);
+    expect(found.turns.filter((t) => t.at > 9000)).toEqual([]);
+  });
+
+  it("searches wider when the first search does not recover the whole solve", () => {
+    const clip = unpackClip(solve9);
+    const found = findTurns(clip.readings, clip.scramble, { expectSolved: true });
+    expect(found.outcome).toEqual({ kind: "full" });
+  }, 120_000);
+
+  it("counts turn errors as the edit distance between tidied turns", () => {
+    const of = (moves: string) => turnsByCentre("", parseMoves(moves));
+    expect(turnErrors(of("R U R'"), of("R U R'"))).toBe(0);
+    expect(turnErrors(of("R U U' R"), of("R2"))).toBe(0);
+    expect(turnErrors(of("R U F"), of("R F"))).toBe(1);
+    expect(turnErrors(of("R U"), of("R U'"))).toBe(1);
+  });
+});

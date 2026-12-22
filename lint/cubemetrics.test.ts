@@ -77,9 +77,16 @@ describe("cubemetrics/layering", () => {
         'export { openCamera } from "../platform/browser";\nexport const r = import("react");\n',
     });
     expect(findings.map((f) => f.message)).toEqual([
-      expect.stringMatching(/^video\/ is pure logic and must not import from platform\/.*\(timer, .*video, storage\)/),
+      expect.stringMatching(
+        /^video\/ is pure logic and must not import from platform\/.*\(timer, .*video, storage, tracking\)/,
+      ),
       expect.stringMatching(/^video\/ is pure logic and must not import react/),
     ]);
+  });
+
+  it("flags tracking importing browser glue, since the move search is a domain folder", () => {
+    const [f] = lint({ "src/tracking/search.ts": 'export { createBrowserPlatform } from "../platform/browser";\n' });
+    expect(f!.message).toMatch(/^tracking\/ is pure logic and must not import from platform\//);
   });
 
   it("flags storage importing browser glue, since the solve store's logic is a domain folder", () => {

@@ -1,6 +1,7 @@
 import { cube3x3x3 } from "cubing/puzzles";
 import type { KPuzzle } from "cubing/kpuzzle";
 import { scrambleToFacelets } from "./cube";
+import { MOVES, applyMoves } from "./moves";
 import realScrambles from "../fixtures/cstimer-scrambles.json";
 
 const EDGES: [string, number[]][] = [
@@ -16,6 +17,14 @@ const EDGES: [string, number[]][] = [
   ["FL", [21, 41]],
   ["BR", [48, 14]],
   ["BL", [50, 39]],
+];
+const CENTRES: [string, number][] = [
+  ["U", 4],
+  ["L", 40],
+  ["F", 22],
+  ["R", 13],
+  ["B", 49],
+  ["D", 31],
 ];
 const CORNERS: [string, number[]][] = [
   ["UFR", [8, 20, 9]],
@@ -36,7 +45,8 @@ beforeAll(async () => {
 function cubingFacelets(scramble: string): string {
   const data = kpuzzle.defaultPattern().applyAlg(scramble).patternData;
   const out: string[] = Array(54).fill("?");
-  "URFDLB".split("").forEach((face, i) => (out[i * 9 + 4] = face));
+  const centres = data["CENTERS"]!.pieces;
+  CENTRES.forEach(([, facelet], slot) => (out[facelet] = CENTRES[centres[slot]!]![0]));
   for (const [orbit, slots] of [
     ["EDGES", EDGES],
     ["CORNERS", CORNERS],
@@ -75,5 +85,16 @@ describe("scrambleToFacelets on whole scrambles", () => {
 
   it.each(realScrambles as string[])("matches cubing.js for cstimer scramble %s", (scramble) => {
     expect(scrambleToFacelets(scramble)).toBe(cubingFacelets(scramble));
+  });
+});
+
+describe("applyMoves against cubing.js", () => {
+  it.each(MOVES)("matches cubing.js for %s", (move) => {
+    expect(applyMoves(scrambleToFacelets(""), [move])).toBe(cubingFacelets(move));
+  });
+
+  it("matches cubing.js for a mix of every kind of move", () => {
+    const alg = "x R2 F R F' R U2 r' U r U2 M' E S2 y' d l' b2 z f' u";
+    expect(applyMoves(scrambleToFacelets(""), alg.split(" ") as never)).toBe(cubingFacelets(alg));
   });
 });

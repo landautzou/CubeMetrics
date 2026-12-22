@@ -379,7 +379,11 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
+.cm-cam-pill[role="status"] {
+  flex: none;
+}
 .cm-cam-source {
+  display: block;
   min-width: 0;
 }
 .cm-cam-dot {

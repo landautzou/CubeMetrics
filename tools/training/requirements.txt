@@ -1,0 +1,5 @@
+onnx==1.24.0
+onnx2torch==1.5.15
+onnxruntime==1.32.0
+opencv-python-headless==5.1.0.95
+numpy==2.5.5
