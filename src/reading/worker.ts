@@ -1,0 +1,142 @@
+import * as ort from "onnxruntime-web/webgpu";
+import type { Reading } from "../tracking/readings";
+import { combine } from "./combine";
+import { DETECTOR_SIZE, READER_SIZE, readerViews } from "./crop";
+import { findBoxes, type Box, type Detection, type Look } from "./finder";
+import { createCropper, type Crop, type Cropper } from "./gpu";
+import type { FromReader, ToReader } from "./protocol";
+
+const BATCH = 8;
+const CATCH_UP = 24;
+
+const scope = self as unknown as {
+  onmessage: ((event: MessageEvent<ToReader>) => void) | null;
+  postMessage: (message: FromReader, transfer?: Transferable[]) => void;
+};
+
+interface Pipeline {
+  cropper: Cropper;
+  reader: ort.InferenceSession;
+  detector: ort.InferenceSession;
+}
+
+interface Waiting {
+  texture: GPUTexture;
+  at: number;
+}
+
+const fail = (error: unknown) =>
+  scope.postMessage({ type: "failed", reason: error instanceof Error ? error.message : String(error) });
+
+async function run(session: ort.InferenceSession, input: GPUBuffer, count: number, out: number) {
+  const image = ort.Tensor.fromGpuBuffer(input, { dataType: "float32", dims: [count, 3, out, out] });
+  const outputs = await session.run({ image });
+  image.dispose();
+  return (name: string) => outputs[name]!.data as Float32Array;
+}
+
+async function open(readerModel: ArrayBuffer, detectorModel: ArrayBuffer): Promise<Pipeline> {
+  if (!navigator.gpu) throw new Error("This browser cannot reach a graphics card (no WebGPU).");
+  ort.env.wasm.numThreads = 1;
+  ort.env.webgpu.powerPreference = "high-performance";
+  const options = { executionProviders: [{ name: "webgpu", preferredLayout: "NHWC" } as const] };
+  const reader = await ort.InferenceSession.create(new Uint8Array(readerModel), options);
+  const detector = await ort.InferenceSession.create(new Uint8Array(detectorModel), options);
+  const device = await ort.env.webgpu.device;
+  device.lost.then((info) => fail(`The graphics card was lost: ${info.message}`));
+  const pipeline = { cropper: createCropper(device), reader, detector };
+  const frame = new VideoFrame(new Uint8Array(640 * 480 * 4), {
+    format: "RGBA",
+    codedWidth: 640,
+    codedHeight: 480,
+    timestamp: 0,
+  });
+  const blank = pipeline.cropper.store(frame);
+  frame.close();
+  const warm = (session: ort.InferenceSession, count: number, out: number) => {
+    const crops = Array(count).fill({ texture: blank, view: { cx: 320, cy: 240, size: 200, out, tilt: 0 } });
+    return run(session, pipeline.cropper.crop(crops, out), count, out);
+  };
+  for (const frames of [1, BATCH - 1, BATCH, CATCH_UP]) await warm(detector, frames, DETECTOR_SIZE);
+  for (const frames of [BATCH, CATCH_UP]) await warm(reader, 3 * frames, READER_SIZE);
+  pipeline.cropper.release(blank);
+  scope.postMessage({
+    type: "ready",
+    adapter: [device.adapterInfo.vendor, device.adapterInfo.architecture, device.adapterInfo.description]
+      .filter(Boolean)
+      .join(" "),
+  });
+  return pipeline;
+}
+
+async function readBatch({ cropper, reader, detector }: Pipeline, batch: Waiting[], last: Box | null) {
+  const size = { width: batch[0]!.texture.width, height: batch[0]!.texture.height };
+  const detect = async (looks: readonly Look[]): Promise<Detection[]> => {
+    const crops = looks.map(({ frame, view }) => ({ texture: batch[frame]!.texture, view }));
+    const output = await run(detector, cropper.crop(crops, DETECTOR_SIZE), crops.length, DETECTOR_SIZE);
+    const box = output("box");
+    const score = output("score");
+    return looks.map((_, i) => ({
+      box: [box[4 * i]!, box[4 * i + 1]!, box[4 * i + 2]!, box[4 * i + 3]!],
+      score: score[i]!,
+    }));
+  };
+  const boxes = await findBoxes(batch.length, last, size, detect);
+  const found = batch.flatMap((waiting, frame) => (boxes[frame] ? [{ waiting, box: boxes[frame] }] : []));
+  if (found.length === 0) return { readings: [], last: null };
+  const crops: Crop[] = found.flatMap(({ waiting, box }) =>
+    readerViews(box).map((view) => ({ texture: waiting.texture, view })),
+  );
+  const output = await run(reader, cropper.crop(crops, READER_SIZE), crops.length, READER_SIZE);
+  const outputs = { present: output("present"), stickers: output("stickers"), orientation: output("orientation") };
+  const readings: Reading[] = found.map(({ waiting }, k) => ({ at: waiting.at, ...combine(outputs, k) }));
+  return { readings, last: found.at(-1)!.box };
+}
+
+let pipeline: Promise<Pipeline> | null = null;
+let last: Box | null = null;
+let busy = false;
+let finishing = false;
+const queue: Waiting[] = [];
+
+async function pump(ready: Pipeline) {
+  if (busy) return;
+  busy = true;
+  try {
+    while (queue.length >= BATCH || (finishing && queue.length > 0)) {
+      const batch = queue.splice(0, CATCH_UP);
+      const started = performance.now();
+      const read = await readBatch(ready, batch, last);
+      const gpuMs = performance.now() - started;
+      last = read.last;
+      batch.forEach(({ texture }) => ready.cropper.release(texture));
+      const transfer = read.readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer]);
+      scope.postMessage({ type: "readings", readings: read.readings, lag: queue.length, gpuMs }, transfer);
+    }
+    if (finishing) {
+      finishing = false;
+      scope.postMessage({ type: "finished" });
+    }
+  } catch (error) {
+    fail(error);
+  } finally {
+    busy = false;
+  }
+}
+
+scope.onmessage = async ({ data }) => {
+  if (data.type === "start") {
+    pipeline = open(data.reader, data.detector);
+    pipeline.catch(fail);
+    return;
+  }
+  const ready = pipeline && (await pipeline.catch(() => null));
+  if (data.type === "frame") {
+    if (ready) queue.push({ texture: ready.cropper.store(data.frame), at: data.at });
+    data.frame.close();
+  } else {
+    finishing = true;
+  }
+  if (ready) void pump(ready);
+  else if (!pipeline) fail("The reader got a message before it was started.");
+};
