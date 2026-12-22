@@ -61,6 +61,10 @@ const PLACES = FACE_ORDER.flatMap((face) => {
 
 const INDEX = new Map(PLACES.map((p, i) => [key(p.pos, p.normal), i]));
 
+const CUBIES = new Map<string, number[]>();
+PLACES.forEach((p, i) => CUBIES.set(p.pos.join(","), [...(CUBIES.get(p.pos.join(",")) ?? []), i]));
+export const PIECES: readonly (readonly number[])[] = [...CUBIES.values()].filter((group) => group.length > 1);
+
 function quarterSources(layer: Layer): Uint8Array {
   const { face, depths } = LAYERS[layer];
   const axis = FACES[face].normal;
