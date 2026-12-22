@@ -22,6 +22,7 @@ import { useLibrary, useSolves } from "./useSolves";
 import { useNotices } from "./useNotices";
 import { useSavedVideo } from "./useSavedVideo";
 import type { Library } from "../storage/library";
+import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
 
 function startupNotices(library: Library, cameraOn: boolean): string[] {
   if (library.notices.length || !cameraOn || !library.store.videoProblem) return library.notices;
@@ -32,6 +33,44 @@ import { useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
 import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
+
+interface Review {
+  id: number;
+  videoId: string | undefined;
+  record: AnalysisRecord | null;
+  history: AnalysisRecord[];
+  video: string | null;
+}
+
+function useReview(
+  store: SolveStore,
+  openVideo: Platform["openVideoFile"],
+  solve: SavedSolve | undefined,
+  notify: (text: string) => void,
+): Review | null {
+  const [review, setReview] = useState<Review | null>(null);
+  const id = solve?.id;
+  const videoId = solve?.video?.id;
+  useEffect(() => {
+    if (id === undefined) return;
+    let live = true;
+    let release = () => {};
+    Promise.all([store.loadAnalysis(id), store.analyses(), videoId ? store.loadVideo(videoId) : null]).then(
+      ([record, history, blob]) => {
+        if (!live) return;
+        const opened = blob && videoId ? openVideo(new File([blob], videoId, { type: blob.type })) : null;
+        if (opened) release = opened.release;
+        setReview({ id, videoId, record, history, video: opened?.url ?? null });
+      },
+      () => live && notify("The solve's analysis could not be read."),
+    );
+    return () => {
+      live = false;
+      release();
+    };
+  }, [store, openVideo, id, videoId, notify]);
+  return review && review.id === id && review.videoId === videoId ? review : null;
+}
 
 type Dialog =
   { type: "solve"; index: number } | { type: "stats"; measure: Measure; start: number } | { type: "option" } | null;
@@ -189,6 +228,12 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     [solves, stats, search, sort, format],
   );
   const pbs = useMemo(() => personalBests(stats), [stats]);
+  const review = useReview(
+    store,
+    deps.openVideoFile,
+    dialog?.type === "solve" ? solves[dialog.index] : undefined,
+    notify,
+  );
 
   const openStats = (measure: Measure, which: "current" | "best") => {
     const round = findRound(stats, measure, which);
@@ -327,6 +372,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           number={dialog.index + 1}
           solve={solves[dialog.index]!}
           video={video.popup(solves[dialog.index]!, dialog.index + 1, () => setDialog(null))}
+          review={review && { ...review, algorithms: null, showCube: deps.showCube }}
           format={format}
           onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
           onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}

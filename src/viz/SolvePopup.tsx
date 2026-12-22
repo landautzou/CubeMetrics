@@ -1,6 +1,9 @@
 import { useRef } from "react";
 import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
 import { formatDate, formatSolve, type TimeFormat } from "../stats/format";
+import { Analysis, type AnalysisProps } from "./Analysis";
+
+export type PopupReview = Omit<AnalysisProps, "scramble">;
 
 export interface PopupVideo {
   size: string | null;
@@ -47,6 +50,7 @@ export function SolvePopup(props: {
   number: number;
   solve: Solve;
   video: PopupVideo;
+  review: PopupReview | null;
   format: TimeFormat;
   onPenalty: (p: Penalty) => void;
   onComment: (comment: string) => void;
@@ -61,9 +65,13 @@ export function SolvePopup(props: {
   const time = formatSolve(solve, format);
   const date = formatDate(solve.date);
   const algUrl = `https://alg.cubing.net/?setup=${encodeURIComponent(solve.scramble)}`;
+  const { review } = props;
+  const reviewed =
+    review !== null &&
+    (review.video !== null || (review.record !== null && review.record.moves.length + review.record.steps.length > 0));
   return (
     <div
-      className="cm-dialog cm-dialog-solve"
+      className={`cm-dialog cm-dialog-solve${reviewed ? " cm-dialog-review" : ""}`}
       role="dialog"
       aria-modal="true"
       aria-label={`Solves No. ${props.number}`}
@@ -147,6 +155,7 @@ export function SolvePopup(props: {
             </tr>
           </tbody>
         </table>
+        {reviewed && <Analysis {...review} scramble={solve.scramble} />}
       </div>
       <div className="cm-buttons">
         <input type="button" value="OK" onClick={props.onClose} />

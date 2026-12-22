@@ -28,6 +28,7 @@ async function setup(overrides: Partial<Platform> = {}, saved: Record<string, st
     toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
     openCamera: vi.fn<Platform["openCamera"]>(() => new Promise<MediaStream>(() => {})),
     openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release: () => {} })),
+    showCube: vi.fn<Platform["showCube"]>(() => () => {}),
     solveStore: memorySolveStore(),
     record: vi.fn<Platform["record"]>(() => ({
       stop: async () => new Blob([new Uint8Array(2_400_000)], { type: "video/webm" }),
@@ -570,6 +571,79 @@ describe("solve popup", () => {
     key("keyUp", 3_600);
     fireEvent.click(listRows()[0]!);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("solve analysis", () => {
+  const openRow = (n: number) => {
+    fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
+    return screen.getByRole("dialog", { name: `Solves No. ${n}` });
+  };
+  const analysed = (id: number, first: number, end: number) => ({
+    id,
+    solveStart: id * 60_000,
+    inspectionStart: null,
+    ms: end,
+    penalty: "OK" as const,
+    videoStart: null,
+    outcome: "full" as const,
+    colour: "U" as const,
+    moves: [
+      { move: "R", at: 400 },
+      { move: "U", at: first },
+    ],
+    steps: [
+      { name: "cross" as const, start: 0, first: 400, end: 2000, case: null, whole: null },
+      { name: "pll" as const, start: 2000, first, end, case: "PLL T", whole: null },
+    ],
+  });
+
+  async function twoAnalysed() {
+    const solveStore = memorySolveStore();
+    const solve = (id: number) => ({
+      id,
+      ms: 9_000,
+      penalty: "OK" as const,
+      scramble: `S${id}`,
+      date: 1_797_484_800 + id,
+    });
+    await solveStore.add(solve(1), analysed(1, 3_000, 4_400));
+    await solveStore.add(
+      { ...solve(2), video: { id: "solve-2", bytes: 3, type: "video/webm" } },
+      analysed(2, 2_800, 4_600),
+    );
+    await solveStore.saveVideo("solve-2", new Blob(["abc"], { type: "video/webm" }));
+    const release = vi.fn<() => void>();
+    const app = await setup({
+      solveStore,
+      openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release })),
+    });
+    return { ...app, release };
+  }
+
+  it("plays a solve's saved video with its steps under it, averaged over earlier solves", async () => {
+    const { release } = await twoAnalysed();
+    const popup = openRow(2);
+    expect(await within(popup).findByText("PLL T perm look: 0.80 | turn: 1.80")).toBeInTheDocument();
+    expect(within(popup).getByText("average: look: 1.00, turn 1.40 (1 solve)")).toBeInTheDocument();
+    expect(popup.querySelector("video")).toHaveAttribute("src", "blob:solve-2");
+    expect(within(popup).getByRole("slider", { name: "Turns per second" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("shows the steps without a video, and neither for a solve timed without the camera", async () => {
+    const { solve } = await twoAnalysed();
+    const first = openRow(1);
+    expect(await within(first).findByText("PLL T perm look: 1.00 | turn: 1.40")).toBeInTheDocument();
+    expect(first.querySelector("video")).toBeNull();
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    await screen.findByText("R U R' U'");
+    solve(1_000, 8_000);
+    const timed = openRow(3);
+    await act(async () => {});
+    expect(within(timed).queryByRole("list", { name: "Steps" })).toBeNull();
+    expect(within(timed).queryByRole("slider")).toBeNull();
   });
 });
 

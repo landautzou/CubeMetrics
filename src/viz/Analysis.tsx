@@ -1,0 +1,418 @@
+import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import type { AnalysisRecord, CaseKey, MoveEvent, StepRecord } from "../storage/solveStore";
+import type { StepName } from "../tracking/steps";
+import type { Face } from "../cube/moves";
+
+export interface CubeAnimation {
+  setup: string;
+  alg: string;
+  anchor: "start" | "end";
+  stickering: "OLL" | "F2L" | null;
+}
+
+export type ShowCube = (host: HTMLElement, cube: CubeAnimation) => () => void;
+
+export interface AnalysisProps {
+  record: AnalysisRecord | null;
+  history: readonly AnalysisRecord[];
+  scramble: string;
+  video: string | null;
+  algorithms: ReadonlyMap<CaseKey, string> | null;
+  showCube: ShowCube;
+}
+
+type Stage = "cross" | "f2l" | "oll" | "pll";
+
+const STEPS: Record<StepName, { title: string; short: string; stage: Stage }> = {
+  cross: { title: "Cross", short: "Cross", stage: "cross" },
+  "pair 1": { title: "Pair 1", short: "P1", stage: "f2l" },
+  "pair 2": { title: "Pair 2", short: "P2", stage: "f2l" },
+  "pair 3": { title: "Pair 3", short: "P3", stage: "f2l" },
+  "pair 4": { title: "Pair 4", short: "P4", stage: "f2l" },
+  edges: { title: "OLL edges", short: "EO", stage: "oll" },
+  oll: { title: "OLL", short: "OLL", stage: "oll" },
+  corners: { title: "PLL corners", short: "CP", stage: "pll" },
+  pll: { title: "PLL", short: "PLL", stage: "pll" },
+};
+
+const STAGES: { stage: Stage; label: string }[] = [
+  { stage: "cross", label: "Cross" },
+  { stage: "f2l", label: "F2L" },
+  { stage: "oll", label: "OLL" },
+  { stage: "pll", label: "PLL" },
+];
+
+const CASE_TITLES: [RegExp, (part: string) => string][] = [
+  [/^OCLL (.+)$/, (part) => `OLL corners ${part}`],
+  [/^EO (.+)$/, (part) => `OLL edges (${part})`],
+  [/^CPLL (.+)$/, (part) => `PLL corners (${part})`],
+  [/^EPLL (.+)$/, (part) => `PLL edges (${part} perm)`],
+  [/^PLL (?!skip$)(.+)$/, (part) => `PLL ${part} perm`],
+];
+
+function caseTitle(key: CaseKey): string {
+  for (const [pattern, title] of CASE_TITLES) {
+    const found = pattern.exec(key);
+    if (found) return title(found[1]!);
+  }
+  return key;
+}
+
+const isPair = (name: StepName) => name.startsWith("pair");
+
+function stepTitle(step: StepRecord): string {
+  if (step.case === null) return STEPS[step.name].title;
+  return isPair(step.name) ? `${STEPS[step.name].title} ${step.case}` : caseTitle(step.case);
+}
+
+const kind = (name: StepName) => (isPair(name) ? "pair" : name);
+
+function averageKey(name: StepName, key: CaseKey | null): string | null {
+  if (name === "cross") return "cross";
+  return key === null ? null : `${kind(name)} ${key}`;
+}
+
+const WHOLE_KIND: Partial<Record<StepName, StepName>> = { edges: "oll", corners: "pll" };
+
+interface Sum {
+  look: number;
+  turn: number;
+  count: number;
+}
+
+function averages(history: readonly AnalysisRecord[], before: number): Map<string, Sum> {
+  const sums = new Map<string, Sum>();
+  for (const solve of history) {
+    if (solve.solveStart >= before) continue;
+    for (const step of solve.steps) {
+      const key = averageKey(step.name, step.case);
+      if (key === null) continue;
+      const sum = sums.get(key) ?? { look: 0, turn: 0, count: 0 };
+      sum.look += step.first - step.start;
+      sum.turn += step.end - step.first;
+      sum.count++;
+      sums.set(key, sum);
+    }
+  }
+  return sums;
+}
+
+const seconds = (ms: number) => (ms / 1000).toFixed(2);
+const averageText = ({ look, turn, count }: Sum) =>
+  `average: look: ${seconds(look / count)}, turn ${seconds(turn / count)} (${count} solve${count === 1 ? "" : "s"})`;
+
+interface Split {
+  before: MoveEvent[];
+  moves: MoveEvent[];
+}
+
+function splitMoves(moves: readonly MoveEvent[], steps: readonly StepRecord[]): Split[] {
+  let i = 0;
+  return steps.map((step) => {
+    while (i < moves.length && moves[i]!.at < step.first) i++;
+    const from = i;
+    while (i < moves.length && moves[i]!.at <= step.end) i++;
+    return { before: moves.slice(0, from), moves: moves.slice(from, i) };
+  });
+}
+
+const OPPOSITE: Record<Face, Face> = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };
+const TO_TOP: Record<Face, string> = { U: "", D: "x2", F: "x", B: "x'", R: "z'", L: "z" };
+const text = (moves: readonly MoveEvent[]) => moves.map((m) => m.move).join(" ");
+
+function Cube({ cube, showCube }: { cube: CubeAnimation; showCube: ShowCube }) {
+  const host = useRef<HTMLDivElement>(null);
+  const { setup, alg, anchor, stickering } = cube;
+  useEffect(
+    () => showCube(host.current!, { setup, alg, anchor, stickering }),
+    [showCube, setup, alg, anchor, stickering],
+  );
+  return <div className="cm-cube" ref={host} />;
+}
+
+function Figure(props: { who: string; alg: string; cube: CubeAnimation; showCube: ShowCube }) {
+  return (
+    <figure className="cm-step-figure">
+      <Cube cube={props.cube} showCube={props.showCube} />
+      <figcaption>
+        <span className="cm-step-who">{props.who}</span> <span className="cm-step-alg">{props.alg}</span>
+      </figcaption>
+    </figure>
+  );
+}
+
+function StepRow(props: {
+  step: StepRecord;
+  split: Split;
+  sums: Map<string, Sum>;
+  scramble: string;
+  colour: Face | null;
+  algorithms: ReadonlyMap<CaseKey, string> | null;
+  showCube: ShowCube;
+}) {
+  const { step, split, sums } = props;
+  const key = averageKey(step.name, step.case);
+  const average = key === null ? undefined : sums.get(key);
+  const wholeKind = WHOLE_KIND[step.name];
+  const whole = wholeKind && step.whole !== null ? sums.get(`${wholeKind} ${step.whole}`) : undefined;
+  const animated = (isPair(step.name) || step.name === "oll") && step.case !== "OLL skip" && split.moves.length > 0;
+  const reference = animated && step.case !== null ? props.algorithms?.get(step.case) : undefined;
+  const stickering = step.name === "oll" ? "OLL" : "F2L";
+  return (
+    <li className={`cm-step cm-stage-${STEPS[step.name].stage}`}>
+      <div className="cm-step-line">
+        {stepTitle(step)} look: {seconds(step.first - step.start)} | turn: {seconds(step.end - step.first)}
+      </div>
+      {average && <div className="cm-step-line cm-step-average">{averageText(average)}</div>}
+      {whole && (
+        <div className="cm-step-line cm-step-average">
+          one-look {caseTitle(step.whole!)} {averageText(whole)}
+        </div>
+      )}
+      {animated && (
+        <div className="cm-step-cubes">
+          <Figure
+            who="yours"
+            alg={text(split.moves)}
+            cube={{
+              setup: [props.scramble, text(split.before)].filter(Boolean).join(" "),
+              alg: text(split.moves),
+              anchor: "start",
+              stickering: null,
+            }}
+            showCube={props.showCube}
+          />
+          {reference && (
+            <Figure
+              who="J Perm"
+              alg={reference}
+              cube={{
+                setup: props.colour ? TO_TOP[OPPOSITE[props.colour]] : "",
+                alg: reference,
+                anchor: "end",
+                stickering,
+              }}
+              showCube={props.showCube}
+            />
+          )}
+        </div>
+      )}
+    </li>
+  );
+}
+
+const W = 760;
+const LEFT = 30;
+const RIGHT = 8;
+const TOP = 18;
+const BOTTOM = 150;
+const H = 172;
+const SIGMA = 250;
+const SAMPLE = 20;
+const KICK = 500;
+
+const isTurn = (move: string) => !/^[xyz]/.test(move);
+
+function speed(turns: readonly number[], at: number): number {
+  let sum = 0;
+  for (const t of turns) {
+    const d = (at - t) / SIGMA;
+    if (d > -4 && d < 4) sum += Math.exp(-0.5 * d * d);
+  }
+  return (sum / (SIGMA * Math.sqrt(2 * Math.PI))) * 1000;
+}
+
+function Graph(props: { record: AnalysisRecord; now: number | null; onSeek: ((at: number) => void) | null }) {
+  const { record, now, onSeek } = props;
+  const [hover, setHover] = useState<number | null>(null);
+  const shape = useMemo(() => {
+    const { moves, steps } = record;
+    const t0 = Math.min(0, moves[0]?.at ?? 0, steps[0]?.start ?? 0);
+    const end = Math.max(record.ms, moves.at(-1)?.at ?? 0, steps.at(-1)?.end ?? 0);
+    const t1 = end > t0 ? end : t0 + 1000;
+    const turns = moves.filter((m) => isTurn(m.move)).map((m) => m.at);
+    const samples: [number, number][] = [];
+    for (let t = t0; t <= t1; t += SAMPLE) samples.push([t, speed(turns, t)]);
+    const top = Math.max(4, Math.ceil(Math.max(...samples.map(([, v]) => v)) / 2) * 2);
+    return { t0, t1, turns, samples, top };
+  }, [record]);
+  const { t0, t1, samples, top, turns } = shape;
+  const x = (t: number) => LEFT + ((t - t0) / (t1 - t0)) * (W - LEFT - RIGHT);
+  const y = (v: number) => BOTTOM - (v / top) * (BOTTOM - TOP);
+  const clampX = (value: number) => Math.min(W - RIGHT, Math.max(LEFT, value));
+  const timeAt = (clientX: number, svg: SVGSVGElement) => {
+    const box = svg.getBoundingClientRect();
+    const at = t0 + ((((clientX - box.left) / box.width) * W - LEFT) / (W - LEFT - RIGHT)) * (t1 - t0);
+    return Math.round(Math.min(t1, Math.max(t0, at)));
+  };
+  const line = samples.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  const yTicks = Array.from({ length: top / (top > 10 ? 5 : 2) + 1 }, (_, i) => i * (top > 10 ? 5 : 2));
+  const every = t1 - t0 > 12_000 ? 2000 : 1000;
+  const xTicks = Array.from(
+    { length: Math.floor(t1 / every) - Math.ceil(t0 / every) + 1 },
+    (_, i) => (Math.ceil(t0 / every) + i) * every,
+  );
+  const stages = STAGES.filter((s) => record.steps.some((step) => STEPS[step.name].stage === s.stage));
+  const hovered = hover === null ? null : record.steps.find((s) => hover >= s.start && hover <= s.end);
+  const pointer = (e: ReactPointerEvent<SVGSVGElement>) => setHover(timeAt(e.clientX, e.currentTarget));
+  return (
+    <div className="cm-graph">
+      <svg
+        viewBox={`0 0 ${W} ${H}`}
+        role="slider"
+        aria-label="Turns per second"
+        aria-valuemin={t0 / 1000}
+        aria-valuemax={t1 / 1000}
+        aria-valuenow={now === null ? undefined : now / 1000}
+        aria-valuetext={now === null ? undefined : `${seconds(now)} s`}
+        tabIndex={0}
+        onPointerMove={pointer}
+        onPointerLeave={() => setHover(null)}
+        onClick={(e) => onSeek?.(timeAt(e.clientX, e.currentTarget))}
+        onKeyDown={(e) => {
+          if (now === null || !onSeek || (e.key !== "ArrowLeft" && e.key !== "ArrowRight")) return;
+          e.preventDefault();
+          onSeek(Math.min(t1, Math.max(t0, now + (e.key === "ArrowLeft" ? -KICK : KICK))));
+        }}
+      >
+        {record.steps.map((step, i) => {
+          const left = x(step.start) + (i ? 1 : 0);
+          const width = Math.max(0, x(step.end) - x(step.start) - (i ? 1 : 0) - (i < record.steps.length - 1 ? 1 : 0));
+          const { short, stage } = STEPS[step.name];
+          return (
+            <g key={i} data-testid="band" className={`cm-band cm-stage-${stage}`}>
+              <title>{`${stepTitle(step)} ${seconds(step.start)} to ${seconds(step.end)} s`}</title>
+              <rect x={left} y={TOP} width={width} height={BOTTOM - TOP} />
+              <rect className="cm-band-edge" x={left} y={TOP} width={width} height={3} />
+              {width >= short.length * 6.5 + 4 && (
+                <text x={left + width / 2} y={TOP - 5} textAnchor="middle">
+                  {short}
+                </text>
+              )}
+            </g>
+          );
+        })}
+        {yTicks.map((v) => (
+          <g key={v} className="cm-grid">
+            <line x1={LEFT} x2={W - RIGHT} y1={y(v)} y2={y(v)} />
+            <text x={LEFT - 5} y={y(v) + 3.5} textAnchor="end">
+              {v}
+            </text>
+          </g>
+        ))}
+        {xTicks.map((t) => (
+          <text key={t} className="cm-axis" x={x(t)} y={H - 3} textAnchor="middle">
+            {t / 1000}s
+          </text>
+        ))}
+        {record.moves.map((m, i) => (
+          <line
+            key={i}
+            data-testid="move"
+            className={isTurn(m.move) ? "cm-move" : "cm-move cm-rotation"}
+            x1={x(m.at)}
+            x2={x(m.at)}
+            y1={BOTTOM + 1}
+            y2={BOTTOM + 8}
+          />
+        ))}
+        <path className="cm-speed" d={line} />
+        {hover !== null && <line className="cm-crosshair" x1={x(hover)} x2={x(hover)} y1={TOP} y2={BOTTOM} />}
+        {now !== null && (
+          <line
+            data-testid="playhead"
+            className="cm-playhead"
+            x1={clampX(x(now))}
+            x2={clampX(x(now))}
+            y1={TOP - 2}
+            y2={BOTTOM + 8}
+          />
+        )}
+      </svg>
+      {hover !== null && (
+        <div role="tooltip" className="cm-graph-tip" style={{ left: `${(x(hover) / W) * 100}%` }}>
+          <strong>{seconds(hover)} s</strong> {speed(turns, hover).toFixed(1)} turns/s
+          {hovered && <> · {stepTitle(hovered)}</>}
+        </div>
+      )}
+      <div className="cm-graph-legend">
+        {stages.map(({ stage, label }) => (
+          <span key={stage} className={`cm-stage-${stage}`}>
+            <i className="cm-swatch" /> {label}
+          </span>
+        ))}
+        <span className="cm-graph-note">turns per second, smoothed over about half a second</span>
+      </div>
+    </div>
+  );
+}
+
+export function Analysis(props: AnalysisProps) {
+  const { record, history, video } = props;
+  const player = useRef<HTMLVideoElement>(null);
+  const offset = record?.videoStart ?? 0;
+  const [now, setNow] = useState<number | null>(null);
+  const sums = useMemo(
+    () => (record ? averages(history, record.solveStart) : new Map<string, Sum>()),
+    [history, record],
+  );
+  const splits = useMemo(() => (record ? splitMoves(record.moves, record.steps) : []), [record]);
+
+  useEffect(() => {
+    const element = player.current;
+    if (!element) return;
+    let frame = 0;
+    const sync = () => setNow(Math.round(element.currentTime * 1000 + offset));
+    const tick = () => {
+      sync();
+      if (!element.paused && !element.ended) frame = requestAnimationFrame(tick);
+    };
+    const play = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(tick);
+    };
+    sync();
+    element.addEventListener("timeupdate", sync);
+    element.addEventListener("seeked", sync);
+    element.addEventListener("play", play);
+    return () => {
+      cancelAnimationFrame(frame);
+      element.removeEventListener("timeupdate", sync);
+      element.removeEventListener("seeked", sync);
+      element.removeEventListener("play", play);
+    };
+  }, [video, offset]);
+
+  const seek = (at: number) => {
+    const element = player.current;
+    if (!element) return;
+    element.currentTime = Math.max(0, (at - offset) / 1000);
+    setNow(at);
+  };
+  const drawn = record !== null && (record.moves.length > 0 || record.steps.length > 0);
+
+  return (
+    <div className="cm-analysis">
+      {video !== null && (
+        <video ref={player} className="cm-solve-player" src={video} controls muted playsInline preload="auto" />
+      )}
+      {drawn && <Graph record={record} now={video === null ? null : now} onSeek={video === null ? null : seek} />}
+      {record !== null && record.steps.length > 0 && (
+        <ol className="cm-steps" aria-label="Steps">
+          {record.steps.map((step, i) => (
+            <StepRow
+              key={i}
+              step={step}
+              split={splits[i]!}
+              sums={sums}
+              scramble={props.scramble}
+              colour={record.colour}
+              algorithms={props.algorithms}
+              showCube={props.showCube}
+            />
+          ))}
+        </ol>
+      )}
+    </div>
+  );
+}
