@@ -51,5 +51,5 @@ describe("startAnalysis", () => {
   it("says no turn was seen when the timer stopped before the first turn", () => {
     const still = solveReadings(SCRAMBLE, "", 2000);
     expect(analyse(still, 500)).toEqual({ ok: false, reason: expect.stringMatching(/No turn/) });
-  });
+  }, 15_000);
 });

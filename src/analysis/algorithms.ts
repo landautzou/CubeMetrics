@@ -2,7 +2,7 @@ import { parseMoves } from "../cube/moves";
 import type { CaseKey } from "../tracking/cases";
 
 export interface Algorithms {
-  byCase: Record<CaseKey, string>;
+  byCase: ReadonlyMap<CaseKey, string>;
   all: string[];
 }
 
@@ -56,7 +56,7 @@ function listed(raw: unknown): Listed[] | null {
 export function parseAlgorithms(raw: unknown): Algorithms | null {
   const cases = listed(raw);
   if (cases === null) return null;
-  const byCase: Record<CaseKey, string> = {};
-  for (const entry of cases) for (const key of keysOf(entry)) byCase[key] = entry.alg;
+  const byCase = new Map<CaseKey, string>();
+  for (const entry of cases) for (const key of keysOf(entry)) byCase.set(key, entry.alg);
   return { byCase, all: cases.map((entry) => entry.alg) };
 }

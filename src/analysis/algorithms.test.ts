@@ -41,7 +41,7 @@ const LIST = {
 describe("parseAlgorithms", () => {
   it("gives each case the key the step's case uses", () => {
     const { byCase } = parseAlgorithms(LIST)!;
-    expect(byCase).toEqual({
+    expect(Object.fromEntries(byCase)).toEqual({
       "EO dot": "F R U R' U' F' f R U R' U' f'",
       "EO line": "F R U R' U' F'",
       "EO L": "f R U R' U' f'",

@@ -687,6 +687,30 @@ describe("solve analysis", () => {
     expect(release).toHaveBeenCalledTimes(1);
   });
 
+  it("plays the J Perm algorithm for a step's case once the J Perm list is kept", async () => {
+    const solveStore = memorySolveStore();
+    const record = analysed(1, 3_000, 4_400);
+    await solveStore.add(
+      { id: 1, ms: 9_000, penalty: "OK", scramble: "S1", date: 1_797_484_801 },
+      { ...record, steps: [record.steps[0]!, { ...record.steps[1]!, name: "oll", case: "OLL 27" }] },
+    );
+    const list = { sets: [{ name: "OLL", cases: [{ name: "27", alg: "R U R' U R U2 R'" }] }] };
+    const analysis: AnalysisPlatform = {
+      problem: null,
+      files: {
+        read: async (file) => (file === "algorithms" ? new Blob([JSON.stringify(list)]) : null),
+        write: async () => {},
+      },
+      startReader: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      watchFrames: () => () => {},
+    };
+    await setup({ solveStore, analysis });
+    const popup = openRow(1);
+    expect(await within(popup).findByText("J Perm")).toBeInTheDocument();
+    expect(within(popup).getAllByText("R U R' U R U2 R'").length).toBeGreaterThan(0);
+  });
+
   it("shows the steps without a video, and neither for a solve timed without the camera", async () => {
     const { solve } = await twoAnalysed();
     const first = openRow(1);

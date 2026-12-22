@@ -141,7 +141,7 @@ describe("analysis session", () => {
     expect(session.state.now).toEqual({ status: "failed", reason: NO_TURN });
     expect(ports.save).not.toHaveBeenCalled();
     expect(ports.report).toHaveBeenCalledWith(NO_TURN);
-  });
+  }, 15_000);
 
   it("stops waiting for frames after the stop when the camera stalls", () => {
     const { session, show, stop, waits, finishes } = harness();

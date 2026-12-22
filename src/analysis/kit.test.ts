@@ -7,10 +7,8 @@ const LIST = { sets: [{ name: "PLL", cases: [{ name: "T", alg: "R U R' U' R' F R
 describe("checkJson", () => {
   it("keeps a habits file and a J Perm list that parse", () => {
     expect(checkJson("habits", JSON.stringify(HABITS))).toEqual({ ok: true, value: HABITS });
-    expect(checkJson("algorithms", JSON.stringify(LIST))).toMatchObject({
-      ok: true,
-      value: { byCase: { "PLL T": expect.any(String) } },
-    });
+    const list = checkJson("algorithms", JSON.stringify(LIST));
+    expect(list.ok && list.value.byCase.get("PLL T")).toEqual(expect.any(String));
   });
 
   it("refuses a file that is not JSON, or not the file asked for, and says which file it wanted", () => {
@@ -52,7 +50,7 @@ describe("kitReady", () => {
   const kit: KitState = {
     reader: true,
     detector: true,
-    algorithms: { byCase: {}, all: [] },
+    algorithms: { byCase: new Map(), all: [] },
     habits: HABITS,
     timing: null,
   };
