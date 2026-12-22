@@ -1,4 +1,6 @@
-import type { Penalty, Solve } from "../stats/stats";
+import { FACE_ORDER, type Face } from "../cube/moves";
+import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
+import type { StepName } from "../tracking/steps";
 
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
 
@@ -13,14 +15,20 @@ export interface SavedSolve extends Solve {
   video?: VideoRef;
 }
 
-export interface PhaseBoundary {
-  phase: string;
-  at: number;
-}
-
 export interface MoveEvent {
   move: string;
   at: number;
+}
+
+export type CaseKey = string;
+
+export interface StepRecord {
+  name: StepName;
+  start: number;
+  first: number;
+  end: number;
+  case: CaseKey | null;
+  whole: CaseKey | null;
 }
 
 export interface AnalysisRecord {
@@ -29,8 +37,83 @@ export interface AnalysisRecord {
   inspectionStart: number | null;
   ms: number;
   penalty: Penalty;
-  phases: PhaseBoundary[];
+  videoStart: number | null;
+  outcome: "full" | "partial" | "noFit" | "none";
+  colour: Face | null;
   moves: MoveEvent[];
+  steps: StepRecord[];
+}
+
+const STEP_NAMES: Record<StepName, true> = {
+  cross: true,
+  "pair 1": true,
+  "pair 2": true,
+  "pair 3": true,
+  "pair 4": true,
+  edges: true,
+  oll: true,
+  corners: true,
+  pll: true,
+};
+const OUTCOMES: Record<AnalysisRecord["outcome"], true> = { full: true, partial: true, noFit: true, none: true };
+
+type Fields = Record<string, unknown>;
+export const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
+const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null;
+const isTime = (value: unknown): value is number => typeof value === "number" && Number.isFinite(value);
+const isTimeOrNull = (value: unknown): value is number | null => value === null || isTime(value);
+const isCase = (value: unknown): value is CaseKey | null => value === null || typeof value === "string";
+const isKey = <T extends string>(keys: Record<T, true>, value: unknown): value is T =>
+  typeof value === "string" && Object.hasOwn(keys, value);
+const isIn = <T>(values: readonly T[], value: unknown): value is T => (values as readonly unknown[]).includes(value);
+
+function parseStep(value: unknown): StepRecord | null {
+  if (!isFields(value)) return null;
+  const { name, start, first, end, case: key, whole } = value;
+  if (!isKey(STEP_NAMES, name) || !isTime(start) || !isTime(first) || !isTime(end)) return null;
+  if (!isCase(key) || !isCase(whole)) return null;
+  return { name, start, first, end, case: key, whole };
+}
+
+function parseMove(value: unknown): MoveEvent | null {
+  if (!isFields(value) || typeof value.move !== "string" || !isTime(value.at)) return null;
+  return { move: value.move, at: value.at };
+}
+
+function parseAll<T>(values: unknown, parse: (value: unknown) => T | null): T[] | null {
+  if (!Array.isArray(values)) return null;
+  const parsed: T[] = [];
+  for (const value of values) {
+    const item = parse(value);
+    if (item === null) return null;
+    parsed.push(item);
+  }
+  return parsed;
+}
+
+export function parseAnalysis(value: unknown): AnalysisRecord | null {
+  if (!isFields(value)) return null;
+  const { id, solveStart, inspectionStart, ms, penalty } = value;
+  const { videoStart = null, outcome = "none", colour = null, steps = [] } = value;
+  if (!isId(id) || !isTime(solveStart) || !isTimeOrNull(inspectionStart) || !isTime(ms) || !isTimeOrNull(videoStart))
+    return null;
+  if (!isIn(PENALTIES, penalty) || !isKey(OUTCOMES, outcome) || !(colour === null || isIn(FACE_ORDER, colour)))
+    return null;
+  const parsedMoves = parseAll(value.moves, parseMove);
+  const parsedSteps = parseAll(steps, parseStep);
+  if (parsedMoves === null || parsedSteps === null) return null;
+  return {
+    id,
+    solveStart,
+    inspectionStart,
+    ms,
+    penalty,
+    videoStart,
+    outcome,
+    colour,
+    moves: parsedMoves,
+    steps: parsedSteps,
+  };
 }
 
 export interface StorageEstimate {
@@ -51,6 +134,8 @@ export interface SolveStore {
   update: (solve: SavedSolve) => Promise<void>;
   remove: (id: number) => Promise<void>;
   loadAnalysis: (id: number) => Promise<AnalysisRecord | null>;
+  saveAnalysis: (record: AnalysisRecord) => Promise<void>;
+  analyses: () => Promise<AnalysisRecord[]>;
   saveVideo: (id: string, video: Blob) => Promise<void>;
   loadVideo: (id: string) => Promise<Blob | null>;
   deleteVideo: (id: string) => Promise<void>;

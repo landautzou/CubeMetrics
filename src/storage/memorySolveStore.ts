@@ -60,6 +60,14 @@ export function memorySolveStore(options: MemoryOptions = {}): MemorySolveStore 
       analysis.delete(id);
     },
     loadAnalysis: async (id) => analysis.get(id) ?? null,
+    saveAnalysis: async (record) => {
+      open();
+      if (solves.has(record.id)) analysis.set(record.id, record);
+    },
+    analyses: async () => {
+      open();
+      return [...analysis.values()].sort((a, b) => a.id - b.id);
+    },
     saveVideo: async (id, video) => {
       if (
         options.videoRoom !== undefined &&

@@ -46,8 +46,11 @@ export function analysisFor(solve: SavedSolve, finishedAt: number, inspectionMs:
     inspectionStart: inspectionMs === null ? null : solveStart - inspectionMs,
     ms: solve.ms,
     penalty: solve.penalty,
-    phases: [],
+    videoStart: null,
+    outcome: "none",
+    colour: null,
     moves: [],
+    steps: [],
   };
 }
 

@@ -961,8 +961,11 @@ describe("solve storage", () => {
       inspectionStart: finishedAt - 10_000 - 3_500,
       ms: 10_000,
       penalty: "OK",
-      phases: [],
+      videoStart: null,
+      outcome: "none",
+      colour: null,
       moves: [],
+      steps: [],
     });
   });
 

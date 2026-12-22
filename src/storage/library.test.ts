@@ -56,8 +56,11 @@ describe("moving old solves out of local storage", () => {
       inspectionStart: null,
       ms: 9_000,
       penalty: "OK",
-      phases: [],
+      videoStart: null,
+      outcome: "none",
+      colour: null,
       moves: [],
+      steps: [],
     });
   });
 
