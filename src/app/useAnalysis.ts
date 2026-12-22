@@ -139,7 +139,8 @@ export function useAnalysis(options: {
       (why) => current.broken(why),
     );
     search.listen(
-      (message) => (message.type === "analysed" ? current.analysed(message.result) : current.broken(message.reason)),
+      (message) =>
+        current.analysed(message.type === "analysed" ? message.result : { ok: false, reason: message.reason }),
       (why) => current.broken(why),
     );
     Promise.all([usable.files.read("reader"), usable.files.read("detector")])

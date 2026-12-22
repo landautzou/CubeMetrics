@@ -202,6 +202,41 @@ export function search(readings: readonly Reading[], start: string, settings: Se
   return run;
 }
 
+export function topOf(close: number[], scores: Float64Array, beam: number): number[] {
+  if (close.length > beam) {
+    const cut = nthLargest(
+      Float64Array.from(close, (k) => scores[k]!),
+      beam - 1,
+    );
+    let ties = beam - close.filter((k) => scores[k]! > cut).length;
+    close = close.filter((k) => scores[k]! > cut || (scores[k] === cut && ties-- > 0));
+  }
+  return close.sort((a, b) => scores[b]! - scores[a]!);
+}
+
+function nthLargest(values: Float64Array, n: number): number {
+  let low = 0;
+  let high = values.length - 1;
+  while (low < high) {
+    const pivot = values[(low + high) >> 1]!;
+    let i = low;
+    let j = high;
+    while (i <= j) {
+      while (values[i]! > pivot) i++;
+      while (values[j]! < pivot) j--;
+      if (i <= j) {
+        const swap = values[i]!;
+        values[i++] = values[j]!;
+        values[j--] = swap;
+      }
+    }
+    if (n <= j) high = j;
+    else if (n >= i) low = i;
+    else return values[n]!;
+  }
+  return values[n]!;
+}
+
 export function startSearch(start: string, settings: SearchSettings = SETTINGS): SearchRun {
   const beam = settings.beam;
   const room = beam * (TURNS.length + 1);
@@ -290,7 +325,7 @@ export function startSearch(start: string, settings: SearchSettings = SETTINGS):
     const floor = childScore[top]! - KEEP_WITHIN;
     const close: number[] = [top];
     for (let k = 0; k < made; k++) if (k !== top && childScore[k]! > floor) close.push(k);
-    const chosen = close.sort((a, b) => childScore[b]! - childScore[a]!).slice(0, beam);
+    const chosen = topOf(close, childScore, beam);
 
     const stepParents = new Int32Array(chosen.length);
     const stepMoves = new Int8Array(chosen.length);
