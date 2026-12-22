@@ -7,7 +7,6 @@ export interface CubeAnimation {
   setup: string;
   alg: string;
   anchor: "start" | "end";
-  stickering: "OLL" | "F2L" | null;
 }
 
 export type ShowCube = (host: HTMLElement, cube: CubeAnimation) => () => void;
@@ -117,16 +116,13 @@ function splitMoves(moves: readonly MoveEvent[], steps: readonly StepRecord[]): 
 }
 
 const OPPOSITE: Record<Face, Face> = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };
-const TO_TOP: Record<Face, string> = { U: "", D: "x2", F: "x", B: "x'", R: "z'", L: "z" };
+const TO_TOP: Record<Face, string> = { U: "", D: "z2", F: "x", B: "x'", R: "z'", L: "z" };
 const text = (moves: readonly MoveEvent[]) => moves.map((m) => m.move).join(" ");
 
 function Cube({ cube, showCube }: { cube: CubeAnimation; showCube: ShowCube }) {
   const host = useRef<HTMLDivElement>(null);
-  const { setup, alg, anchor, stickering } = cube;
-  useEffect(
-    () => showCube(host.current!, { setup, alg, anchor, stickering }),
-    [showCube, setup, alg, anchor, stickering],
-  );
+  const { setup, alg, anchor } = cube;
+  useEffect(() => showCube(host.current!, { setup, alg, anchor }), [showCube, setup, alg, anchor]);
   return <div className="cm-cube" ref={host} />;
 }
 
@@ -157,7 +153,6 @@ function StepRow(props: {
   const whole = wholeKind && step.whole !== null ? sums.get(`${wholeKind} ${step.whole}`) : undefined;
   const animated = (isPair(step.name) || step.name === "oll") && step.case !== "OLL skip" && split.moves.length > 0;
   const reference = animated && step.case !== null ? props.algorithms?.get(step.case) : undefined;
-  const stickering = step.name === "oll" ? "OLL" : "F2L";
   return (
     <li className={`cm-step cm-stage-${STEPS[step.name].stage}`}>
       <div className="cm-step-line">
@@ -172,13 +167,12 @@ function StepRow(props: {
       {animated && (
         <div className="cm-step-cubes">
           <Figure
-            who="yours"
+            who="your moves"
             alg={text(split.moves)}
             cube={{
               setup: [props.scramble, text(split.before)].filter(Boolean).join(" "),
               alg: text(split.moves),
               anchor: "start",
-              stickering: null,
             }}
             showCube={props.showCube}
           />
@@ -190,7 +184,6 @@ function StepRow(props: {
                 setup: props.colour ? TO_TOP[OPPOSITE[props.colour]] : "",
                 alg: reference,
                 anchor: "end",
-                stickering,
               }}
               showCube={props.showCube}
             />
@@ -207,7 +200,7 @@ const RIGHT = 8;
 const TOP = 18;
 const BOTTOM = 150;
 const H = 172;
-const SIGMA = 250;
+const SIGMA = 400;
 const SAMPLE = 20;
 const KICK = 500;
 
@@ -233,10 +226,12 @@ function Graph(props: { record: AnalysisRecord; now: number | null; onSeek: ((at
     const turns = moves.filter((m) => isTurn(m.move)).map((m) => m.at);
     const samples: [number, number][] = [];
     for (let t = t0; t <= t1; t += SAMPLE) samples.push([t, speed(turns, t)]);
-    const top = Math.max(4, Math.ceil(Math.max(...samples.map(([, v]) => v)) / 2) * 2);
-    return { t0, t1, turns, samples, top };
+    const peak = Math.max(...samples.map(([, v]) => v));
+    const gap = peak > 10 ? 5 : 2;
+    const top = Math.max(4, Math.ceil(peak / gap) * gap);
+    return { t0, t1, turns, samples, top, gap };
   }, [record]);
-  const { t0, t1, samples, top, turns } = shape;
+  const { t0, t1, samples, top, gap, turns } = shape;
   const x = (t: number) => LEFT + ((t - t0) / (t1 - t0)) * (W - LEFT - RIGHT);
   const y = (v: number) => BOTTOM - (v / top) * (BOTTOM - TOP);
   const clampX = (value: number) => Math.min(W - RIGHT, Math.max(LEFT, value));
@@ -246,7 +241,7 @@ function Graph(props: { record: AnalysisRecord; now: number | null; onSeek: ((at
     return Math.round(Math.min(t1, Math.max(t0, at)));
   };
   const line = samples.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
-  const yTicks = Array.from({ length: top / (top > 10 ? 5 : 2) + 1 }, (_, i) => i * (top > 10 ? 5 : 2));
+  const yTicks = Array.from({ length: top / gap + 1 }, (_, i) => i * gap);
   const every = t1 - t0 > 12_000 ? 2000 : 1000;
   const xTicks = Array.from(
     { length: Math.floor(t1 / every) - Math.ceil(t0 / every) + 1 },
@@ -341,7 +336,7 @@ function Graph(props: { record: AnalysisRecord; now: number | null; onSeek: ((at
             <i className="cm-swatch" /> {label}
           </span>
         ))}
-        <span className="cm-graph-note">turns per second, smoothed over about half a second</span>
+        <span className="cm-graph-note">turns per second, averaged over about a second</span>
       </div>
     </div>
   );
@@ -352,6 +347,7 @@ export function Analysis(props: AnalysisProps) {
   const player = useRef<HTMLVideoElement>(null);
   const offset = record?.videoStart ?? 0;
   const [now, setNow] = useState<number | null>(null);
+  const [attached, setAttached] = useState<string | null>(null);
   const sums = useMemo(
     () => (record ? averages(history, record.solveStart) : new Map<string, Sum>()),
     [history, record],
@@ -383,6 +379,13 @@ export function Analysis(props: AnalysisProps) {
     };
   }, [video, offset]);
 
+  useEffect(() => {
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setAttached(video));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [video]);
+
   const seek = (at: number) => {
     const element = player.current;
     if (!element) return;
@@ -394,7 +397,15 @@ export function Analysis(props: AnalysisProps) {
   return (
     <div className="cm-analysis">
       {video !== null && (
-        <video ref={player} className="cm-solve-player" src={video} controls muted playsInline preload="auto" />
+        <video
+          ref={player}
+          className="cm-solve-player"
+          src={attached === video ? video : undefined}
+          controls
+          muted
+          playsInline
+          preload="auto"
+        />
       )}
       {drawn && <Graph record={record} now={video === null ? null : now} onSeek={video === null ? null : seek} />}
       {record !== null && record.steps.length > 0 && (

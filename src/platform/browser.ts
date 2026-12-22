@@ -14,7 +14,6 @@ export interface CubeAnimation {
   setup: string;
   alg: string;
   anchor: "start" | "end";
-  stickering: "OLL" | "F2L" | null;
 }
 
 export interface Platform {
@@ -156,10 +155,11 @@ function showCube(host: HTMLElement, cube: CubeAnimation): () => void {
       experimentalSetupAlg: cube.setup,
       alg: cube.alg,
       experimentalSetupAnchor: cube.anchor,
-      experimentalStickering: cube.stickering ?? "full",
+      experimentalStickering: "full",
       background: "none",
       controlPanel: "bottom-row",
       hintFacelets: "none",
+      viewerLink: "none",
     });
     host.append(player);
   });

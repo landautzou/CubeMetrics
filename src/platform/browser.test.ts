@@ -177,23 +177,22 @@ describe("showCube", () => {
 
   it("puts an animated cube in the host, set up at the case, and takes it out again", async () => {
     const host = document.createElement("div");
-    const stop = createBrowserPlatform().showCube(host, { setup: "x2", alg: SUNE, anchor: "end", stickering: "OLL" });
+    const stop = createBrowserPlatform().showCube(host, { setup: "x2", alg: SUNE, anchor: "end" });
     await vi.waitFor(() => expect(host.children).toHaveLength(1));
     expect(JSON.parse((host.firstElementChild as HTMLElement).dataset.config!)).toMatchObject({
       experimentalSetupAlg: "x2",
       alg: SUNE,
       experimentalSetupAnchor: "end",
-      experimentalStickering: "OLL",
     });
     stop();
     expect(host.children).toHaveLength(0);
   });
 
-  it("shows every sticker when no stickering is asked for, and nothing once stopped before it loads", async () => {
+  it("shows every sticker, and nothing once stopped before cubing has loaded", async () => {
     const shown = document.createElement("div");
-    createBrowserPlatform().showCube(shown, { setup: "F2 D", alg: "R U' R'", anchor: "start", stickering: null });
+    createBrowserPlatform().showCube(shown, { setup: "F2 D", alg: "R U' R'", anchor: "start" });
     const stopped = document.createElement("div");
-    createBrowserPlatform().showCube(stopped, { setup: "", alg: SUNE, anchor: "start", stickering: null })();
+    createBrowserPlatform().showCube(stopped, { setup: "", alg: SUNE, anchor: "start" })();
     await vi.waitFor(() => expect(shown.children).toHaveLength(1));
     expect(JSON.parse((shown.firstElementChild as HTMLElement).dataset.config!)).toMatchObject({
       experimentalStickering: "full",

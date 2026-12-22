@@ -626,7 +626,7 @@ describe("solve analysis", () => {
     const popup = openRow(2);
     expect(await within(popup).findByText("PLL T perm look: 0.80 | turn: 1.80")).toBeInTheDocument();
     expect(within(popup).getByText("average: look: 1.00, turn 1.40 (1 solve)")).toBeInTheDocument();
-    expect(popup.querySelector("video")).toHaveAttribute("src", "blob:solve-2");
+    await waitFor(() => expect(popup.querySelector("video")).toHaveAttribute("src", "blob:solve-2"));
     expect(within(popup).getByRole("slider", { name: "Turns per second" })).toBeInTheDocument();
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     expect(release).toHaveBeenCalledTimes(1);

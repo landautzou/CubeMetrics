@@ -263,14 +263,14 @@ describe("cubes", () => {
     const shown = cubes(new Map([["OLL 27", SUNE]]));
     expect(shown).toEqual(
       expect.arrayContaining([
-        { setup: "F2 D L' x2 D", alg: "R U' R'", anchor: "start", stickering: null },
-        { setup: "F2 D L' x2 D R U' R'", alg: SUNE, anchor: "start", stickering: null },
-        { setup: "x2", alg: SUNE, anchor: "end", stickering: "OLL" },
+        { setup: "F2 D L' x2 D", alg: "R U' R'", anchor: "start" },
+        { setup: "F2 D L' x2 D R U' R'", alg: SUNE, anchor: "start" },
+        { setup: "z2", alg: SUNE, anchor: "end" },
       ]),
     );
     expect(shown).toHaveLength(3);
     const oll = rowOf(/^OLL 27/);
-    expect(within(oll).getByText("yours")).toBeInTheDocument();
+    expect(within(oll).getByText("your moves")).toBeInTheDocument();
     expect(within(oll).getByText("J Perm")).toBeInTheDocument();
     expect(within(oll).getAllByText(SUNE)).toHaveLength(2);
   });
@@ -280,6 +280,6 @@ describe("cubes", () => {
     expect(shown.map((c) => c.anchor)).toEqual(["start", "start"]);
     expect(within(rowOf(/^Pair 1/)).getByText("R U' R'")).toBeInTheDocument();
     expect(screen.queryByText("J Perm")).toBeNull();
-    expect(within(rowOf(/^Cross/)).queryByText("yours")).toBeNull();
+    expect(within(rowOf(/^Cross/)).queryByText("your moves")).toBeNull();
   });
 });

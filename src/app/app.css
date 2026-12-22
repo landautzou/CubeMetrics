@@ -716,8 +716,28 @@ body {
   inset: 3% 12%;
 }
 .cm-dialog-review .cm-solve-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr);
+  align-content: start;
+  justify-items: center;
+  column-gap: 1rem;
   overflow-y: auto;
   min-height: 0;
+}
+.cm-dialog-review .cm-solve-body > * {
+  grid-column: 1;
+}
+.cm-dialog-review .cm-solve-body > .cm-analysis {
+  display: contents;
+}
+.cm-dialog-review .cm-solve-player {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+}
+.cm-dialog-review .cm-graph,
+.cm-dialog-review .cm-steps {
+  grid-column: 1 / -1;
+  width: 100%;
 }
 .cm-analysis {
   --stage-cross: #257de0;
@@ -743,7 +763,7 @@ body {
 .cm-solve-player {
   display: block;
   width: 100%;
-  max-height: 45vh;
+  max-height: 40vh;
   background: #000;
 }
 .cm-graph {
@@ -755,6 +775,9 @@ body {
   width: 100%;
   height: auto;
   cursor: pointer;
+}
+.cm-graph svg:focus {
+  outline: none;
 }
 .cm-graph svg:focus-visible {
   outline: 0.1rem dotted var(--link);
@@ -843,25 +866,33 @@ body {
   padding: 0;
 }
 .cm-step {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start;
+  column-gap: 1rem;
   margin-bottom: 0.3rem;
   padding: 0.15rem 0.5rem;
   border-left: 0.25rem solid var(--stage);
+}
+.cm-step > * {
+  grid-column: 1;
 }
 .cm-step-average {
   padding-left: 1em;
   font-size: 0.85em;
   color: var(--ink-2);
 }
-.cm-step-cubes {
+.cm-step > .cm-step-cubes {
+  grid-column: 2;
+  grid-row: 1 / span 3;
   display: flex;
-  flex-wrap: wrap;
   gap: 1rem;
 }
 .cm-step-figure {
   display: flex;
   flex-direction: column;
   align-items: center;
-  max-width: 13rem;
+  width: 12rem;
   margin: 0.2rem 0;
 }
 .cm-step-figure figcaption {
@@ -872,8 +903,8 @@ body {
   font-weight: bold;
 }
 .cm-cube {
-  width: 10rem;
-  height: 10rem;
+  width: 12rem;
+  height: 12rem;
 }
 .cm-cube > * {
   width: 100%;
