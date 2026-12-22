@@ -66,6 +66,15 @@ describe("cfopSteps", () => {
     ]);
   });
 
+  it("keeps a one-look PLL and the last turn of the top layer in one step", () => {
+    const tPerm = "R U R' U' R' F R2 U' R' U' R U R' F'";
+    const found = cfopSteps(inverse(`${tPerm} U'`), timed(parseMoves(`${tPerm} U'`)));
+    expect(shape(found!.steps).slice(5)).toEqual([
+      ["oll", ""],
+      ["pll", `${tPerm} U'`],
+    ]);
+  });
+
   it("times the look before each step apart from the turning", () => {
     const tPerm = "R U R' U' R' F R2 U' R' U' R U R' F'";
     const found = cfopSteps(inverse(tPerm), timed(parseMoves(tPerm), 2000, 100), { start: 500 });

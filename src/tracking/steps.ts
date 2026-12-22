@@ -51,11 +51,14 @@ function goals(colour: Face): Goal[] {
   const facing = (s: string, at: readonly number[]) => pairs(s, 4) && at.every((k) => s[base + k] === top);
   const oriented = (s: string) => facing(s, [0, 1, 2, 3, 4, 5, 6, 7, 8]);
   const lastCorners = CORNERS.filter((corner) => touches(corner, top));
+  const lastPieces = PIECES.filter((piece) => touches(piece, top));
   const turned = (s: string, quarters: number) =>
     applyMoves(
       s,
       Array.from({ length: quarters }, () => top as Move),
     );
+  const upToTurn = (s: string, pieces: readonly (readonly number[])[]) =>
+    [0, 1, 2, 3].some((q) => pieces.every((piece) => solved(turned(s, q), piece)));
   const goal = (name: StepName, reached: (s: string) => boolean, optional = false): Goal => ({
     name,
     reached,
@@ -69,11 +72,7 @@ function goals(colour: Face): Goal[] {
     goal("pair 4", (s) => pairs(s, 4)),
     goal("edges", (s) => facing(s, [1, 3, 5, 7]), true),
     goal("oll", oriented),
-    goal(
-      "corners",
-      (s) => oriented(s) && [0, 1, 2, 3].some((q) => lastCorners.every((corner) => solved(turned(s, q), corner))),
-      true,
-    ),
+    goal("corners", (s) => oriented(s) && upToTurn(s, lastCorners) && !upToTurn(s, lastPieces), true),
     goal("pll", (s) => PIECES.every((piece) => solved(s, piece))),
   ];
 }
