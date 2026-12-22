@@ -35,6 +35,7 @@ Everything lives in `src/`, one folder per concern. Tests sit next to the code t
 | `src/video/`        | Frame-rate measurement and the 30 / 60 fps standard for captured footage. Pure.                                                                                                                  | domain folders |
 | `src/storage/`      | The `SolveStore` contract, moving old local-storage solves, the saved-video limit, persistence check, and the in-memory store tests use. Pure.                                                   | domain folders |
 | `src/tracking/`     | Recorded sticker readings and the move search that turns them into a solve's moves. Pure.                                                                                                        | domain folders |
+| `src/analysis/`     | The live solve analysis: the session state machine from the arm to the saved analysis, the turn-search worker, and the setup files (habits, J Perm list, reader timing).                         | domain folders |
 | `src/platform/`     | The `Platform` contract and `createBrowserPlatform()`: clock, storage, scrambles, speech, download, clipboard, fullscreen, camera, video files, recording, and the IndexedDB + OPFS solve store. | domain folders |
 | `src/viz/`          | React components that draw what they are given.                                                                                                                                                  | domain folders |
 | `src/app/`          | Screen composition, hooks, saved data (`savedData.ts`), key handling, what the camera panel shows (`cameraView.ts`), fonts.                                                                      | anything       |
@@ -45,7 +46,7 @@ Everything lives in `src/`, one folder per concern. Tests sit next to the code t
 | `tools/algorithms/` | Node script that fetches J Perm's OLL and PLL lists from jperm.net into `clips/` (kept out of git).                                                                                              | —              |
 | `tools/training/`   | Offline pipeline that labels frames of exactly recovered solves and fine-tunes a copy of the reader on them, judged on a held-back solve. Everything it writes stays in `clips/`.                | —              |
 
-The domain folders are `timer`, `cube`, `stats`, `settings`, `formats`, `video`, `storage` and `tracking`.
+The domain folders are `timer`, `cube`, `stats`, `settings`, `formats`, `analysis`, `video`, `storage` and `tracking`.
 
 ## Enforced rules
 

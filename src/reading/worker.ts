@@ -45,6 +45,22 @@ async function open(readerModel: ArrayBuffer, detectorModel: ArrayBuffer): Promi
   const device = await ort.env.webgpu.device;
   device.lost.then((info) => fail(`The graphics card was lost: ${info.message}`));
   const pipeline = { cropper: createCropper(device), reader, detector };
+  await withBlank(pipeline, async (warm) => {
+    for (const frames of [1, BATCH - 1, BATCH, CATCH_UP]) await warm(detector, frames, DETECTOR_SIZE);
+    for (const frames of [BATCH, CATCH_UP]) await warm(reader, 3 * frames, READER_SIZE);
+  });
+  scope.postMessage({
+    type: "ready",
+    adapter: [device.adapterInfo.vendor, device.adapterInfo.architecture, device.adapterInfo.description]
+      .filter(Boolean)
+      .join(" "),
+  });
+  return pipeline;
+}
+
+type Warm = (session: ort.InferenceSession, count: number, out: number) => Promise<unknown>;
+
+async function withBlank(pipeline: Pipeline, work: (warm: Warm) => Promise<void>) {
   const frame = new VideoFrame(new Uint8Array(640 * 480 * 4), {
     format: "RGBA",
     codedWidth: 640,
@@ -53,20 +69,29 @@ async function open(readerModel: ArrayBuffer, detectorModel: ArrayBuffer): Promi
   });
   const blank = pipeline.cropper.store(frame);
   frame.close();
-  const warm = (session: ort.InferenceSession, count: number, out: number) => {
-    const crops = Array(count).fill({ texture: blank, view: { cx: 320, cy: 240, size: 200, out, tilt: 0 } });
-    return run(session, pipeline.cropper.crop(crops, out), count, out);
-  };
-  for (const frames of [1, BATCH - 1, BATCH, CATCH_UP]) await warm(detector, frames, DETECTOR_SIZE);
-  for (const frames of [BATCH, CATCH_UP]) await warm(reader, 3 * frames, READER_SIZE);
-  pipeline.cropper.release(blank);
-  scope.postMessage({
-    type: "ready",
-    adapter: [device.adapterInfo.vendor, device.adapterInfo.architecture, device.adapterInfo.description]
-      .filter(Boolean)
-      .join(" "),
+  try {
+    await work((session, count, out) => {
+      const crops = Array(count).fill({ texture: blank, view: { cx: 320, cy: 240, size: 200, out, tilt: 0 } });
+      return run(session, pipeline.cropper.crop(crops, out), count, out);
+    });
+  } finally {
+    pipeline.cropper.release(blank);
+  }
+}
+
+const TIMING_ROUNDS = 7;
+
+async function timeBatch(pipeline: Pipeline): Promise<number> {
+  const times: number[] = [];
+  await withBlank(pipeline, async (warm) => {
+    for (let round = 0; round < TIMING_ROUNDS; round++) {
+      const started = performance.now();
+      await warm(pipeline.detector, BATCH, DETECTOR_SIZE);
+      await warm(pipeline.reader, 3 * BATCH, READER_SIZE);
+      times.push(performance.now() - started);
+    }
   });
-  return pipeline;
+  return times.sort((a, b) => a - b)[Math.floor(times.length / 2)]!;
 }
 
 async function readBatch({ cropper, reader, detector }: Pipeline, batch: Waiting[], last: Box | null) {
@@ -131,6 +156,11 @@ scope.onmessage = async ({ data }) => {
     return;
   }
   const ready = pipeline && (await pipeline.catch(() => null));
+  if (data.type === "time") {
+    if (ready) timeBatch(ready).then((ms) => scope.postMessage({ type: "timed", ms, frames: BATCH }), fail);
+    else if (!pipeline) fail("The reader got a message before it was started.");
+    return;
+  }
   if (data.type === "frame") {
     if (ready) queue.push({ texture: ready.cropper.store(data.frame), at: data.at });
     data.frame.close();

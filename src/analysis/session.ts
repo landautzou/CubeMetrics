@@ -1,0 +1,275 @@
+import type { AnalysisRecord } from "../storage/solveStore";
+import type { Reading } from "../tracking/readings";
+import type { Analysed } from "./analyse";
+
+export type ReaderStatus = { kind: "starting" } | { kind: "ready" } | { kind: "broken"; reason: string };
+
+export interface StoppedSolve {
+  base: AnalysisRecord;
+  stoppedAt: number;
+}
+
+type Waiting = { for: "frames" } | { for: "reader" } | { for: "search" } | { for: "save"; record: AnalysisRecord };
+
+export type SessionStatus =
+  | { status: "idle" }
+  | { status: "reading"; firstFrame: number | null }
+  | {
+      status: "finishing";
+      solve: StoppedSolve;
+      start: number;
+      cut: number;
+      firstFrame: number | null;
+      waiting: Waiting;
+    }
+  | { status: "done"; record: AnalysisRecord }
+  | { status: "failed"; reason: string };
+
+export interface SessionState {
+  reader: ReaderStatus;
+  offset: number | null;
+  drains: number;
+  now: SessionStatus;
+}
+
+export type SessionEvent =
+  | { type: "ready" }
+  | { type: "broken"; reason: string }
+  | { type: "arm"; scramble: string | null }
+  | { type: "cancel" }
+  | { type: "frame"; at: number; arrivedAt: number }
+  | { type: "stop"; solve: StoppedSolve }
+  | { type: "waited"; id: number }
+  | { type: "readings" }
+  | { type: "finished" }
+  | { type: "analysed"; result: Analysed }
+  | { type: "saved"; id: number }
+  | { type: "unsaved"; id: number; reason: string };
+
+export type SessionEffect =
+  | { type: "read" }
+  | { type: "push" }
+  | { type: "start search"; scramble: string }
+  | { type: "finish reading" }
+  | { type: "finish search"; start: number }
+  | { type: "wait"; ms: number; id: number }
+  | { type: "save"; record: AnalysisRecord }
+  | { type: "report"; reason: string };
+
+export const STILL_STARTING = "The reader was still starting when the timer was armed, so this solve is not analysed.";
+export const NO_SCRAMBLE = "There was no scramble when the timer was armed, so this solve is not analysed.";
+export const FRAMES_AFTER_STOP_MS = 250;
+
+export const initialSession: SessionState = {
+  reader: { kind: "starting" },
+  offset: null,
+  drains: 0,
+  now: { status: "idle" },
+};
+
+type Out = { state: SessionState; effects: SessionEffect[] };
+
+const fail = (state: SessionState, reason: string, report = true): Out => ({
+  state: { ...state, now: { status: "failed", reason } },
+  effects: report ? [{ type: "report", reason }] : [],
+});
+
+function arm(state: SessionState, scramble: string | null): Out {
+  if (state.now.status === "reading" || state.now.status === "finishing") return { state, effects: [] };
+  if (state.reader.kind === "broken") return fail(state, state.reader.reason, false);
+  if (state.reader.kind === "starting") return fail(state, STILL_STARTING);
+  if (scramble === null) return fail(state, NO_SCRAMBLE);
+  return {
+    state: { ...state, now: { status: "reading", firstFrame: null } },
+    effects: [{ type: "start search", scramble }],
+  };
+}
+
+function stop(state: SessionState, solve: StoppedSolve): Out {
+  if (state.now.status !== "reading") return { state, effects: [] };
+  const { firstFrame } = state.now;
+  const offset = state.offset ?? 0;
+  const timed = { solve, start: solve.stoppedAt - solve.base.ms - offset, cut: solve.stoppedAt - offset, firstFrame };
+  if (firstFrame === null) {
+    return {
+      state: { ...state, now: { status: "finishing", ...timed, waiting: { for: "reader" } } },
+      effects: [{ type: "finish reading" }],
+    };
+  }
+  return {
+    state: { ...state, now: { status: "finishing", ...timed, waiting: { for: "frames" } } },
+    effects: [{ type: "wait", ms: FRAMES_AFTER_STOP_MS, id: solve.base.id }],
+  };
+}
+
+function frame(state: SessionState, at: number, arrivedAt: number): Out {
+  const offset = state.offset === null ? arrivedAt - at : Math.min(state.offset, arrivedAt - at);
+  const timed = { ...state, offset };
+  const now = state.now;
+  if (now.status === "reading") {
+    return { state: { ...timed, now: { ...now, firstFrame: now.firstFrame ?? at } }, effects: [{ type: "read" }] };
+  }
+  if (now.status !== "finishing" || now.waiting.for !== "frames") return { state: timed, effects: [] };
+  if (at <= now.cut) return { state: timed, effects: [{ type: "read" }] };
+  return { state: { ...timed, now: { ...now, waiting: { for: "reader" } } }, effects: [{ type: "finish reading" }] };
+}
+
+function analysed(state: SessionState, result: Analysed): Out {
+  const now = finishing(state, "search");
+  if (!now) return { state, effects: [] };
+  if (!result.ok) return fail(state, result.reason);
+  const { found } = result;
+  const record: AnalysisRecord = {
+    ...now.solve.base,
+    videoStart: now.firstFrame === null ? null : Math.round(now.firstFrame - now.start),
+    outcome: found.outcome,
+    colour: found.colour,
+    moves: found.moves,
+    steps: found.steps,
+  };
+  return {
+    state: { ...state, now: { ...now, waiting: { for: "save", record } } },
+    effects: [{ type: "save", record }],
+  };
+}
+
+type Finishing<W extends Waiting["for"]> = Extract<SessionStatus, { status: "finishing" }> & {
+  waiting: Extract<Waiting, { for: W }>;
+};
+
+function finishing<W extends Waiting["for"]>(state: SessionState, waiting: W, id?: number): Finishing<W> | null {
+  const now = state.now;
+  if (now.status !== "finishing" || now.waiting.for !== waiting) return null;
+  return id === undefined || now.solve.base.id === id ? (now as Finishing<W>) : null;
+}
+
+export function step(state: SessionState, event: SessionEvent): Out {
+  const stay = { state, effects: [] };
+  switch (event.type) {
+    case "ready":
+      return state.reader.kind === "starting" ? { state: { ...state, reader: { kind: "ready" } }, effects: [] } : stay;
+    case "broken": {
+      if (state.reader.kind === "broken") return stay;
+      const broken = { ...state, reader: { kind: "broken", reason: event.reason } as const };
+      if (state.now.status === "reading" || state.now.status === "finishing") return fail(broken, event.reason);
+      return { state: broken, effects: [{ type: "report", reason: event.reason }] };
+    }
+    case "arm":
+      return arm(state, event.scramble);
+    case "cancel":
+      if (state.now.status !== "reading") return stay;
+      if (state.now.firstFrame === null) return { state: { ...state, now: { status: "idle" } }, effects: [] };
+      return {
+        state: { ...state, drains: state.drains + 1, now: { status: "idle" } },
+        effects: [{ type: "finish reading" }],
+      };
+    case "frame":
+      return frame(state, event.at, event.arrivedAt);
+    case "stop":
+      return stop(state, event.solve);
+    case "waited": {
+      const now = finishing(state, "frames", event.id);
+      if (!now) return stay;
+      return {
+        state: { ...state, now: { ...now, waiting: { for: "reader" } } },
+        effects: [{ type: "finish reading" }],
+      };
+    }
+    case "readings":
+      if (state.drains > 0 || (state.now.status !== "reading" && state.now.status !== "finishing")) return stay;
+      return { state, effects: [{ type: "push" }] };
+    case "finished": {
+      if (state.drains > 0) return { state: { ...state, drains: state.drains - 1 }, effects: [] };
+      const now = finishing(state, "reader");
+      if (!now) return stay;
+      return {
+        state: { ...state, now: { ...now, waiting: { for: "search" } } },
+        effects: [{ type: "finish search", start: now.start }],
+      };
+    }
+    case "analysed":
+      return analysed(state, event.result);
+    case "saved": {
+      const now = finishing(state, "save", event.id);
+      return now ? { state: { ...state, now: { status: "done", record: now.waiting.record } }, effects: [] } : stay;
+    }
+    case "unsaved":
+      if (!finishing(state, "save", event.id)) return stay;
+      return fail(state, `The analysis could not be saved: ${event.reason}`);
+  }
+}
+
+export interface SessionPorts<F> {
+  read: (frame: F, at: number) => void;
+  finishReading: () => void;
+  startSearch: (scramble: string) => void;
+  push: (readings: Reading[]) => void;
+  finishSearch: (start: number) => void;
+  save: (record: AnalysisRecord) => Promise<void>;
+  wait: (ms: number, then: () => void) => void;
+  report: (reason: string) => void;
+  changed?: (state: SessionState) => void;
+}
+
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+export function createSession<F>(ports: SessionPorts<F>) {
+  let state = initialSession;
+  const run = (event: SessionEvent, carried?: { frame?: F; at?: number; readings?: Reading[] }) => {
+    const out = step(state, event);
+    state = out.state;
+    let taken = false;
+    for (const effect of out.effects) {
+      switch (effect.type) {
+        case "read":
+          taken = true;
+          ports.read(carried!.frame!, carried!.at!);
+          break;
+        case "push":
+          ports.push(carried!.readings!);
+          break;
+        case "start search":
+          ports.startSearch(effect.scramble);
+          break;
+        case "finish reading":
+          ports.finishReading();
+          break;
+        case "finish search":
+          ports.finishSearch(effect.start);
+          break;
+        case "wait":
+          ports.wait(effect.ms, () => run({ type: "waited", id: effect.id }));
+          break;
+        case "save": {
+          const { id } = effect.record;
+          ports.save(effect.record).then(
+            () => run({ type: "saved", id }),
+            (error: unknown) => run({ type: "unsaved", id, reason: reason(error) }),
+          );
+          break;
+        }
+        case "report":
+          ports.report(effect.reason);
+          break;
+      }
+    }
+    ports.changed?.(state);
+    return taken;
+  };
+  return {
+    get state() {
+      return state;
+    },
+    ready: () => void run({ type: "ready" }),
+    broken: (why: string) => void run({ type: "broken", reason: why }),
+    arm: (scramble: string | null) => void run({ type: "arm", scramble }),
+    cancel: () => void run({ type: "cancel" }),
+    stop: (solve: StoppedSolve) => void run({ type: "stop", solve }),
+    frame: (frame: F, at: number, arrivedAt: number) => run({ type: "frame", at, arrivedAt }, { frame, at }),
+    readings: (readings: Reading[]) => void run({ type: "readings" }, { readings }),
+    finished: () => void run({ type: "finished" }),
+    analysed: (result: Analysed) => void run({ type: "analysed", result }),
+  };
+}
+
+export type Session<F> = ReturnType<typeof createSession<F>>;

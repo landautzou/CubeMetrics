@@ -1,7 +1,9 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
-import type { Platform } from "../platform/browser";
+import type { AnalysisPlatform, Platform } from "../platform/browser";
+import type { FromReader } from "../reading/protocol";
+import { CAMERA } from "../tracking/naming";
 import { formatDate } from "../stats/format";
 import { memorySolveStore } from "../storage/memorySolveStore";
 
@@ -296,6 +298,59 @@ describe("menu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByTestId("time"));
     expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+  });
+
+  it("opens the solve analysis setup, which says why it can't analyse without the browser's camera tools", async () => {
+    await setup();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    expect(dialog).toHaveTextContent("Solves can't be analysed here");
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    expect(screen.queryByRole("dialog", { name: "Solve analysis" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the four analysis files, times the reader once both models are in, and names the setting when slow", async () => {
+    const kept = new Map<string, Blob>();
+    const reader: { posted: { type: string }[]; heard: (message: FromReader) => void } = {
+      posted: [],
+      heard: () => {},
+    };
+    const analysis: AnalysisPlatform = {
+      problem: null,
+      files: { read: async (file) => kept.get(file) ?? null, write: async (file, data) => void kept.set(file, data) },
+      startReader: () => ({
+        post: (message) => void reader.posted.push(message),
+        listen: (heard) => void (reader.heard = heard),
+        stop: () => {},
+      }),
+      startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      watchFrames: () => () => {},
+    };
+    await setup({ analysis });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    const pick = async (label: string, name: string, content: string) => {
+      fireEvent.change(within(dialog).getByLabelText(`Choose ${label}`), {
+        target: { files: [new File([content], name)] },
+      });
+      await within(dialog).findByText(new RegExp(`${name} kept`));
+    };
+    await pick("Habits file (habits.json)", "habits.json", JSON.stringify({ uses: ["R"], camera: CAMERA }));
+    await pick("J Perm list (jperm.json)", "jperm.json", JSON.stringify({ sets: [] }));
+    await pick("Reader model (.onnx)", "reader.onnx", "reader bytes");
+    await pick("Detector model (.onnx)", "detector.onnx", "detector bytes");
+    expect(within(dialog).getAllByText(/: kept/)).toHaveLength(4);
+    await waitFor(() => expect(reader.posted.map((m) => m.type)).toEqual(["start"]));
+    act(() => reader.heard({ type: "ready", adapter: "test" }));
+    expect(reader.posted.map((m) => m.type)).toEqual(["start", "time"]);
+    act(() => reader.heard({ type: "timed", ms: 260, frames: 8 }));
+    expect(dialog).toHaveTextContent("cannot keep up");
+    expect(dialog).toHaveTextContent(
+      "Windows Settings, System, Display, Graphics, set this browser to High performance",
+    );
+    await waitFor(() => expect(kept.has("timing")).toBe(true));
   });
 
   it("exports every solve as a cstimer file, from the menu or the OPTION dialog", async () => {
@@ -829,14 +884,14 @@ describe("camera panel", () => {
     expect(panel()).toHaveTextContent("Webcam");
     expect(panel().closest(".cm-net")).not.toBeNull();
     expect(screen.getByTestId("time")).toBeVisible();
-    expect(menuItems()).toEqual(["Camera off", "Upload video", "Export", "Settings"]);
+    expect(menuItems()).toEqual(["Camera off", "Upload video", "Solve analysis", "Export", "Settings"]);
   });
 
   it("stays off at load once it was turned off", async () => {
     const { deps } = await setup({}, { [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
-    expect(menuItems()).toEqual(["Camera on", "Upload video", "Export", "Settings"]);
+    expect(menuItems()).toEqual(["Camera on", "Upload video", "Solve analysis", "Export", "Settings"]);
   });
 
   it("turns off from the menu, stopping the webcam, stays off after a reload, and turns back on", async () => {

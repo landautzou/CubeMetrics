@@ -75,3 +75,13 @@ Turn a corrected list into the clip's answer key. This writes the list into the 
 ```sh
 node clips/training/labels.mjs key clips/readings/trained/<clip>.json clips/review/<clip>.txt [--camera <camera.json>]
 ```
+
+## The habits file for the app
+
+The app names moves the way the offline tools do, from the owner's habits: the layers the answer keys turn and the camera. Write them once, then pick the file in the app's ☰ menu, Solve analysis. It holds only layer letters and the camera's numbers.
+
+```sh
+node clips/training/labels.mjs habits clips/readings/trained [--camera <camera.json>] [--out clips/habits.json]
+```
+
+It reads the `moves` of every readings file in the folder, prints which keys it read and the layers they turn, and writes `{ uses, camera }`. The camera defaults to `clips/readings/camera-60.json`. Write it again after a new key adds a layer, such as a first `d`.

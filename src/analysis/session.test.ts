@@ -1,0 +1,206 @@
+import { NOT_SEEN, NO_TURN, startAnalysis, type AnalysisKit } from "./analyse";
+import { createSession, type SessionPorts, type StoppedSolve } from "./session";
+import { scrambleToFacelets } from "../cube/cube";
+import { parseMoves, recentre } from "../cube/moves";
+import type { AnalysisRecord } from "../storage/solveStore";
+import { CAMERA, heldPose } from "../tracking/naming";
+import type { Reading } from "../tracking/readings";
+import { simulateReadings, turnsByCentre } from "../tracking/simulate";
+
+const SUNE = "R U R' U R U2 R'";
+const T_PERM = "R U R' U' R' F R2 U' R' U' R U R' F'";
+const SOLUTION = `${SUNE} U ${T_PERM}`;
+const SCRAMBLE = parseMoves(SOLUTION)
+  .reverse()
+  .map((m) => (m.endsWith("2") ? m : m.endsWith("'") ? m.slice(0, -1) : `${m}'`))
+  .join(" ");
+const KIT: AnalysisKit = { habits: { uses: ["R", "U", "F"], camera: CAMERA }, algorithms: [] };
+const OFFSET = 10_000;
+const LATENCY = 5;
+const START = 800;
+
+function solveReadings(solution: string, until?: number): Reading[] {
+  const turns = turnsByCentre(SCRAMBLE, parseMoves(solution));
+  const pose = heldPose(CAMERA, scrambleToFacelets(""));
+  return simulateReadings({
+    start: recentre(scrambleToFacelets(SCRAMBLE)),
+    turns,
+    end: until ?? (turns.at(-1)?.at ?? 0) + 1000,
+    fps: 30,
+    wrong: 0,
+    hidden: 0,
+    seed: 3,
+  }).map((r) => ({ ...r, pose }));
+}
+
+const base = (id: number, ms: number): AnalysisRecord => ({
+  id,
+  solveStart: 1_797_000_000_000,
+  inspectionStart: null,
+  ms,
+  penalty: "OK",
+  videoStart: null,
+  outcome: "none",
+  colour: null,
+  moves: [],
+  steps: [],
+});
+
+function harness(options: { save?: (record: AnalysisRecord) => Promise<void> } = {}) {
+  const sent: number[] = [];
+  const pushed: Reading[] = [];
+  const statuses: string[] = [];
+  const waits: (() => void)[] = [];
+  let analysis: ReturnType<typeof startAnalysis> | null = null;
+  let finishReading = 0;
+  const ports: SessionPorts<number> = {
+    read: (frame) => void sent.push(frame),
+    finishReading: () => void finishReading++,
+    startSearch: (scramble) => void (analysis = startAnalysis(scramble, KIT)),
+    push: (readings) => {
+      pushed.push(...readings);
+      for (const reading of readings) analysis!.push(reading);
+    },
+    finishSearch: (start) => {
+      const result = analysis!.finish(start);
+      queueMicrotask(() => session.analysed(result));
+    },
+    save: vi.fn<SessionPorts<number>["save"]>(options.save ?? (async () => {})),
+    wait: (_, then) => void waits.push(then),
+    report: vi.fn<SessionPorts<number>["report"]>(),
+    changed: (state) => {
+      if (statuses.at(-1) !== state.now.status) statuses.push(state.now.status);
+    },
+  };
+  const session = createSession(ports);
+  const show = (readings: readonly Reading[]) =>
+    readings.map((r, i) => session.frame(i, r.at, r.at + OFFSET + LATENCY));
+  const stoppedAt = (cameraAt: number) => cameraAt + OFFSET + LATENCY;
+  const stop = (id: number, cameraStop: number): StoppedSolve => ({
+    base: base(id, stoppedAt(cameraStop) - stoppedAt(START)),
+    stoppedAt: stoppedAt(cameraStop),
+  });
+  return { session, ports, sent, pushed, statuses, waits, show, stop, finishes: () => finishReading };
+}
+
+const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+describe("analysis session", () => {
+  it("reads from the arm to the stop, then saves the moves, steps and cases of the solve", async () => {
+    const readings = solveReadings(SOLUTION);
+    const { session, ports, sent, statuses, show, stop, finishes } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    const cut = readings.at(-1)!.at - 80;
+    const late = readings.findIndex((r) => r.at > cut) - 2;
+    show(readings.slice(0, late));
+    session.stop(stop(7, cut));
+    expect(finishes()).toBe(0);
+    const afterStop = show(readings.slice(late));
+    expect(afterStop.slice(0, 2)).toEqual([true, true]);
+    expect(afterStop.slice(2)).not.toContain(true);
+    expect(sent).toHaveLength(readings.filter((r) => r.at <= cut).length);
+    expect(finishes()).toBe(1);
+    session.readings(readings.filter((r) => r.at <= cut));
+    session.finished();
+    await settle();
+    expect(statuses).toEqual(["idle", "reading", "finishing", "done"]);
+    const record = vi.mocked(ports.save).mock.calls[0]![0];
+    expect(record).toMatchObject({ id: 7, outcome: "full", colour: "D", videoStart: -START });
+    expect(record.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
+    expect(record.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
+    expect(session.state.now).toEqual({ status: "done", record });
+  });
+
+  it("fails and saves nothing when the cube was not seen", async () => {
+    const { session, ports, statuses, show, stop } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(solveReadings(SOLUTION));
+    session.stop(stop(3, 3000));
+    show([{ ...solveReadings("", 10)[0]!, at: 9000 }]);
+    session.finished();
+    await settle();
+    expect(statuses).toEqual(["idle", "reading", "finishing", "failed"]);
+    expect(session.state.now).toEqual({ status: "failed", reason: NOT_SEEN });
+    expect(ports.save).not.toHaveBeenCalled();
+    expect(ports.report).toHaveBeenCalledWith(NOT_SEEN);
+  });
+
+  it("fails and saves nothing when the timer stopped before any turn", async () => {
+    const still = solveReadings("", 2000);
+    const { session, ports, show, stop } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(still);
+    session.stop(stop(4, 1900));
+    session.readings(still.filter((r) => r.at <= 1900));
+    show([{ ...still.at(-1)!, at: 2100 }]);
+    session.finished();
+    await settle();
+    expect(session.state.now).toEqual({ status: "failed", reason: NO_TURN });
+    expect(ports.save).not.toHaveBeenCalled();
+    expect(ports.report).toHaveBeenCalledWith(NO_TURN);
+  });
+
+  it("stops waiting for frames after the stop when the camera stalls", () => {
+    const { session, show, stop, waits, finishes } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(solveReadings("", 1000));
+    session.stop(stop(5, 2000));
+    expect(finishes()).toBe(0);
+    waits.forEach((then) => then());
+    expect(finishes()).toBe(1);
+    expect(session.state.now.status).toBe("finishing");
+  });
+
+  it("drops what was read for a solve the timer gave up on, and reads the next one", () => {
+    const readings = solveReadings("", 1000);
+    const { session, pushed, show, finishes } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(readings);
+    session.cancel();
+    expect(session.state.now.status).toBe("idle");
+    expect(finishes()).toBe(1);
+    session.arm(SCRAMBLE);
+    session.readings(readings.slice(0, 8));
+    session.finished();
+    session.readings(readings.slice(8, 16));
+    expect(pushed).toEqual(readings.slice(8, 16));
+  });
+
+  it("says at the arm that a reader still starting cannot read this solve", () => {
+    const { session, ports, show } = harness();
+    session.arm(SCRAMBLE);
+    expect(session.state.now).toEqual({ status: "failed", reason: expect.stringMatching(/still starting/) });
+    expect(ports.report).toHaveBeenCalledTimes(1);
+    expect(show(solveReadings("", 100))).not.toContain(true);
+  });
+
+  it("fails the solve when the reader breaks, and says so once", () => {
+    const { session, ports } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    session.broken("The graphics card was lost");
+    session.arm(SCRAMBLE);
+    expect(session.state.now).toEqual({ status: "failed", reason: "The graphics card was lost" });
+    expect(ports.report).toHaveBeenCalledTimes(1);
+  });
+
+  it("fails and says why when the analysis cannot be saved", async () => {
+    const readings = solveReadings(SOLUTION);
+    const { session, ports, show, stop } = harness({ save: async () => Promise.reject(new Error("disk full")) });
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(readings.slice(0, -1));
+    session.stop(stop(9, readings.at(-2)!.at));
+    show(readings.slice(-1));
+    session.readings(readings.slice(0, -1));
+    session.finished();
+    await settle();
+    expect(session.state.now).toEqual({ status: "failed", reason: expect.stringMatching(/disk full/) });
+    expect(ports.report).toHaveBeenCalledWith(expect.stringMatching(/disk full/));
+  });
+});

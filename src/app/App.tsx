@@ -33,6 +33,8 @@ import { useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
 import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
+import { useAnalysis } from "./useAnalysis";
+import { AnalysisSetup } from "../viz/AnalysisSetup";
 
 interface Review {
   id: number;
@@ -73,7 +75,11 @@ function useReview(
 }
 
 type Dialog =
-  { type: "solve"; index: number } | { type: "stats"; measure: Measure; start: number } | { type: "option" } | null;
+  | { type: "solve"; index: number }
+  | { type: "stats"; measure: Measure; start: number }
+  | { type: "option" }
+  | { type: "analysis" }
+  | null;
 
 const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
@@ -143,9 +149,20 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     changeSolve,
     notify,
   });
+  const analysis = useAnalysis({
+    analysis: deps.analysis,
+    store,
+    stream:
+      camera.capture.status === "accepted" && camera.capture.source.kind === "camera"
+        ? camera.capture.source.stream
+        : null,
+    setupOpen: dialog?.type === "analysis",
+    notify,
+  });
   const { finishFootage } = video;
+  const { stop: stopAnalysis } = analysis;
   const onFinish = useCallback(
-    (ms: number, penalty: Penalty, inspectionMs: number | null) => {
+    (ms: number, penalty: Penalty, inspectionMs: number | null, stoppedAt: number) => {
       const finishedAt = deps.today().getTime();
       const scramble = scrambleRef.current ?? "";
       const solve = addSolve(
@@ -153,9 +170,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         { finishedAt, inspectionMs },
       );
       finishFootage(solve.id);
+      stopAnalysis(solve, { finishedAt, inspectionMs, stoppedAt });
       newScramble();
     },
-    [addSolve, finishFootage, newScramble, deps],
+    [addSolve, finishFootage, stopAnalysis, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
   const { startFootage, cancelFootage, discardFootage } = video;
@@ -164,6 +182,11 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     if (leftIdle) startFootage();
     else cancelFootage();
   }, [leftIdle, startFootage, cancelFootage]);
+  const { arm: armAnalysis, cancel: cancelAnalysis } = analysis;
+  useEffect(() => {
+    if (leftIdle) armAnalysis(scrambleRef.current);
+    else cancelAnalysis();
+  }, [leftIdle, armAnalysis, cancelAnalysis]);
   const solving = timer.phase === "solving";
   useEffect(() => {
     if (solving) discardFootage();
@@ -291,6 +314,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             setMenu(false);
             upload.current?.click();
           }}
+          onAnalysis={() => {
+            setMenu(false);
+            setDialog({ type: "analysis" });
+          }}
           onExport={() => {
             setMenu(false);
             exportAll();
@@ -397,6 +424,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog?.type === "analysis" && <AnalysisSetup {...analysis.setup} onClose={() => setDialog(null)} />}
       {dialog?.type === "option" && (
         <OptionDialog
           settings={settings}

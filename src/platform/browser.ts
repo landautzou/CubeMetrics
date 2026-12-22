@@ -1,7 +1,8 @@
 import type { SolveStore, Store } from "../storage/solveStore";
+import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
 
-export type { Store };
+export type { Store, AnalysisPlatform };
 
 export interface Recording {
   stop: () => Promise<Blob>;
@@ -32,6 +33,7 @@ export interface Platform {
   openCamera: () => Promise<MediaStream>;
   openVideoFile: (file: File) => { url: string; release: () => void };
   showCube: (host: HTMLElement, cube: CubeAnimation) => () => void;
+  analysis?: AnalysisPlatform;
 }
 
 export function createBrowserPlatform(): Platform {
@@ -51,6 +53,7 @@ export function createBrowserPlatform(): Platform {
     openCamera,
     openVideoFile,
     showCube,
+    analysis: browserAnalysis(),
   };
 }
 

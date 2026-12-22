@@ -2,8 +2,9 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, writeFileSync } from 
 import { basename, dirname, join, resolve } from "node:path";
 import { scrambleToFacelets } from "../../src/cube/cube";
 import { applyMoves, parseMoves, recentre } from "../../src/cube/moves";
+import { habitsFrom } from "../../src/analysis/habits";
 import { frameLabels } from "../../src/tracking/labels";
-import { firstTurn, nameErrors, nameMoves, type Camera } from "../../src/tracking/naming";
+import { CAMERA, firstTurn, nameErrors, nameMoves, type Camera } from "../../src/tracking/naming";
 import { unpackClip, type RecordedClip } from "../../src/tracking/readings";
 import { findTurns, reconstructSolve, turnErrors } from "../../src/tracking/reconstruct";
 import type { FaceTurn } from "../../src/tracking/search";
@@ -68,13 +69,31 @@ function cameraFrom(cameraPath: string | undefined): Camera | undefined {
   return cameraFile ? (JSON.parse(readFileSync(cameraFile, "utf8")) as Camera) : undefined;
 }
 
-function usesBeside(readingsPath: string): Set<string> | undefined {
-  const dir = dirname(resolve(readingsPath));
-  const keys = readdirSync(dir)
+function keysIn(dir: string): { name: string; moves: string }[] {
+  return readdirSync(dir)
     .filter((file) => file.endsWith(".json"))
-    .map((file) => JSON.parse(readFileSync(join(dir, file), "utf8")) as { moves?: unknown })
-    .flatMap((raw) => (typeof raw.moves === "string" && raw.moves.trim() ? [parseMoves(raw.moves)] : []));
+    .map((file) => ({ file, raw: JSON.parse(readFileSync(join(dir, file), "utf8")) as { moves?: unknown } }))
+    .flatMap(({ file, raw }) =>
+      typeof raw.moves === "string" && raw.moves.trim() ? [{ name: basename(file, ".json"), moves: raw.moves }] : [],
+    );
+}
+
+function usesBeside(readingsPath: string): Set<string> | undefined {
+  const keys = keysIn(dirname(resolve(readingsPath))).map((key) => parseMoves(key.moves));
   return keys.length > 0 ? new Set(keys.flat().map((move) => move[0]!)) : undefined;
+}
+
+function habits(readingsDir: string, cameraPath: string | undefined, out: string) {
+  const keys = keysIn(resolve(readingsDir));
+  const camera = cameraFrom(cameraPath) ?? CAMERA;
+  const written = habitsFrom(
+    keys.map((key) => key.moves),
+    camera,
+  );
+  const path = resolve(out);
+  mkdirSync(dirname(path), { recursive: true });
+  writeFileSync(path, JSON.stringify(written));
+  console.log(JSON.stringify({ keys: keys.map((key) => key.name), uses: written.uses, path }));
 }
 
 function edited(out: string, name: string): boolean {
@@ -147,22 +166,24 @@ function key(readingsPath: string, correctedPath: string, cameraPath: string | u
 }
 
 const [command, ...rest] = process.argv.slice(2);
+const option = (flag: string) => {
+  const i = rest.indexOf(flag);
+  return i > 0 ? rest[i + 1] : undefined;
+};
 if (command === "label" && rest.length >= 3 && Number.isFinite(Number(rest[2]))) {
   label(rest[0]!, rest[1]!, Number(rest[2]), rest[3]);
 } else if (command === "check" && rest.length === 1) check(rest[0]!);
 else if (command === "names" && rest.length >= 1) {
-  const option = (flag: string) => {
-    const i = rest.indexOf(flag);
-    return i > 0 ? rest[i + 1] : undefined;
-  };
   names(rest[0]!, option("--camera"), option("--out") ?? "clips/review");
 } else if (command === "key" && rest.length >= 2) {
-  const i = rest.indexOf("--camera");
-  key(rest[0]!, rest[1]!, i > 0 ? rest[i + 1] : undefined);
+  key(rest[0]!, rest[1]!, option("--camera"));
+} else if (command === "habits" && rest.length >= 1) {
+  habits(rest[0]!, option("--camera"), option("--out") ?? "clips/habits.json");
 } else {
   console.error("usage: labels.mjs label <readings.json> <video.mp4> <start seconds> [out.json]");
   console.error("       labels.mjs check <readings.json>");
   console.error("       labels.mjs names <readings.json> [--camera <camera.json>] [--out <dir>]");
   console.error("       labels.mjs key <readings.json> <corrected.txt> [--camera <camera.json>]");
+  console.error("       labels.mjs habits <readings folder> [--camera <camera.json>] [--out <habits.json>]");
   process.exit(2);
 }
