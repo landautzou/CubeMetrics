@@ -201,6 +201,24 @@ describe("video file", () => {
   });
 });
 
+describe("record", () => {
+  it("records in VP8, which starts without stalling the camera the way VP9 does, when the browser has it", () => {
+    const made: { mimeType?: string }[] = [];
+    vi.stubGlobal(
+      "MediaRecorder",
+      Object.assign(
+        function MediaRecorder(_: MediaStream, options: { mimeType?: string }) {
+          made.push(options);
+          return { start: () => {}, mimeType: options.mimeType, state: "recording" };
+        },
+        { isTypeSupported: (type: string) => type.startsWith("video/webm") },
+      ),
+    );
+    createBrowserPlatform().record({} as MediaStream);
+    expect(made).toEqual([{ mimeType: "video/webm;codecs=vp8" }]);
+  });
+});
+
 describe("showCube", () => {
   beforeEach(() => void (players.length = 0));
 

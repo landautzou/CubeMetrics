@@ -113,7 +113,7 @@ async function openCamera(): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia(CAMERA_REQUEST);
 }
 
-const RECORDING_TYPES = ["video/webm;codecs=vp9", "video/webm;codecs=vp8", "video/webm", "video/mp4"];
+const RECORDING_TYPES = ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm", "video/mp4"];
 
 function record(stream: MediaStream): Recording {
   const mimeType = RECORDING_TYPES.find((type) => MediaRecorder.isTypeSupported(type));

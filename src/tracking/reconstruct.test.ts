@@ -9,6 +9,7 @@ import solve1 from "../fixtures/readings/solve-1.json";
 import solve2 from "../fixtures/readings/solve-2.json";
 import solve3at60 from "../fixtures/readings/solve-3-60.json";
 import solve9 from "../fixtures/readings/solve-9.json";
+import solve7Start from "../fixtures/readings/solve-7-start.json";
 
 const clip2 = unpackClip(solve2);
 const SOLVE_SCRAMBLE = clip2.scramble;
@@ -97,6 +98,16 @@ describe("findTurns", () => {
   });
 });
 
+describe("a fast burst of turns", () => {
+  it("keeps the right reading through three turns in 80 ms, where 400 guesses lost it", () => {
+    const clip = unpackClip(solve7Start);
+    const found = findTurns(clip.readings, clip.scramble, { expectSolved: false });
+    expect(found.outcome.kind).toBe("full");
+    const faces = found.turns.slice(0, 17).map((t) => t.face + (t.quarters === 1 ? "" : t.quarters === 2 ? "2" : "'"));
+    expect(faces.join(" ")).toBe("D' L F R D' L' B' B' U' U L' D L D' B B' R'");
+  });
+});
+
 describe("streamTurns", () => {
   it("takes a solve one reading at a time and finds the same turns as the whole clip", () => {
     const clip = unpackClip(solve3at60);
@@ -108,7 +119,7 @@ describe("streamTurns", () => {
     expect(turnErrors(streamed.turns, solve3at60.turns as FaceTurn[])).toBe(0);
   }, 120_000);
 
-  it("recovers the end of a solve from solved when the forward search alone loses it", () => {
+  it("recovers the end of a solve from solved when a narrow forward search alone loses it", () => {
     const start = recentre(scrambleToFacelets(SOLVE_SCRAMBLE));
     const end = SOLVE_TURNS.at(-1)!.at + 1000;
     const readings = simulateReadings({ start, turns: SOLVE_TURNS, end, fps: 30, wrong: 0.05, hidden: 0.1, seed: 6 });
@@ -116,14 +127,15 @@ describe("streamTurns", () => {
       r.at >= end - 4000 && r.at < end - 1000 ? { ...r, present: Float32Array.from([0, 0, 0, 1, 0, 0]) } : r,
     );
     const solved = stateKey(recentre(scrambleToFacelets("")));
-    for (const beam of [SETTINGS.beam, SETTINGS.beam * 2]) {
+    const narrow = { ...SETTINGS, beam: 400 };
+    for (const beam of [narrow.beam, narrow.beam * 2]) {
       expect(
-        search(onlyBottom, start, { ...SETTINGS, beam })
+        search(onlyBottom, start, { ...narrow, beam })
           .steps.at(-1)!
           .states.has(solved),
       ).toBe(false);
     }
-    const found = findTurns(onlyBottom, SOLVE_SCRAMBLE, { expectSolved: true });
+    const found = findTurns(onlyBottom, SOLVE_SCRAMBLE, { expectSolved: true, settings: narrow });
     expect(found.outcome).toEqual({ kind: "full" });
     expect(turnErrors(found.turns, SOLVE_TURNS)).toBe(0);
   }, 60_000);
