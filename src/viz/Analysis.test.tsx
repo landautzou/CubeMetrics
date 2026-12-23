@@ -1,8 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Analysis } from "./Analysis";
-import { STEP_MS } from "./CubeNet";
-import { scrambleToFacelets } from "../cube/cube";
-import { applyMoves, parseMoves, recentre } from "../cube/moves";
+import type { CubeView } from "../cube/view";
 import type { AnalysisRecord, MoveEvent, StepRecord } from "../storage/solveStore";
 
 const SUNE = "R U R' U R U2 R'";
@@ -43,7 +41,15 @@ function show(
   more: Partial<Parameters<typeof Analysis>[0]> = {},
 ) {
   return render(
-    <Analysis record={current} history={history} scramble="F2 D L'" video={null} algorithms={null} {...more} />,
+    <Analysis
+      record={current}
+      history={history}
+      scramble="F2 D L'"
+      video={null}
+      algorithms={null}
+      showCube={() => ({ jump: () => {}, turn: () => {}, play: () => {}, stop: () => {} })}
+      {...more}
+    />,
   );
 }
 
@@ -229,66 +235,89 @@ describe("speed graph", () => {
   });
 });
 
-describe("cubes", () => {
-  const SCRAMBLE = "F2 D L'";
+describe("the solve's cube", () => {
   const moves: MoveEvent[] = [
-    { move: "x2", at: 100 },
     { move: "D", at: 400 },
     { move: "R", at: 2500 },
     { move: "U'", at: 2700 },
     { move: "R'", at: 2900 },
     ...SUNE.split(" ").map((move, i) => ({ move, at: 5000 + i * 100 })),
   ];
-  const current = (videoStart: number | null = null) =>
-    record(
+  const current = (videoStart: number | null) => ({
+    ...record(
       4,
-      [step("cross", 0, 100, 400), step("pair 1", 400, 2500, 2900, "F2L 1"), step("oll", 2900, 5000, 5600, "OLL 27")],
+      [step("cross", 0, 400, 400), step("pair 1", 400, 2500, 2900, "F2L 1"), step("oll", 2900, 5000, 5600, "OLL 27")],
       { moves, videoStart },
-    );
-  const after = (text: string) => recentre(applyMoves(scrambleToFacelets(SCRAMBLE), parseMoves(text)));
-  const SOLVED = scrambleToFacelets("");
-  const colours = (net: HTMLElement) =>
-    Array.from(net.querySelectorAll<HTMLElement>(".sticker"), (s) => s.dataset.color).join("");
-  const netIn = (row: HTMLElement, who: string) => within(row).getByRole("img", { name: `${who} cube` });
-  const play = (moves: number) => {
-    for (let i = 0; i < moves; i++) act(() => void vi.advanceTimersByTime(STEP_MS));
-  };
-
-  beforeEach(() => void vi.useFakeTimers());
-  afterEach(() => void vi.useRealTimers());
-
-  it("shows the cube at the video's time beside the video, with the centres where the scramble left them", () => {
-    const { container } = show(current(-500), [current(-500)], { video: "blob:solve-4" });
-    const net = screen.getByRole("img", { name: "Cube at the playhead" });
-    const video = container.querySelector("video")!;
-    video.currentTime = 0.5 + 2.6;
-    fireEvent.timeUpdate(video);
-    expect(colours(net)).toBe(after("x2 D R"));
-    video.currentTime = 0.5 + 9;
-    fireEvent.timeUpdate(video);
-    expect(colours(net)).toBe(after(`x2 D R U' R' ${SUNE}`));
+    ),
+    hold: ["x2"],
   });
 
-  it("steps through the owner's moves from the position before the step, and the J Perm algorithm into the solved cube", () => {
-    show(current(), [current()], { algorithms: new Map([["OLL 27", SUNE]]) });
-    const pair = netIn(rowOf(/^Pair 1/), "your moves");
-    const oll = rowOf(/^OLL 27/);
-    const reference = netIn(oll, "J Perm");
-    expect(colours(pair)).toBe(after("x2 D"));
-    expect(colours(netIn(oll, "your moves"))).toBe(after("x2 D R U' R'"));
-    expect(colours(reference)).not.toBe(SOLVED);
-    play(3);
-    expect(colours(pair)).toBe(after("x2 D R U' R'"));
-    play(4);
-    expect(colours(netIn(oll, "your moves"))).toBe(after(`x2 D R U' R' ${SUNE}`));
-    expect(colours(reference)).toBe(SOLVED);
-    expect(within(oll).getAllByText(SUNE)).toHaveLength(2);
+  function solveCube(options: { video?: string | null; algorithms?: ReadonlyMap<string, string> } = {}) {
+    const calls: string[] = [];
+    const view: CubeView = {
+      jump: (alg) => void calls.push(`jump ${alg}`),
+      turn: (move) => void calls.push(`turn ${move}`),
+      play: (setup, alg) => void calls.push(`play ${setup} | ${alg}`),
+      stop: () => {},
+    };
+    const video = options.video === undefined ? "blob:solve-4" : options.video;
+    const solve = current(video === null ? null : -500);
+    const { container } = show(solve, [solve], {
+      video,
+      algorithms: options.algorithms ?? null,
+      showCube: () => view,
+    });
+    return { calls, video: container.querySelector("video") };
+  }
+
+  it("replays the solve beside the video, held as it was when the timer started, turning with each move", () => {
+    const { calls, video } = solveCube();
+    expect(screen.getByRole("img", { name: "Solve cube" })).toBeInTheDocument();
+    video!.currentTime = 0.5 + 0.45;
+    fireEvent.timeUpdate(video!);
+    video!.currentTime = 0.5 + 9;
+    fireEvent.timeUpdate(video!);
+    expect(calls).toEqual(["jump F2 D L' x2", "turn D", `jump F2 D L' x2 D R U' R' ${SUNE}`]);
   });
 
-  it("shows only the owner's moves when there is no algorithm list", () => {
-    show(current());
-    expect(within(rowOf(/^Pair 1/)).getByText("R U' R'")).toBeInTheDocument();
-    expect(screen.queryByText("J Perm")).toBeNull();
-    expect(within(rowOf(/^Cross/)).queryByRole("img")).toBeNull();
+  it("makes the cube bigger in place of the video, and back", () => {
+    const { video } = solveCube();
+    fireEvent.click(screen.getByRole("button", { name: "Bigger cube" }));
+    expect(video).not.toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Smaller cube" }));
+    expect(video).toBeVisible();
+  });
+
+  it("plays the solve from the start of a step when its row is picked", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const { video } = solveCube();
+    fireEvent.click(screen.getByRole("button", { name: "Watch Pair 1" }));
+    expect(video!.currentTime).toBeCloseTo(0.9, 3);
+    expect(play).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays J Perm's algorithm for a step's case on the same cube, last layer on top", () => {
+    const { calls } = solveCube({ algorithms: new Map([["OLL 27", SUNE]]) });
+    fireEvent.click(within(rowOf(/^OLL 27/)).getByRole("button", { name: "Play J Perm's algorithm" }));
+    expect(calls.at(-1)).toBe(`play z2 R U2 R' U' R U' R' | ${SUNE}`);
+    expect(within(rowOf(/^OLL 27/)).getByText(SUNE)).toBeInTheDocument();
+  });
+
+  it("plays the solve on the cube without a video, from the playhead", () => {
+    vi.useFakeTimers();
+    try {
+      const { calls } = solveCube({ video: null });
+      fireEvent.click(screen.getByRole("button", { name: "Play" }));
+      for (let i = 0; i < 200; i++) act(() => void vi.advanceTimersByTime(16));
+      expect(calls).toEqual(["jump F2 D L' x2", "turn D", "turn R", "turn U'", "turn R'"]);
+      expect(screen.getByRole("button", { name: "Pause" })).toBeInTheDocument();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("puts no cube in the step rows", () => {
+    solveCube({ algorithms: new Map([["OLL 27", SUNE]]) });
+    for (const row of rows()) expect(within(row).queryByRole("img")).toBeNull();
   });
 });

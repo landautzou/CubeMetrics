@@ -1,5 +1,24 @@
 import { createBrowserPlatform } from "./browser";
 
+type FakePlayer = HTMLElement & { calls: string[]; experimentalSetupAlg?: string; alg?: string };
+const players: FakePlayer[] = [];
+
+vi.mock("cubing/twisty", () => ({
+  TwistyPlayer: function TwistyPlayer(props: object) {
+    const player = Object.assign(document.createElement("twisty-player"), props, {
+      calls: [] as string[],
+      experimentalAddMove(move: string, options: { cancel: boolean }) {
+        player.calls.push(`add ${move} cancel ${options.cancel}`);
+      },
+      play() {
+        player.calls.push("play");
+      },
+    });
+    players.push(player);
+    return player;
+  },
+}));
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -161,5 +180,37 @@ describe("video file", () => {
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     opened.release();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:solve-video");
+  });
+});
+
+describe("showCube", () => {
+  beforeEach(() => void (players.length = 0));
+
+  it("shows the position from the calls made before the 3D cube loaded, then animates each move without merging it", async () => {
+    const host = document.createElement("div");
+    const view = createBrowserPlatform().showCube(host);
+    view.jump("F2 D L' x2");
+    view.turn("R");
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+    const [player] = players;
+    expect(player).toMatchObject({ experimentalSetupAlg: "F2 D L' x2 R", alg: "" });
+    view.turn("U'");
+    expect(player!.calls).toEqual(["add U' cancel false"]);
+    view.jump("F2 D");
+    expect(player).toMatchObject({ experimentalSetupAlg: "F2 D", alg: "" });
+  });
+
+  it("plays an algorithm from its setup, and takes the cube out when stopped", async () => {
+    const host = document.createElement("div");
+    const view = createBrowserPlatform().showCube(host);
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+    view.play("z2 R U2 R' U' R U' R'", "R U R' U R U2 R'");
+    expect(players[0]).toMatchObject({
+      experimentalSetupAlg: "z2 R U2 R' U' R U' R'",
+      alg: "R U R' U R U2 R'",
+    });
+    expect(players[0]!.calls).toEqual(["play"]);
+    view.stop();
+    expect(host.children).toHaveLength(0);
   });
 });

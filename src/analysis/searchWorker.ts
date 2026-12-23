@@ -14,7 +14,7 @@ scope.onmessage = ({ data }) => {
     else if (!analysis) throw new Error("The turn search got readings before a scramble.");
     else if (data.type === "readings") {
       for (const reading of data.readings) analysis.push(reading);
-      scope.postMessage({ type: "cube", facelets: analysis.cube() });
+      scope.postMessage({ type: "cube", moves: analysis.cube() });
     } else {
       scope.postMessage({ type: "analysed", result: analysis.finish(data.start) });
       analysis = null;

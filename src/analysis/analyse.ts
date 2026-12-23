@@ -1,8 +1,8 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { applyMoves, recentre, type Face, type Move } from "../cube/moves";
+import { applyMoves, type Face, type Move } from "../cube/moves";
 import type { MoveEvent, StepRecord } from "../storage/solveStore";
 import { stepCases } from "../tracking/cases";
-import { holdMoves, nameMoves } from "../tracking/naming";
+import { followHolds, holdMoves, nameMoves } from "../tracking/naming";
 import type { Reading } from "../tracking/readings";
 import { streamTurns } from "../tracking/reconstruct";
 import { cfopSteps } from "../tracking/steps";
@@ -28,23 +28,19 @@ export const NO_FIT = "The turns could not be worked out from what the camera sa
 export const NO_TURN = "No turn was seen before the timer stopped.";
 
 const isRotation = (move: string) => "xyz".includes(move[0]!);
-const SUFFIX = { 1: "", 2: "2", 3: "'" } as const;
 const SOLVED = scrambleToFacelets("");
 
 export function startAnalysis(scramble: string, kit: AnalysisKit) {
   const readings: Reading[] = [];
   const turns = streamTurns(scramble, { expectSolved: true });
-  const start = recentre(scrambleToFacelets(scramble));
+  const holds = followHolds(kit.habits.camera);
 
   return {
-    cube: () =>
-      applyMoves(
-        start,
-        turns.sofar().map((t) => `${t.face}${SUFFIX[t.quarters]}` as Move),
-      ),
+    cube: () => holds.name(turns.sofar()),
     push(reading: Reading) {
       readings.push(reading);
       turns.push(reading);
+      holds.push(reading);
     },
     finish(start: number): Analysed {
       if (readings.length === 0) return { ok: false, reason: NOT_SEEN };

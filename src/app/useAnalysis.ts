@@ -70,7 +70,8 @@ export function useAnalysis(options: {
   const [models, setModels] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [timingWanted, setTimingWanted] = useState(false);
-  const [live, setLive] = useState<string | null>(null);
+  const [live, setLive] = useState<{ scramble: string; moves: string[] } | null>(null);
+  const armed = useRef("");
   const kitRef = useRef(kit);
   const timingRef = useRef(timingWanted);
   const notifyRef = useRef(notify);
@@ -114,7 +115,9 @@ export function useAnalysis(options: {
       wait: (ms, then) => void setTimeout(then, ms),
       report: (why) => notifyRef.current(`Solve analysis: ${why}`),
       changed: (state) => {
-        if (state.now.status !== "reading" && state.now.status !== "finishing") setLive(null);
+        const status = state.now.status;
+        if (status === "reading") setLive((was) => was ?? { scramble: armed.current, moves: [] });
+        else if (status !== "finishing") setLive(null);
       },
     });
     session.current = current;
@@ -146,7 +149,8 @@ export function useAnalysis(options: {
       (message) => {
         const status = current.state.now.status;
         if (message.type === "cube") {
-          if (status === "reading" || status === "finishing") setLive(message.facelets);
+          if (status === "reading" || status === "finishing")
+            setLive((was) => was && { scramble: was.scramble, moves: message.moves });
         } else current.analysed(message.type === "analysed" ? message.result : { ok: false, reason: message.reason });
       },
       (why) => current.broken(why),
@@ -212,7 +216,14 @@ export function useAnalysis(options: {
   }, []);
 
   const recording = stream !== null && kitReady(kit);
-  const arm = useCallback((scramble: string | null) => recording && session.current?.arm(scramble), [recording]);
+  const arm = useCallback(
+    (scramble: string | null) => {
+      if (!recording) return;
+      armed.current = scramble ?? "";
+      session.current?.arm(scramble);
+    },
+    [recording],
+  );
   const cancel = useCallback(() => session.current?.cancel(), []);
   const stop = useCallback(
     (solve: SavedSolve, { finishedAt, inspectionMs, stoppedAt }: StopTiming) =>

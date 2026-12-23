@@ -7,6 +7,7 @@ import { exportCstimer } from "../formats/cstimer";
 import { cstimerFilename } from "../formats/filenames";
 import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
+import { Cube3D } from "../viz/Cube3D";
 import { Menu, Topbar } from "../viz/Topbar";
 import { StatsPanel } from "../viz/StatsPanel";
 import { SolveList } from "../viz/SolveList";
@@ -389,7 +390,17 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             onUnplayable={camera.unplayable}
           />
         )}
-        {(analysis.live ?? facelets) && <CubeNet facelets={(analysis.live ?? facelets)!} />}
+        {analysis.live ? (
+          <Cube3D
+            show={deps.showCube}
+            setup={analysis.live.scramble}
+            moves={analysis.live.moves}
+            demo={null}
+            label="Live cube"
+          />
+        ) : (
+          facelets && <CubeNet facelets={facelets} />
+        )}
       </div>
 
       <Notices notices={notices.shown} onDismiss={notices.dismiss} />
@@ -399,7 +410,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           number={dialog.index + 1}
           solve={solves[dialog.index]!}
           video={video.popup(solves[dialog.index]!, dialog.index + 1, () => setDialog(null))}
-          review={review && { ...review, algorithms: analysis.algorithms }}
+          review={review && { ...review, algorithms: analysis.algorithms, showCube: deps.showCube }}
           format={format}
           onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
           onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}

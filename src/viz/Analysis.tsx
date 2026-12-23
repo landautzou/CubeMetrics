@@ -1,9 +1,8 @@
-import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { AnalysisRecord, CaseKey, MoveEvent, StepRecord } from "../storage/solveStore";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
+import type { AnalysisRecord, CaseKey, StepRecord } from "../storage/solveStore";
 import type { StepName } from "../tracking/steps";
-import { scrambleToFacelets } from "../cube/cube";
-import { applyMoves, invertMoves, parseMoves, recentre, type Face, type Move } from "../cube/moves";
-import { CubeNet, PlayNet } from "./CubeNet";
+import { invertMoves, parseMoves, type Face } from "../cube/moves";
+import { Cube3D, type Demo, type ShowCube } from "./Cube3D";
 
 export interface AnalysisProps {
   record: AnalysisRecord | null;
@@ -11,6 +10,7 @@ export interface AnalysisProps {
   scramble: string;
   video: string | null;
   algorithms: ReadonlyMap<CaseKey, string> | null;
+  showCube: ShowCube;
 }
 
 type Stage = "cross" | "f2l" | "oll" | "pll";
@@ -93,96 +93,47 @@ const seconds = (ms: number) => (ms / 1000).toFixed(2);
 const averageText = ({ look, turn, count }: Sum) =>
   `average: look: ${seconds(look / count)}, turn ${seconds(turn / count)} (${count} solve${count === 1 ? "" : "s"})`;
 
-interface Split {
-  before: MoveEvent[];
-  moves: MoveEvent[];
-}
-
-function splitMoves(moves: readonly MoveEvent[], steps: readonly StepRecord[]): Split[] {
-  let i = 0;
-  return steps.map((step) => {
-    while (i < moves.length && moves[i]!.at < step.first) i++;
-    const from = i;
-    while (i < moves.length && moves[i]!.at <= step.end) i++;
-    return { before: moves.slice(0, from), moves: moves.slice(from, i) };
-  });
-}
-
 const OPPOSITE: Record<Face, Face> = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };
 const TO_TOP: Record<Face, string> = { U: "", D: "z2", F: "x", B: "x'", R: "z'", L: "z" };
-const text = (moves: readonly MoveEvent[]) => moves.map((m) => m.move).join(" ");
-
-const SOLVED = scrambleToFacelets("");
-
-function startOf(scramble: string): string | null {
-  try {
-    return recentre(scrambleToFacelets(scramble));
-  } catch {
-    return null;
-  }
-}
-
-const movesOf = (moves: readonly MoveEvent[]) => moves.map((m) => m.move as Move);
-
-function Figure(props: { who: string; alg: string; start: string; moves: readonly Move[] }) {
-  return (
-    <figure className="cm-step-figure">
-      <PlayNet key={props.alg} start={props.start} moves={props.moves} label={`${props.who} cube`} />
-      <figcaption>
-        <span className="cm-step-who">{props.who}</span> <span className="cm-step-alg">{props.alg}</span>
-      </figcaption>
-    </figure>
-  );
-}
-
 function StepRow(props: {
   step: StepRecord;
-  split: Split;
   sums: Map<string, Sum>;
-  start: string | null;
-  colour: Face | null;
   algorithms: ReadonlyMap<CaseKey, string> | null;
+  onWatch: () => void;
+  onAlgorithm: (alg: string) => void;
 }) {
-  const { step, split, sums } = props;
+  const { step, sums } = props;
   const key = averageKey(step.name, step.case);
   const average = key === null ? undefined : sums.get(key);
   const wholeKind = WHOLE_KIND[step.name];
   const whole = wholeKind && step.whole !== null ? sums.get(`${wholeKind} ${step.whole}`) : undefined;
-  const animated = (isPair(step.name) || step.name === "oll") && step.case !== "OLL skip" && split.moves.length > 0;
-  const reference = animated && step.case !== null ? props.algorithms?.get(step.case) : undefined;
+  const taught = (isPair(step.name) || step.name === "oll") && step.case !== null && step.case !== "OLL skip";
+  const reference = taught ? props.algorithms?.get(step.case!) : undefined;
   return (
     <li className={`cm-step cm-stage-${STEPS[step.name].stage}`}>
-      <div className="cm-step-line">
+      <button
+        type="button"
+        className="cm-step-line cm-step-watch"
+        aria-label={`Watch ${STEPS[step.name].title}`}
+        onClick={props.onWatch}
+      >
         {stepTitle(step)} look: {seconds(step.first - step.start)} | turn: {seconds(step.end - step.first)}
-      </div>
+      </button>
       {average && <div className="cm-step-line cm-step-average">{averageText(average)}</div>}
       {whole && (
         <div className="cm-step-line cm-step-average">
           one-look {caseTitle(step.whole!)} {averageText(whole)}
         </div>
       )}
-      {animated && (props.start !== null || reference) && (
-        <div className="cm-step-cubes">
-          {props.start !== null && (
-            <Figure
-              who="your moves"
-              alg={text(split.moves)}
-              start={applyMoves(props.start, movesOf(split.before))}
-              moves={movesOf(split.moves)}
-            />
-          )}
-          {reference && (
-            <Figure
-              who="J Perm"
-              alg={reference}
-              start={applyMoves(SOLVED, [
-                ...parseMoves(props.colour ? TO_TOP[OPPOSITE[props.colour]] : ""),
-                ...invertMoves(parseMoves(reference)),
-              ])}
-              moves={parseMoves(reference)}
-            />
-          )}
-        </div>
+      {reference && (
+        <button
+          type="button"
+          className="cm-step-line cm-step-alg"
+          aria-label="Play J Perm's algorithm"
+          onClick={() => props.onAlgorithm(reference)}
+        >
+          J Perm: <span>{reference}</span>
+        </button>
       )}
     </li>
   );
@@ -342,19 +293,22 @@ export function Analysis(props: AnalysisProps) {
   const offset = record?.videoStart ?? 0;
   const [now, setNow] = useState<number | null>(null);
   const [attached, setAttached] = useState<string | null>(null);
+  const [big, setBig] = useState(false);
+  const [demo, setDemo] = useState<Demo | null>(null);
+  const [playing, setPlaying] = useState(false);
   const sums = useMemo(
     () => (record ? averages(history, record.solveStart) : new Map<string, Sum>()),
     [history, record],
   );
-  const splits = useMemo(() => (record ? splitMoves(record.moves, record.steps) : []), [record]);
-  const start = useMemo(() => startOf(props.scramble), [props.scramble]);
-  const played = useMemo(() => (record ? movesOf(record.moves) : []), [record]);
   const shown = now ?? 0;
-  const atPlayhead = useMemo(() => {
-    if (start === null || record === null) return null;
-    const upTo = record.moves.findIndex((m) => m.at > shown);
-    return recentre(applyMoves(start, played.slice(0, upTo === -1 ? played.length : upTo)));
-  }, [start, record, played, shown]);
+  const shownRef = useRef(shown);
+  useLayoutEffect(() => {
+    shownRef.current = shown;
+  });
+  const moves = useMemo(
+    () => (record ? [...record.hold, ...record.moves.filter((m) => m.at <= shown).map((m) => m.move)] : []),
+    [record, shown],
+  );
 
   useEffect(() => {
     const element = player.current;
@@ -366,20 +320,39 @@ export function Analysis(props: AnalysisProps) {
       if (!element.paused && !element.ended) frame = requestAnimationFrame(tick);
     };
     const play = () => {
+      setPlaying(true);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(tick);
     };
+    const pause = () => setPlaying(false);
     sync();
     element.addEventListener("timeupdate", sync);
     element.addEventListener("seeked", sync);
     element.addEventListener("play", play);
+    element.addEventListener("pause", pause);
+    element.addEventListener("ended", pause);
     return () => {
       cancelAnimationFrame(frame);
       element.removeEventListener("timeupdate", sync);
       element.removeEventListener("seeked", sync);
       element.removeEventListener("play", play);
+      element.removeEventListener("pause", pause);
+      element.removeEventListener("ended", pause);
     };
   }, [video, offset]);
+
+  const end = record?.ms ?? 0;
+  useEffect(() => {
+    if (video !== null || !playing) return;
+    const from = performance.now() - shownRef.current;
+    let frame = requestAnimationFrame(function tick() {
+      const at = Math.min(end, Math.round(performance.now() - from));
+      setNow(at);
+      if (at < end) frame = requestAnimationFrame(tick);
+      else setPlaying(false);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [video, playing, end]);
 
   useEffect(() => {
     let frame = requestAnimationFrame(() => {
@@ -389,29 +362,53 @@ export function Analysis(props: AnalysisProps) {
   }, [video]);
 
   const seek = (at: number) => {
+    setDemo(null);
     const element = player.current;
     if (element) element.currentTime = Math.max(0, (at - offset) / 1000);
     setNow(at);
   };
+  const play = () => {
+    setDemo(null);
+    if (player.current) void player.current.play();
+    else setPlaying(true);
+  };
+  const pause = () => {
+    if (player.current) player.current.pause();
+    else setPlaying(false);
+  };
+  const showAlgorithm = (alg: string) => {
+    pause();
+    const top = record?.colour ? TO_TOP[OPPOSITE[record.colour]] : "";
+    setDemo({ setup: [top, ...invertMoves(parseMoves(alg))].filter(Boolean).join(" "), alg });
+  };
   const drawn = record !== null && (record.moves.length > 0 || record.steps.length > 0);
 
   return (
-    <div className="cm-analysis">
-      {atPlayhead !== null && record!.moves.length > 0 && (
-        <div className="cm-replay-cube">
-          <CubeNet facelets={atPlayhead} label="Cube at the playhead" />
-        </div>
-      )}
+    <div className={`cm-analysis${big ? " cm-analysis-big" : ""}`}>
       {video !== null && (
         <video
           ref={player}
           className="cm-solve-player"
           src={attached === video ? video : undefined}
+          hidden={big}
           controls
           muted
           playsInline
           preload="auto"
         />
+      )}
+      {drawn && (
+        <div className="cm-solve-cube">
+          <Cube3D show={props.showCube} setup={props.scramble} moves={moves} demo={demo} label="Solve cube" />
+          <div className="cm-solve-cube-controls">
+            <button type="button" onClick={playing ? pause : play}>
+              {playing ? "Pause" : "Play"}
+            </button>
+            <button type="button" onClick={() => setBig((was) => !was)}>
+              {big ? "Smaller cube" : "Bigger cube"}
+            </button>
+          </div>
+        </div>
       )}
       {drawn && <Graph record={record} now={now} onSeek={seek} />}
       {record !== null && record.steps.length > 0 && (
@@ -420,11 +417,13 @@ export function Analysis(props: AnalysisProps) {
             <StepRow
               key={i}
               step={step}
-              split={splits[i]!}
               sums={sums}
-              start={start}
-              colour={record.colour}
               algorithms={props.algorithms}
+              onWatch={() => {
+                seek(step.start);
+                play();
+              }}
+              onAlgorithm={showAlgorithm}
             />
           ))}
         </ol>

@@ -1,6 +1,7 @@
 import type { SolveStore, Store } from "../storage/solveStore";
 import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
+import type { CubeView } from "../cube/view";
 
 export type { Store, AnalysisPlatform };
 
@@ -26,6 +27,7 @@ export interface Platform {
   toggleFullscreen: () => void;
   openCamera: () => Promise<MediaStream>;
   openVideoFile: (file: File) => { url: string; release: () => void };
+  showCube: (host: HTMLElement) => CubeView;
   analysis?: AnalysisPlatform;
 }
 
@@ -45,6 +47,7 @@ export function createBrowserPlatform(): Platform {
     toggleFullscreen,
     openCamera,
     openVideoFile,
+    showCube,
     analysis: browserAnalysis(),
   };
 }
@@ -139,4 +142,62 @@ function record(stream: MediaStream): Recording {
 function openVideoFile(file: File) {
   const url = URL.createObjectURL(file);
   return { url, release: () => URL.revokeObjectURL(url) };
+}
+
+type Player = HTMLElement & {
+  experimentalSetupAlg: string;
+  alg: string;
+  experimentalAddMove: (move: string, options: { cancel: boolean }) => void;
+  play: () => void;
+};
+
+function showCube(host: HTMLElement): CubeView {
+  let player: Player | null = null;
+  let stopped = false;
+  let waiting: string[] = [];
+  let pending: { setup: string; alg: string } | null = null;
+  void import("cubing/twisty").then(({ TwistyPlayer }) => {
+    if (stopped) return;
+    const made = new TwistyPlayer({
+      experimentalSetupAlg: waiting.join(" "),
+      alg: "",
+      background: "none",
+      controlPanel: "none",
+      hintFacelets: "none",
+      viewerLink: "none",
+    }) as unknown as Player;
+    player = made;
+    host.append(made);
+    if (pending) {
+      made.experimentalSetupAlg = pending.setup;
+      made.alg = pending.alg;
+      made.play();
+    }
+  });
+  return {
+    jump: (alg) => {
+      pending = null;
+      if (!player) waiting = [alg];
+      else {
+        player.experimentalSetupAlg = alg;
+        player.alg = "";
+      }
+    },
+    turn: (move) => {
+      if (!player) waiting.push(move);
+      else player.experimentalAddMove(move, { cancel: false });
+    },
+    play: (setup, alg) => {
+      if (!player) pending = { setup, alg };
+      else {
+        player.experimentalSetupAlg = setup;
+        player.alg = alg;
+        player.play();
+      }
+    },
+    stop: () => {
+      stopped = true;
+      player?.remove();
+    },
+  };
 }

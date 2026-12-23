@@ -732,6 +732,48 @@ function withAlgorithms(
   return events;
 }
 
+export function followHolds(camera: Camera = CAMERA) {
+  let score: number[] | null = null;
+  let hold = 0;
+  const changes: { at: number; to: number }[] = [];
+  return {
+    push(reading: Reading) {
+      const e = evidence([reading], camera);
+      const before = score;
+      const next = before
+        ? HOLDS.map((_, to) => {
+            let best = -Infinity;
+            for (let from = 0; from < 24; from++) best = Math.max(best, before[from]! - CHANGE[from]![to]!);
+            return best + e[to]!;
+          })
+        : FREE_START.map((v, h) => v + e[h]!);
+      const top = Math.max(...next);
+      score = next.map((v) => v - top);
+      const best = score.indexOf(0);
+      if (best !== hold) {
+        changes.push({ at: reading.at, to: best });
+        hold = best;
+      }
+    },
+    name(turns: readonly FaceTurn[]): Move[] {
+      const events = [
+        ...changes.map((change) => ({ at: change.at, to: change.to, turn: null })),
+        ...turns.map((turn) => ({ at: turn.at, to: -1, turn })),
+      ].sort((a, b) => a.at - b.at);
+      let current = 0;
+      const moves: Move[] = [];
+      for (const { to, turn } of events) {
+        if (turn) moves.push(faceMove(FACE_ORDER[HOLD_CENTRES[current]!.indexOf(turn.face)]!, turn.quarters));
+        else {
+          moves.push(...ROTATE[current]![to]!);
+          current = to;
+        }
+      }
+      return moves;
+    },
+  };
+}
+
 export function holdMoves(held: string): Move[] {
   return [...HOLDS[holdOf(held)]!];
 }

@@ -31,6 +31,7 @@ async function setup(overrides: Partial<Platform> = {}, saved: Record<string, st
     toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
     openCamera: vi.fn<Platform["openCamera"]>(() => new Promise<MediaStream>(() => {})),
     openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release: () => {} })),
+    showCube: vi.fn<Platform["showCube"]>(() => ({ jump: () => {}, turn: () => {}, play: () => {}, stop: () => {} })),
     solveStore: memorySolveStore(),
     record: vi.fn<Platform["record"]>(() => ({
       stop: async () => new Blob([new Uint8Array(2_400_000)], { type: "video/webm" }),
@@ -708,8 +709,9 @@ describe("solve analysis", () => {
     };
     await setup({ solveStore, analysis });
     const popup = openRow(1);
-    expect(await within(popup).findByText("J Perm")).toBeInTheDocument();
-    expect(within(popup).getAllByText("R U R' U R U2 R'").length).toBeGreaterThan(0);
+    expect(await within(popup).findByRole("button", { name: "Play J Perm's algorithm" })).toHaveTextContent(
+      "J Perm: R U R' U R U2 R'",
+    );
   });
 
   it("shows the steps without a video, and neither for a solve timed without the camera", async () => {
@@ -892,7 +894,7 @@ const frame = (metadata: Partial<VideoFrameCallbackMetadata>, now: number) => {
 describe("camera panel", () => {
   watchVideoFrames();
 
-  it("shows the cube as it is read during the solve in the net, then the next scramble once the solve is done", async () => {
+  it("turns the 3D cube with each move read during the solve, then shows the next scramble's net once it is done", async () => {
     const kept: Record<string, string> = {
       reader: "reader bytes",
       detector: "detector bytes",
@@ -919,33 +921,39 @@ describe("camera panel", () => {
       }),
       watchFrames: () => () => {},
     };
-    const { key } = await setup({ ...camera(fakeStream().stream), analysis });
+    const cube: string[] = [];
+    const showCube = vi.fn<Platform["showCube"]>(() => ({
+      jump: (alg) => void cube.push(`jump ${alg}`),
+      turn: (move) => void cube.push(`turn ${move}`),
+      play: () => {},
+      stop: () => void cube.push("stop"),
+    }));
+    const { key } = await setup({ ...camera(fakeStream().stream), analysis, showCube });
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
     act(() => heard.reader({ type: "ready", adapter: "test" }));
-    const net = () =>
-      [...screen.getByTestId("cube-net").querySelectorAll<HTMLElement>(".sticker")]
-        .map((s) => s.dataset.color)
-        .join("");
-    const scrambled = net();
+    const live = () => screen.queryByRole("img", { name: "Live cube" });
+    expect(live()).toBeNull();
     key("keyDown", 1_000);
     key("keyUp", 1_600);
     expect(posted).toContain("search start");
-    const solved = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
-    act(() => heard.search({ type: "cube", facelets: solved }));
-    expect(net()).toBe(solved);
+    expect(live()).toBeInTheDocument();
+    expect(screen.queryByTestId("cube-net")).toBeNull();
+    act(() => heard.search({ type: "cube", moves: ["x2", "R"] }));
+    act(() => heard.search({ type: "cube", moves: ["x2", "R", "U"] }));
     key("keyDown", 9_600);
     key("keyUp", 9_700);
-    act(() => heard.search({ type: "cube", facelets: solved }));
-    expect(net()).toBe(solved);
+    act(() => heard.search({ type: "cube", moves: ["x2", "R", "U", "R'"] }));
+    expect(cube).toEqual(["jump R U R' U'", "turn x2", "turn R", "turn U", "turn R'"]);
     await act(async () => {});
     act(() => heard.reader({ type: "finished" }));
     act(() =>
       heard.search({ type: "analysed", result: { ok: false, reason: "The cube was not seen during the solve." } }),
     );
-    expect(net()).not.toBe(solved);
-    expect(net()).not.toBe(scrambled);
+    expect(live()).toBeNull();
+    expect(cube.at(-1)).toBe("stop");
+    expect(screen.getByTestId("cube-net")).toBeInTheDocument();
   });
 
   const uploadVideo = (name: string) => {
@@ -1174,6 +1182,7 @@ describe("solve storage", () => {
       videoStart: null,
       outcome: "none",
       colour: null,
+      hold: [],
       moves: [],
       steps: [],
     });

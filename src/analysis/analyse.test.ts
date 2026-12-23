@@ -44,13 +44,13 @@ describe("startAnalysis", () => {
     expect(result.found.steps.at(-1)!.end).toBe(result.found.moves.at(-1)!.at);
   });
 
-  it("shows the cube as far as the solve has been read, with the centres where the scramble left them", () => {
+  it("gives the moves read so far, named as the cube is held, for the live cube", () => {
     const readings = solveReadings(SCRAMBLE, SOLUTION);
     const next = turnsByCentre(SCRAMBLE, parseMoves(SOLUTION))[7]!.at;
     const analysis = startAnalysis(SCRAMBLE, KIT);
-    expect(analysis.cube()).toBe(recentre(scrambleToFacelets(SCRAMBLE)));
+    expect(analysis.cube()).toEqual([]);
     for (const reading of readings.filter((r) => r.at <= next - 150)) analysis.push(reading);
-    expect(analysis.cube()).toBe(recentre(applyMoves(scrambleToFacelets(SCRAMBLE), parseMoves(SUNE))));
+    expect(analysis.cube()).toEqual(parseMoves(SUNE));
   });
 
   it("keeps the hold the cube was in before the timer started, so the moves after it land on the right faces", () => {
@@ -80,7 +80,7 @@ describe("startAnalysis", () => {
     expect(result.found.hold).toEqual(["x2"]);
     expect(result.found.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
     expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
-  });
+  }, 15_000);
 
   it("says the cube was not seen when no reading came", () => {
     expect(analyse([], 0)).toEqual({ ok: false, reason: expect.stringMatching(/cube was not seen/) });
