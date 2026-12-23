@@ -102,7 +102,7 @@ interface AnalysisRecord {
 
 ### Reading during the solve
 
-- Reading begins when the timer is armed and ends at the stop.
+- Reading begins when the timer is armed and ends half a second after the stop, so a stop right after the last turn still sees that turn. The owner chose this on 2026-12-22 and accepts the extra half second of waiting. Measured on the 6 solves with answer keys: 350 ms or more past the last turn found every turn; 250 ms lost 1 or 2 turns on 3 of them.
 - The detector follows the cube the way record.py does: a search over tiles until the cube is found, then a crop around the last box. One known box serves a whole batch of 8 frames.
 - Each frame gives 3 tilted views (-20, 0 and 20 degrees). The reader output is combined into one `Reading` exactly as record.py's `combine` does.
 - Batches of 8 frames go to the GPU in one call each for the detector and the reader.

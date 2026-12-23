@@ -58,7 +58,8 @@ export type SessionEffect =
 
 export const STILL_STARTING = "The reader was still starting when the timer was armed, so this solve is not analysed.";
 export const NO_SCRAMBLE = "There was no scramble when the timer was armed, so this solve is not analysed.";
-export const FRAMES_AFTER_STOP_MS = 250;
+export const READ_PAST_STOP_MS = 500;
+export const FRAMES_AFTER_STOP_MS = READ_PAST_STOP_MS + 250;
 
 export const initialSession: SessionState = {
   reader: { kind: "starting" },
@@ -89,7 +90,7 @@ function stop(state: SessionState, solve: StoppedSolve): Out {
   if (state.now.status !== "reading") return { state, effects: [] };
   const { firstFrame } = state.now;
   const offset = state.offset ?? 0;
-  const timed = { solve, start: solve.stoppedAt - solve.base.ms - offset, cut: solve.stoppedAt - offset, firstFrame };
+  const timed = { solve, start: solve.stoppedAt - solve.base.ms - offset, cut: solve.stoppedAt - offset + READ_PAST_STOP_MS, firstFrame };
   if (firstFrame === null) {
     return {
       state: { ...state, now: { status: "finishing", ...timed, waiting: { for: "reader" } } },

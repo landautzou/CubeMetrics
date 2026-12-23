@@ -1,5 +1,5 @@
 import { NOT_SEEN, NO_TURN, startAnalysis, type AnalysisKit } from "./analyse";
-import { createSession, type SessionPorts, type StoppedSolve } from "./session";
+import { READ_PAST_STOP_MS, createSession, type SessionPorts, type StoppedSolve } from "./session";
 import { scrambleToFacelets } from "../cube/cube";
 import { parseMoves, recentre } from "../cube/moves";
 import type { AnalysisRecord } from "../storage/solveStore";
@@ -86,15 +86,16 @@ function harness(options: { save?: (record: AnalysisRecord) => Promise<void> } =
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
 
 describe("analysis session", () => {
-  it("reads from the arm to the stop, then saves the moves, steps and cases of the solve", async () => {
+  it("reads from the arm to half a second past the stop, then saves the moves, steps and cases of the solve", async () => {
     const readings = solveReadings(SOLUTION);
     const { session, ports, sent, statuses, show, stop, finishes } = harness();
     session.ready();
     session.arm(SCRAMBLE);
-    const cut = readings.at(-1)!.at - 80;
+    const stoppedAt = readings.at(-1)!.at - 80 - READ_PAST_STOP_MS;
+    const cut = stoppedAt + READ_PAST_STOP_MS;
     const late = readings.findIndex((r) => r.at > cut) - 2;
     show(readings.slice(0, late));
-    session.stop(stop(7, cut));
+    session.stop(stop(7, stoppedAt));
     expect(finishes()).toBe(0);
     const afterStop = show(readings.slice(late));
     expect(afterStop.slice(0, 2)).toEqual([true, true]);
@@ -110,6 +111,27 @@ describe("analysis session", () => {
     expect(record.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
     expect(record.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
     expect(session.state.now).toEqual({ status: "done", record });
+  });
+
+  it("finds the last turn when the timer stops right after it", async () => {
+    const turns = turnsByCentre(SCRAMBLE, parseMoves(SOLUTION));
+    const readings = solveReadings(SOLUTION);
+    const stoppedAt = turns.at(-1)!.at + 100;
+    const { session, ports, show, stop } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(readings.filter((r) => r.at <= stoppedAt));
+    session.stop(stop(8, stoppedAt));
+    const after = show(readings.filter((r) => r.at > stoppedAt));
+    expect(after.filter(Boolean)).toHaveLength(
+      readings.filter((r) => r.at > stoppedAt && r.at <= stoppedAt + READ_PAST_STOP_MS).length,
+    );
+    session.readings(readings.filter((r) => r.at <= stoppedAt + READ_PAST_STOP_MS));
+    session.finished();
+    await settle();
+    const record = vi.mocked(ports.save).mock.calls[0]![0];
+    expect(record.outcome).toBe("full");
+    expect(record.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
   });
 
   it("fails and saves nothing when the cube was not seen", async () => {
@@ -135,7 +157,7 @@ describe("analysis session", () => {
     show(still);
     session.stop(stop(4, 1900));
     session.readings(still.filter((r) => r.at <= 1900));
-    show([{ ...still.at(-1)!, at: 2100 }]);
+    show([{ ...still.at(-1)!, at: 1900 + READ_PAST_STOP_MS + 100 }]);
     session.finished();
     await settle();
     expect(session.state.now).toEqual({ status: "failed", reason: NO_TURN });
@@ -194,10 +216,11 @@ describe("analysis session", () => {
     const { session, ports, show, stop } = harness({ save: async () => Promise.reject(new Error("disk full")) });
     session.ready();
     session.arm(SCRAMBLE);
-    show(readings.slice(0, -1));
-    session.stop(stop(9, readings.at(-2)!.at));
-    show(readings.slice(-1));
-    session.readings(readings.slice(0, -1));
+    const stoppedAt = readings.at(-1)!.at - READ_PAST_STOP_MS - 50;
+    show(readings.filter((r) => r.at <= stoppedAt));
+    session.stop(stop(9, stoppedAt));
+    show(readings.filter((r) => r.at > stoppedAt));
+    session.readings(readings.filter((r) => r.at <= stoppedAt + READ_PAST_STOP_MS));
     session.finished();
     await settle();
     expect(session.state.now).toEqual({ status: "failed", reason: expect.stringMatching(/disk full/) });
