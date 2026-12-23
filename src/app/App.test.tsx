@@ -1153,6 +1153,30 @@ describe("camera panel", () => {
       expect(alert()).toHaveTextContent("Only 3 of the 4 scramble moves were seen.");
     });
 
+    it("sends the reader nothing more once a camera check has asked it to finish, so the check can end", async () => {
+      const { posted, followed, frames, heard } = await scrambling();
+      act(() => frames.seen(frameOf(), 100, 100));
+      fireEvent.click(screen.getByRole("button", { name: "Recalibrate" }));
+      act(() => frames.seen(frameOf(), 200, 200));
+      act(() => frames.seen(frameOf(), 2_300, 2_300));
+      expect(posted.at(-1)).toBe("reader finish");
+      act(() => frames.seen(frameOf(), 2_400, 2_400));
+      expect(posted.at(-1)).toBe("reader finish");
+      const reading = {
+        at: 200,
+        present: new Float32Array(6),
+        stickers: new Float32Array(378),
+        pose: new Float32Array(9),
+      };
+      const size = { width: 1280, height: 720 };
+      act(() => heard.reader({ type: "readings", readings: [reading], boxes: [null], size, lag: 0, gpuMs: 1 }));
+      expect(followed.at(-1)).toMatchObject({ type: "start" });
+      act(() => heard.reader({ type: "finished" }));
+      expect(screen.getByRole("list", { name: "Camera check" })).toBeInTheDocument();
+      act(() => frames.seen(frameOf(), 2_500, 2_500));
+      expect(posted.at(-1)).toBe("reader frame");
+    });
+
     it("leaves the camera alone between solves when the setting is off", async () => {
       const { posted, frames } = await scrambling();
       setOption("Check my scramble with the camera", false);

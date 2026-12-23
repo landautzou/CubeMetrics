@@ -195,7 +195,7 @@ export function useAnalysis(options: {
     };
     lookAt.current = toReader;
     const toFollower = (frame: VideoFrame, at: number) => {
-      if (!readerFree(current.state) || !wants(at)) return false;
+      if (probe.current || !readerFree(current.state) || !wants(at)) return false;
       reader.post({ type: "frame", frame, at }, [frame]);
       return true;
     };
