@@ -162,6 +162,16 @@ describe("pauses", () => {
     ]);
   });
 
+  it("does not call a stretch the camera did not see stillness", () => {
+    const whole = { ...held, gaps: [{ from: 1000, to: 1700 }] };
+    expect(pauses(whole).map((p) => p.at)).toEqual([0, 2499, 3400, 4000]);
+    const slow = { moves: [at("R", 100), at("U", 3000)], steps: [step("cross", 0, 100, 3000)] };
+    expect(pauses({ ...slow, gaps: [{ from: 1000, to: 2200 }] }).map((p) => [p.at, p.ms])).toEqual([
+      [100, 900],
+      [2200, 800],
+    ]);
+  });
+
   it("finds none in a solve turned without stopping", () => {
     const quick = { moves: [at("R", 100), at("U", 400), at("R'", 899)], steps: [step("cross", 0, 100, 899)] };
     expect(pauses(quick)).toEqual([]);
@@ -177,6 +187,15 @@ describe("pace", () => {
       steps: [step("cross", 1000, 1200, 3000)],
     };
     expect(pace(record)).toEqual({ turns: 4, rotations: 2, perSecond: 2 });
+  });
+
+  it("leaves out what the camera did not see, both the time and the turns worked out for it", () => {
+    const record = {
+      moves: [at("R", 500), at("U", 1000), at("F", 2200), at("D", 2600), at("L", 3000), at("U'", 4000)],
+      steps: [step("cross", 0, 500, 4000)],
+      gaps: [{ from: 2000, to: 3000 }],
+    };
+    expect(pace(record)).toEqual({ turns: 6, rotations: 0, perSecond: 1 });
   });
 
   it("is still for a solve with no steps", () => {

@@ -1,14 +1,12 @@
 import { useMemo, useState } from "react";
 import type { AnalysisRecord, CaseKey } from "../storage/solveStore";
 import { costliest, pace, stepCosts, type StepCost } from "../analysis/stepCost";
-import { StepBoxes, seconds, speed, stepTitle } from "./Analysis";
+import { StepBoxes, seconds, speedLine, speedSamples, stepTitle } from "./Analysis";
 
 const W = 1000;
 const H = 100;
 const PAD = 8;
 const SAMPLE = 40;
-
-const isTurn = (move: string) => !/^[xyz]/.test(move);
 
 function why(cost: StepCost): string[] {
   const parts = [cost.cost > 0 ? `${seconds(cost.cost)} s to gain` : "Nothing to gain here"];
@@ -32,13 +30,11 @@ function Picked(props: {
   const t0 = record.steps[0]!.start;
   const t1 = Math.max(record.steps.at(-1)!.end, t0 + 1);
   const pct = (t: number) => ((t - t0) / (t1 - t0)) * 100;
-  const turns = record.moves.filter((m) => isTurn(m.move)).map((m) => m.at);
   const average = pace(record).perSecond;
-  const samples: [number, number][] = [];
-  for (let t = t0; t <= t1; t += SAMPLE) samples.push([t, speed(turns, t)]);
-  const top = Math.max(1, ...samples.map(([, v]) => v), average) * 1.1;
+  const samples = speedSamples(record, t0, t1, SAMPLE);
+  const top = Math.max(1, ...samples.flat().map(([, v]) => v), average) * 1.1;
   const y = (v: number) => H - PAD - (v / top) * (H - 2 * PAD);
-  const line = samples.map(([t, v], i) => `${i ? "L" : "M"}${(pct(t) * 10).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  const line = speedLine(samples, (t) => pct(t) * 10, y);
   const step = record.steps[picked]!;
   const cost = costs[picked]!;
   return (

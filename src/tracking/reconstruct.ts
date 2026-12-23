@@ -16,17 +16,26 @@ import {
 
 export type Outcome = { kind: "full" } | { kind: "partial"; until: number } | { kind: "noFit" };
 
+export interface Gap {
+  from: number;
+  to: number;
+}
+
 export interface TurnSearch {
   turns: FaceTurn[];
   outcome: Outcome;
   fit: number;
+  gaps?: Gap[];
   start?: string;
 }
 
 export const FIT_FLOOR = 2.94;
 export const STRETCH_FLOOR = 0.5;
 export const SOLVED_FLOOR = 8;
+export const SEEN_AGAIN_FLOOR = 4.3;
 const STRETCH = 1000;
+const SEEN_AGAIN = 3000;
+const LONGEST_GAP = 4000;
 const WIDER = 2;
 const EDGE = 300;
 const TAIL = 10_000;
@@ -94,7 +103,19 @@ function undo(turns: readonly FaceTurn[], readings: readonly Reading[]): FaceTur
     .reverse();
 }
 
-function firstPoorStretch(fits: { at: number; score: number; weight: number }[], floor: number): number | null {
+interface Fit {
+  at: number;
+  score: number;
+  weight: number;
+}
+
+interface Run {
+  first: number;
+  last: number;
+}
+
+function poorStretches(fits: readonly Fit[], floor: number): Run[] {
+  const runs: Run[] = [];
   let end = 0;
   let score = 0;
   let weight = 0;
@@ -104,11 +125,31 @@ function firstPoorStretch(fits: { at: number; score: number; weight: number }[],
       weight += fits[end]!.weight;
       end++;
     }
-    if (fits[end - 1]!.at - fits[i]!.at >= STRETCH / 2 && score / weight < floor) return i;
+    if (fits[end - 1]!.at - fits[i]!.at >= STRETCH / 2 && score / weight < floor) {
+      const open = runs.at(-1);
+      if (open && i <= open.last + 1) open.last = end - 1;
+      else runs.push({ first: i, last: end - 1 });
+    }
     score -= fits[i]!.score;
     weight -= fits[i]!.weight;
   }
-  return null;
+  return runs;
+}
+
+function unseen(fits: readonly Fit[], stretchFloor: number): { gaps: Run[]; lost: Run | null } {
+  const gaps: Run[] = [];
+  let open: Run | null = null;
+  const poor = poorStretches(fits, stretchFloor);
+  poor.forEach((run, i) => {
+    open = { first: open?.first ?? run.first, last: run.last };
+    const after = fits.slice(run.last + 1, poor[i + 1]?.first ?? fits.length);
+    const long = fits[open.last]!.at - fits[open.first]!.at > LONGEST_GAP;
+    if (long || after.length === 0 || after.at(-1)!.at - after[0]!.at < SEEN_AGAIN) return;
+    if (meanFit(after) < SEEN_AGAIN_FLOOR) return;
+    gaps.push(open);
+    open = null;
+  });
+  return { gaps, lost: open };
 }
 
 interface TurnOptions {
@@ -172,8 +213,8 @@ function fromSolved(
     .join(" ");
   const from = recentre(scrambleToFacelets(start));
   const turns = undo(setup, readings);
-  const { fit, poor, late } = judge(turns, readings, from, options, settings);
-  if (fit < (options.floor ?? FIT_FLOOR) || poor !== null || late !== undefined) return null;
+  const { fit, gaps, lost, late } = judge(turns, readings, from, options, settings);
+  if (fit < (options.floor ?? FIT_FLOOR) || gaps.length > 0 || lost !== null || late !== undefined) return null;
   return { turns, outcome: { kind: "full" }, fit, ...(from === scrambled ? {} : { start }) };
 }
 
@@ -194,9 +235,9 @@ function judge(
 ) {
   const fits = frameFits(readings, start, turns, settings);
   const fit = meanFit(fits);
-  const poor = firstPoorStretch(fits, options.stretchFloor ?? STRETCH_FLOOR);
+  const { gaps, lost } = unseen(fits, options.stretchFloor ?? STRETCH_FLOOR);
   const late = options.expectSolved ? tidyTurns(turns).find((t) => t.at >= readings.at(-1)!.at - EDGE) : undefined;
-  return { fit, poor, late };
+  return { fit, gaps, lost, late };
 }
 
 function settle(
@@ -210,18 +251,20 @@ function settle(
   if (readings.length === 0) return { turns: [], outcome: { kind: "noFit" }, fit: 0 };
   const both = options.expectSolved ? joined(forward, readings, start, settings) : null;
   const turns = both ?? forward.best();
-  const { fit, poor, late } = judge(turns, readings, start, options, settings);
+  const { fit, gaps, lost, late } = judge(turns, readings, start, options, settings);
   if (fit < floor || tidyTurns(turns).some((t) => t.at <= readings[0]!.at + EDGE))
     return { turns: [], outcome: { kind: "noFit" }, fit };
 
-  if (poor === null && late === undefined && (both !== null || !options.expectSolved)) {
-    return { turns, outcome: { kind: "full" }, fit };
+  const seen = gaps.map((gap) => ({ from: readings[gap.first]!.at, to: readings[gap.last]!.at }));
+  const named = seen.length === 0 ? {} : { gaps: seen };
+  if (lost === null && late === undefined && (both !== null || !options.expectSolved)) {
+    return { turns, outcome: { kind: "full" }, fit, ...named };
   }
-  const poorUntil = poor === null ? readings.at(-1)!.at : readings[Math.max(poor - 1, 0)]!.at;
+  const poorUntil = lost === null ? readings.at(-1)!.at : readings[Math.max(lost.first - 1, 0)]!.at;
   const lateUntil =
     late === undefined ? Infinity : (readings.filter((r) => r.at < late.at).at(-1)?.at ?? readings[0]!.at);
   const until = Math.min(poorUntil, lateUntil);
-  return { turns: turns.filter((t) => t.at <= until), outcome: { kind: "partial", until }, fit };
+  return { turns: turns.filter((t) => t.at <= until), outcome: { kind: "partial", until }, fit, ...named };
 }
 
 export interface Reconstruction {
