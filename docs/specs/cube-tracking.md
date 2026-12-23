@@ -89,7 +89,7 @@ scramble, solve start and stop ---------------------> search over legal moves <-
 
 - **The 3D cube takes the net's place below the feed while a solve runs or a reconstruction is shown.** The net returns for the next scramble. The finished reconstruction stays until the next solve starts.
 - **Seen from the solver's side,** so it matches the cube in hand.
-- **"Hide all" hides it too,** like the rest of that column.
+- **"Clear the screen while timing" hides it during a solve,** like the rest of that column. It is on by default, so the live cube shows during a solve only with it off.
 - **Four states, in words as well as colour:**
   - _Tracking:_ moves play as they are found.
   - _Unsure:_ the latest moves are marked as provisional.
@@ -172,7 +172,7 @@ For all of them:
 
 1. Wide and slice moves keep their own names. This replaces the draft's "face turn plus a rotation".
 2. The 3D cube replaces the net during a solve and shows the solver's side. Approved.
-3. "Hide all" hides the live cube. Approved.
+3. "Hide all" hides the live cube. Approved. Since 2026-12-23 the setting is "Clear the screen while timing" and is on by default.
 4. A video opened from the menu has a box to paste its scramble into.
 5. Partial reconstructions are kept and labelled. Approved.
 6. Two new dependencies, and about 25 MB of model files for the file version. Approved.

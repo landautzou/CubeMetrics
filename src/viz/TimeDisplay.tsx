@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import type { Settings } from "../settings/settings";
 
 type Average = { kind: "ao5" | "ao12"; text: string };
@@ -24,6 +25,7 @@ export function TimeDisplay(props: {
   averages: Average[];
   inspectionIcon: boolean;
   onAverage: (kind: Average["kind"]) => void;
+  averagesStyle: CSSProperties | undefined;
 }) {
   const { diff } = props;
   const color =
@@ -44,6 +46,12 @@ export function TimeDisplay(props: {
           <span className={`cue-${props.cue}`} data-testid="time">
             <TimeText text={props.text} small={props.smallDecimals} />
           </span>
+          {props.cue === "ready" && (
+            <>
+              <span className="cm-ready-bar cm-ready-left" data-testid="ready-bar" aria-hidden="true" />
+              <span className="cm-ready-bar cm-ready-right" data-testid="ready-bar" aria-hidden="true" />
+            </>
+          )}
           {props.inspectionIcon && (
             <span className="cm-insp icon" data-testid="inspection-icon" aria-hidden="true">
               {""}
@@ -60,7 +68,7 @@ export function TimeDisplay(props: {
           </span>
         )}
         {props.averages.length > 0 && (
-          <div className="cm-avg">
+          <div className="cm-avg" style={props.averagesStyle}>
             {props.averages.map((a) => (
               <span key={a.kind} className="cm-click" onClick={() => props.onAverage(a.kind)}>
                 {a.text}

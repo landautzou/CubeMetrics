@@ -38,9 +38,9 @@ describe("timer without inspection", () => {
     expect(state.phase).toBe("holding");
   });
 
-  it("shows a ready cue once held long enough, then the running time in tenths", () => {
-    expect(show(run([down(0)], false).state, 299)).toEqual({ text: null, cue: "holding" });
-    expect(show(run([down(0)], false).state, 300)).toEqual({ text: null, cue: "ready" });
+  it("shows 0.00 while held, with a ready cue once held long enough, then the running time in tenths", () => {
+    expect(show(run([down(0)], false).state, 299)).toEqual({ text: "0.00", cue: "holding" });
+    expect(show(run([down(0)], false).state, 300)).toEqual({ text: "0.00", cue: "ready" });
     expect(show(run([down(0), up(600)], false).state, 7_659)).toEqual({ text: "7.0", cue: "none" });
     expect(show(initialTimer, 0)).toEqual({ text: null, cue: "none" });
   });

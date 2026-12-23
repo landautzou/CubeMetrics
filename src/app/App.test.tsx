@@ -196,16 +196,73 @@ describe("timing", () => {
     expect(screen.getByTestId("time")).toHaveTextContent("0.00");
   });
 
-  it("hides everything but the time while solving when 'Hide all elements' is on", async () => {
-    const { key } = await setup();
-    await screen.findByText("R U R' U'");
-    setOption("Hide all elements when timing", true);
-    key("keyDown", 1_000);
-    key("keyUp", 1_600);
-    expect(screen.getByText("R U R' U'")).not.toBeVisible();
-    expect(screen.getByTestId("solve-list")).not.toBeVisible();
-    key("keyDown", 5_000);
+  const readyBars = () => screen.queryAllByTestId("ready-bar");
+
+  it("clears the screen to a 0.00 from the moment space is held, adds a green bar on each side when ready, and brings everything back at the stop", async () => {
+    const { key, at } = await setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000, 14_000) });
+    const time = screen.getByTestId("time");
+    const scramble = await screen.findByText("R U R' U'");
+    const rest = [
+      scramble,
+      screen.getByTestId("solve-list"),
+      screen.getByTestId("cube-net"),
+      screen.getByText(/^ao5:/),
+    ];
+    expect(time).toHaveTextContent("14.00");
+    vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+    try {
+      key("keyDown", 1_000);
+      expect(time).toHaveTextContent(/^0\.00$/);
+      expect(time).toHaveClass("cue-holding");
+      expect(readyBars()).toHaveLength(0);
+      for (const part of rest) expect(part).not.toBeVisible();
+      at(1_350);
+      act(() => void vi.advanceTimersByTime(100));
+      expect(time).toHaveTextContent(/^0\.00$/);
+      expect(time).toHaveClass("cue-ready");
+      expect(readyBars()).toHaveLength(2);
+      key("keyUp", 1_600);
+      expect(readyBars()).toHaveLength(0);
+      expect(time).toBeVisible();
+      for (const part of rest) expect(part).not.toBeVisible();
+      key("keyDown", 5_600);
+    } finally {
+      vi.useRealTimers();
+    }
+    expect(time).toHaveTextContent("4.00");
     expect(await screen.findByText("F2 D L'")).toBeVisible();
+    expect(screen.getByTestId("solve-list")).toBeVisible();
+    expect(screen.getByText(/^ao5:/)).toBeVisible();
+  });
+
+  it("brings the screen and the last time back when space is let go too early", async () => {
+    const { key } = await setup({}, { [SOLVES_KEY]: savedSolves(10_000) });
+    const scramble = await screen.findByText("R U R' U'");
+    key("keyDown", 1_000);
+    expect(scramble).not.toBeVisible();
+    key("keyUp", 1_100);
+    expect(scramble).toBeVisible();
+    expect(screen.getByTestId("time")).toHaveTextContent("10.00");
+  });
+
+  it("hides notices while the screen is clear and shows them again after", async () => {
+    const { key } = await setup({ solveStore: memorySolveStore({ broken: true }) });
+    const notice = await screen.findByRole("alert");
+    key("keyDown", 1_000);
+    expect(notice).not.toBeVisible();
+    key("keyUp", 1_100);
+    expect(notice).toBeVisible();
+  });
+
+  it("keeps the rest of the screen when 'Clear the screen while timing' is off", async () => {
+    const { key } = await setup();
+    const scramble = await screen.findByText("R U R' U'");
+    setOption("Clear the screen while timing", false);
+    key("keyDown", 1_000);
+    expect(scramble).toBeVisible();
+    key("keyUp", 1_600);
+    expect(scramble).toBeVisible();
+    expect(screen.getByTestId("solve-list")).toBeVisible();
   });
 });
 
@@ -416,7 +473,7 @@ describe("OPTION dialog", () => {
     await setup();
     const dialog = openSettings();
     fireEvent.click(within(dialog).getAllByRole("button", { name: "[?]" })[0]!);
-    expect(within(dialog).getByText("Only the time stays on screen while a solve runs.")).toBeInTheDocument();
+    expect(within(dialog).getByText(/^Only the time stays, from the moment you hold/)).toBeInTheDocument();
   });
 
   it("has one look: no colour theme, colours or timer font to pick, and the page sets no colours of its own", async () => {
@@ -614,7 +671,7 @@ describe("solve popup", () => {
   it("opens during a hold or inspection, cancelling it, but not during a solve", async () => {
     const { key } = await setup(
       {},
-      { [SOLVES_KEY]: savedSolves(12_000), [SETTINGS_KEY]: JSON.stringify({ useIns: "up" }) },
+      { [SOLVES_KEY]: savedSolves(12_000), [SETTINGS_KEY]: JSON.stringify({ useIns: "up", clearScreen: false }) },
     );
     await screen.findByText("R U R' U'");
     key("keyDown", 1_000);
@@ -805,7 +862,13 @@ describe("Current Round Statistics", () => {
 
 describe("timer and open things", () => {
   it("won't open statistics or the menu during a solve, and a hold or inspection is cancelled first", async () => {
-    const { key } = await setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000, 14_000) });
+    const { key } = await setup(
+      {},
+      {
+        [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000, 14_000),
+        [SETTINGS_KEY]: JSON.stringify({ clearScreen: false }),
+      },
+    );
     await screen.findByText("R U R' U'");
     key("keyDown", 1_000);
     key("keyUp", 1_600);
@@ -894,7 +957,7 @@ function watchVideoFrames() {
   });
 }
 
-const panel = () => screen.getByRole("region", { name: "Camera" });
+const panel = () => screen.getByLabelText("Camera", { selector: "section" });
 const noPanel = () => expect(screen.queryByRole("region", { name: "Camera" })).not.toBeInTheDocument();
 const status = () => within(panel()).getByRole("status");
 const shownVideo = () => panel().querySelector("video")!;
@@ -963,7 +1026,10 @@ describe("camera panel", () => {
       play: () => {},
       stop: () => void cube.push("stop"),
     }));
-    const { key } = await setup({ ...camera(fakeStream().stream), analysis, showCube });
+    const { key } = await setup(
+      { ...camera(fakeStream().stream), analysis, showCube },
+      { [SETTINGS_KEY]: JSON.stringify({ clearScreen: false }) },
+    );
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
@@ -1486,7 +1552,7 @@ describe("solve storage", () => {
 describe("saved video", () => {
   watchVideoFrames();
 
-  const choice = () => within(panel()).queryByRole("group", { name: "Solve video" });
+  const choice = () => within(panel()).queryByLabelText("Solve video");
   const openRow = (n: number) => {
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
     return screen.getByRole("dialog", { name: `Solves No. ${n}` });
