@@ -98,6 +98,53 @@ describe("findTurns", () => {
   });
 });
 
+describe("a solve that does not start from its scramble", () => {
+  const clip = unpackClip(solve3at60);
+  const truth = solve3at60.turns as FaceTurn[];
+  const slipped = parseMoves(clip.scramble)
+    .map((move, i) => (i === 9 ? (move.endsWith("'") ? move[0]! : `${move[0]}'`) : move))
+    .join(" ");
+  const find = (readings: readonly Reading[], scramble: string) =>
+    findTurns(readings, scramble, { expectSolved: true, anyStart: true });
+
+  it("is read back from solved, and says where the cube really started", () => {
+    const found = find(clip.readings, slipped);
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(found.turns, truth)).toBe(0);
+    expect(scrambleToFacelets(found.start!)).toBe(scrambleToFacelets(clip.scramble));
+  }, 60_000);
+
+  it("keeps a first turn made just after the timer was armed when the scramble is right", () => {
+    const early = tidyTurns(truth)[0]!.at - 100;
+    const found = find(
+      clip.readings.filter((r) => r.at >= early),
+      clip.scramble,
+    );
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(found.start).toBeUndefined();
+    expect(turnErrors(found.turns, truth)).toBe(0);
+  }, 60_000);
+
+  it("does not invent turns to solved when the cube is not left solved either", () => {
+    const scramble = "F R U' R' U R U R2 F' R U R U' R' U' R U2 R' U' R U' R'";
+    const solution = parseMoves("R U R' U R U2 R' U R U R' U' R' F R2 U' R' U' R U R' F'");
+    const turns = turnsByCentre(scramble, solution).slice(0, -4);
+    const readings = simulateReadings({
+      start: recentre(scrambleToFacelets(scramble)),
+      turns,
+      end: turns.at(-1)!.at + 1000,
+      fps: 30,
+      wrong: 0.05,
+      hidden: 0.1,
+      seed: 3,
+      present: [1, 1, 0, 0, 0, 0],
+    });
+    const settings = { ...SETTINGS, beam: 200 };
+    const found = findTurns(readings, "R U F2 D' L B2 U' R2", { expectSolved: true, anyStart: true, settings });
+    expect(found.outcome.kind).toBe("noFit");
+  }, 60_000);
+});
+
 describe("a fast burst of turns", () => {
   it("keeps the right reading through three turns in 80 ms, where 400 guesses lost it", () => {
     const clip = unpackClip(solve7Start);

@@ -52,8 +52,8 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
   - the buttons OK, 1-solve stat. and Retry scramble.
 - The solve popup has three sizes:
   - a solve timed without the camera keeps cstimer's small popup;
-  - a solve with turns or steps to show opens at full size, with the cube, graph and steps;
-  - a solve with only a failure message or a saved video opens in a compact, centred popup that fits its content. The reason and the advice sit in one centred box. A saved video sits beside the solve's details, above that box.
+  - a solve with turns or steps to show opens at full size, with the analysis described in `analysis-screen.md`;
+  - a solve with only a failure message or a saved video opens in a compact, centred popup that fits its content. The reason and the advice sit in one centred box. A saved video sits beside the solve's details, above that box, with Download video and Hide video under it.
 
 ## User Stories
 

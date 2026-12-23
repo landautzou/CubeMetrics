@@ -154,6 +154,13 @@ describe("reading a stored analysis", () => {
     expect(parseAnalysis(JSON.parse(JSON.stringify(full(3))))).toEqual(full(3));
   });
 
+  it("keeps where the cube really started, and refuses a start that is not moves", () => {
+    const off = { ...full(3), start: "R U2 F'" };
+    expect(parseAnalysis(JSON.parse(JSON.stringify(off)))).toEqual(off);
+    expect(parseAnalysis({ ...off, start: "R Q" })).toBeNull();
+    expect(parseAnalysis({ ...off, start: 4 })).toBeNull();
+  });
+
   it("reads a failed record with why it failed and what the camera gave", () => {
     const failed = { ...full(3), outcome: "failed" as const, reason: "The cube was not seen.", moves: [], steps: [] };
     expect(parseAnalysis(JSON.parse(JSON.stringify(failed)))).toEqual(failed);

@@ -739,18 +739,19 @@ describe("solve analysis", () => {
     return { ...app, release };
   }
 
-  it("plays a solve's saved video with its steps under it, averaged over earlier solves", async () => {
+  it("plays a solve's saved video with its costliest step under it, averaged over earlier solves", async () => {
     const { release } = await twoAnalysed();
     const popup = openRow(2);
-    expect(await within(popup).findByText("PLL T perm look: 0.80 | turn: 1.80")).toBeInTheDocument();
-    expect(within(popup).getByText("average: look: 1.00, turn 1.40 (1 solve)")).toBeInTheDocument();
+    const picked = await within(popup).findByRole("region", { name: "Picked step" });
+    expect(within(picked).getByRole("heading")).toHaveTextContent("PLL T perm 2.60");
+    expect(within(picked).getByText("average: look: 1.00, turn 1.40 (1 solve)")).toBeInTheDocument();
     await waitFor(() => expect(popup.querySelector("video")).toHaveAttribute("src", "blob:solve-2"));
     expect(within(popup).getByRole("slider", { name: "Turns per second" })).toBeInTheDocument();
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it("plays the J Perm algorithm for a step's case once the J Perm list is kept", async () => {
+  it("offers the J Perm algorithm for a step's case once the J Perm list is kept", async () => {
     const solveStore = memorySolveStore();
     const record = analysed(1, 3_000, 4_400);
     await solveStore.add(
@@ -772,22 +773,23 @@ describe("solve analysis", () => {
     };
     await setup({ solveStore, analysis });
     const popup = openRow(1);
-    expect(await within(popup).findByRole("button", { name: "Play J Perm's algorithm" })).toHaveTextContent(
-      "J Perm: R U R' U R U2 R'",
-    );
+    await waitFor(() => expect(within(popup).getByRole("button", { name: "J Perm's" })).toBeEnabled());
+    const picked = within(popup).getByRole("region", { name: "Picked step" });
+    expect(within(picked).getByText("J Perm").nextElementSibling).toHaveTextContent("R U R' U R U2 R'");
   });
 
   it("shows the steps without a video, and neither for a solve timed without the camera", async () => {
     const { solve } = await twoAnalysed();
     const first = openRow(1);
-    expect(await within(first).findByText("PLL T perm look: 1.00 | turn: 1.40")).toBeInTheDocument();
+    const picked = await within(first).findByRole("region", { name: "Picked step" });
+    expect(within(picked).getByRole("heading")).toHaveTextContent("PLL T perm 2.40");
     expect(first.querySelector("video")).toBeNull();
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     await screen.findByText("R U R' U'");
     solve(1_000, 8_000);
     const timed = openRow(3);
     await act(async () => {});
-    expect(within(timed).queryByRole("list", { name: "Steps" })).toBeNull();
+    expect(within(timed).queryByRole("region", { name: "Picked step" })).toBeNull();
     expect(within(timed).queryByRole("slider")).toBeNull();
   });
 });
@@ -1169,7 +1171,7 @@ describe("camera panel", () => {
 
   it("fills in a solve's open window once its analysis is saved", async () => {
     const { heard, popup } = await analysedSolve();
-    expect(within(popup).queryByRole("list", { name: "Steps" })).toBeNull();
+    expect(within(popup).queryByRole("region", { name: "Picked step" })).toBeNull();
     const step = { name: "cross" as const, start: 0, first: 500, end: 2_000, case: null, whole: null };
     act(() =>
       heard.search({
@@ -1180,7 +1182,7 @@ describe("camera panel", () => {
         },
       }),
     );
-    expect(await within(popup).findByRole("list", { name: "Steps" })).toBeInTheDocument();
+    expect(await within(popup).findByRole("region", { name: "Picked step" })).toBeInTheDocument();
   });
 
   it("uses the models and habits that come with the site when none are kept, so solves are read at once", async () => {
@@ -1808,7 +1810,7 @@ describe("saved video", () => {
     const { deps } = await recordedSolve();
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Download" }));
+    fireEvent.click(await within(openRow(1)).findByRole("button", { name: "Download video" }));
     await waitFor(() => expect(deps.download).toHaveBeenCalled());
     const [name, content] = vi.mocked(deps.download).mock.calls[0]!;
     expect(name).toBe("cubemetrics_solve1_20261217_000000.webm");
