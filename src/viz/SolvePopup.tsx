@@ -3,7 +3,7 @@ import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
 import { formatDate, formatSolve, type TimeFormat } from "../stats/format";
 import { Analysis, type AnalysisProps } from "./Analysis";
 
-export type PopupReview = Omit<AnalysisProps, "scramble">;
+export type PopupReview = Omit<AnalysisProps, "scramble" | "onDownloadVideo">;
 
 const selectAll = (e: { currentTarget: HTMLInputElement }) => e.currentTarget.select();
 
@@ -21,12 +21,17 @@ export interface PopupVideo {
   onDelete: () => void;
 }
 
-function VideoField({ video }: { video: PopupVideo }) {
+function VideoField({ video, shown }: { video: PopupVideo; shown: boolean }) {
   const picker = useRef<HTMLInputElement>(null);
   if (video.size !== null)
     return (
       <>
-        <span aria-label="Video">{video.size}</span> <input type="button" value="Download" onClick={video.onDownload} />{" "}
+        <span aria-label="Video">{video.size}</span>{" "}
+        {!shown && (
+          <>
+            <input type="button" value="Download" onClick={video.onDownload} />{" "}
+          </>
+        )}
         <input type="button" value="Delete video" onClick={video.onDelete} />
       </>
     );
@@ -171,12 +176,12 @@ export function SolvePopup(props: {
             <tr>
               <td>Video</td>
               <td className="cm-solve-video">
-                <VideoField video={props.video} />
+                <VideoField video={props.video} shown={reviewed && review.video !== null} />
               </td>
             </tr>
           </tbody>
         </table>
-        {reviewed && <Analysis {...review} scramble={solve.scramble} />}
+        {reviewed && <Analysis {...review} scramble={solve.scramble} onDownloadVideo={props.video.onDownload} />}
       </div>
       <div className="cm-buttons">
         <input type="button" value="OK" onClick={props.onClose} />

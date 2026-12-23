@@ -1,5 +1,5 @@
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { SolvePopup, type PopupReview } from "./SolvePopup";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
+import { SolvePopup, type PopupReview, type PopupVideo } from "./SolvePopup";
 import { DEFAULT_FORMAT } from "../stats/format";
 import type { AnalysisRecord } from "../storage/solveStore";
 
@@ -24,12 +24,20 @@ const record: AnalysisRecord = {
   steps: [],
 };
 
-function open(review: PopupReview | null) {
+const NO_VIDEO: PopupVideo = {
+  size: null,
+  canAttach: false,
+  onAttach: () => {},
+  onDownload: () => {},
+  onDelete: () => {},
+};
+
+function open(review: PopupReview | null, video = NO_VIDEO) {
   render(
     <SolvePopup
       number={1}
       solve={{ ms: 9_000, penalty: "OK", scramble: "R U R' U'", date: 1_797_484_800 }}
-      video={{ size: null, canAttach: false, onAttach: () => {}, onDownload: () => {}, onDelete: () => {} }}
+      video={video}
       review={review}
       format={DEFAULT_FORMAT}
       onPenalty={() => {}}
@@ -93,5 +101,28 @@ describe("solve window fields", () => {
     fireEvent.click(box);
     expect([box.selectionStart, box.selectionEnd]).toEqual([0, box.value.length]);
     expect(box.value.length).toBeGreaterThan(0);
+  });
+});
+
+describe("solve window video", () => {
+  const saved = (onDownload: () => void): PopupVideo => ({ ...NO_VIDEO, size: "13.2 kB", onDownload });
+  const fields = () => within(screen.getByRole("table"));
+
+  it("offers the download under the video once the video shows, keeping the size and Delete in the fields", () => {
+    const onDownload = vi.fn<() => void>();
+    open({ ...review(record), video: "blob:solve" }, saved(onDownload));
+    expect(fields().queryByRole("button", { name: "Download" })).toBeNull();
+    expect(fields().getByLabelText("Video")).toHaveTextContent("13.2 kB");
+    expect(fields().getByRole("button", { name: "Delete video" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Download video" }));
+    expect(onDownload).toHaveBeenCalledOnce();
+  });
+
+  it("keeps the download in the fields while the video is not shown", () => {
+    const onDownload = vi.fn<() => void>();
+    open(review(record), saved(onDownload));
+    fireEvent.click(fields().getByRole("button", { name: "Download" }));
+    expect(onDownload).toHaveBeenCalledOnce();
+    expect(screen.queryByRole("button", { name: "Download video" })).toBeNull();
   });
 });

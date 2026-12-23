@@ -1,14 +1,12 @@
 import { useMemo, useState } from "react";
 import type { AnalysisRecord, CaseKey } from "../storage/solveStore";
 import { costliest, pace, stepCosts, type StepCost } from "../analysis/stepCost";
-import { STEPS, seconds, speed, stepTitle } from "./Analysis";
+import { StepBoxes, seconds, speed, stepTitle } from "./Analysis";
 
 const W = 1000;
 const H = 100;
 const PAD = 8;
 const SAMPLE = 40;
-const LABEL_AT = 3;
-const TIME_AT = 5;
 
 const isTurn = (move: string) => !/^[xyz]/.test(move);
 
@@ -45,27 +43,7 @@ function Picked(props: {
   const cost = costs[picked]!;
   return (
     <>
-      <div className="cm-split-row">
-        {record.steps.map((s, i) => {
-          const left = pct(s.start);
-          const width = pct(s.end) - left;
-          return (
-            <button
-              key={i}
-              type="button"
-              className="cm-split"
-              aria-pressed={i === picked}
-              aria-label={`${STEPS[s.name].title} ${seconds(s.end - s.start)} s`}
-              title={`${stepTitle(s)} ${seconds(s.end - s.start)} s`}
-              style={{ left: `${left}%`, width: `${width}%` }}
-              onClick={() => setPicked(i)}
-            >
-              {width >= LABEL_AT && <span className="cm-split-name">{STEPS[s.name].short}</span>}
-              {width >= TIME_AT && <span className="cm-split-time">{seconds(s.end - s.start)}</span>}
-            </button>
-          );
-        })}
-      </div>
+      <StepBoxes steps={record.steps} picked={picked} place={pct} onPick={setPicked} />
       <svg
         className="cm-split-graph"
         viewBox={`0 0 ${W} ${H}`}
