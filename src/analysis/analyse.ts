@@ -6,6 +6,7 @@ import { followHolds, holdMoves, nameMoves } from "../tracking/naming";
 import { packClip, type PackedClip, type Reading } from "../tracking/readings";
 import { streamTurns } from "../tracking/reconstruct";
 import { cfopSteps } from "../tracking/steps";
+import { judgeEnding } from "../tracking/ending";
 import type { Habits } from "./habits";
 
 export interface AnalysisKit {
@@ -44,6 +45,7 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
       turns.push(reading);
       holds.push(reading);
     },
+    ending: (stop: number) => judgeEnding(readings, stop, scramble, turns.sofar()),
     finish(start: number): Analysed {
       if (readings.length === 0) return { ok: false, reason: NOT_SEEN, clip: null };
       const failed = (reason: string): Analysed => ({

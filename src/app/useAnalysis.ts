@@ -13,7 +13,7 @@ import {
   type SitePart,
 } from "../analysis/kit";
 import { CHECK_MS, checkCamera, holdFinding, type Finding } from "../analysis/cameraCheck";
-import { createSession, type Session } from "../analysis/session";
+import { createSession, type Fault, type Session } from "../analysis/session";
 import type { Box, FrameSize } from "../reading/finder";
 import { analysisFor, keepReadings } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
@@ -88,8 +88,9 @@ export function useAnalysis(options: {
   stream: MediaStream | null;
   setupOpen: boolean;
   notify: (text: string) => void;
+  onFault: (fault: Fault) => void;
 }) {
-  const { analysis, store, stream, setupOpen, notify } = options;
+  const { analysis, store, stream, setupOpen, notify, onFault } = options;
   const usable = analysis && !analysis.problem ? analysis : null;
   const [kit, setKit] = useState<KitState>(EMPTY_KIT);
   const [models, setModels] = useState(0);
@@ -105,10 +106,12 @@ export function useAnalysis(options: {
   const kitRef = useRef(kit);
   const timingRef = useRef(timingWanted);
   const notifyRef = useRef(notify);
+  const faultRef = useRef(onFault);
   useLayoutEffect(() => {
     kitRef.current = kit;
     timingRef.current = timingWanted;
     notifyRef.current = notify;
+    faultRef.current = onFault;
   });
   const session = useRef<Session<VideoFrame> | null>(null);
   const askTime = useRef<(() => void) | null>(null);
@@ -141,7 +144,8 @@ export function useAnalysis(options: {
         search.post({ type: "start", scramble, kit: { habits: habits!, algorithms: algorithms?.all ?? [] } });
       },
       push: (readings) => search.post({ type: "readings", readings }, buffersOf(readings)),
-      finishSearch: (start) => search.post({ type: "finish", start }),
+      finishSearch: (start, stop) => search.post({ type: "finish", start, stop }),
+      penalise: (fault) => faultRef.current(fault),
       save: async (record, clip) => {
         await store.saveAnalysis(record);
         if (clip) await keepReadings(store, record.id, clip);
@@ -238,7 +242,8 @@ export function useAnalysis(options: {
         if (message.type === "cube") {
           if (status === "reading" || status === "finishing")
             setLive((was) => was && { scramble: was.scramble, moves: message.moves });
-        } else
+        } else if (message.type === "ending") current.judged(message.ending);
+        else
           current.analysed(
             message.type === "analysed" ? message.result : { ok: false, reason: message.reason, clip: null },
           );

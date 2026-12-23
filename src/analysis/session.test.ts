@@ -64,10 +64,15 @@ function harness(options: { save?: (record: AnalysisRecord) => Promise<void> } =
       pushed.push(...readings);
       for (const reading of readings) analysis!.push(reading);
     },
-    finishSearch: (start) => {
+    finishSearch: (start, stop) => {
+      const ending = analysis!.ending(stop);
       const result = analysis!.finish(start);
-      queueMicrotask(() => session.analysed(result));
+      queueMicrotask(() => {
+        session.judged(ending);
+        session.analysed(result);
+      });
     },
+    penalise: vi.fn<SessionPorts<number>["penalise"]>(),
     save: vi.fn<SessionPorts<number>["save"]>(options.save ?? (async () => {})),
     wait: (_, then) => void waits.push(then),
     report: vi.fn<SessionPorts<number>["report"]>(),
@@ -113,6 +118,7 @@ describe("analysis session", () => {
     expect(record).toMatchObject({ id: 7, outcome: "full", colour: "D", videoStart: -START });
     expect(record.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
     expect(record.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
+    expect(ports.penalise).not.toHaveBeenCalled();
     expect(session.state.now).toEqual({ status: "done", record });
   });
 
@@ -136,6 +142,37 @@ describe("analysis session", () => {
     expect(record.outcome).toBe("full");
     expect(record.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
   });
+
+  it.each([
+    ["one turn", 1, "+2"],
+    ["three turns", 3, "DNF"],
+  ])(
+    "reports a solve stopped %s from solved, even when the cube is finished after the stop",
+    async (_, short, ending) => {
+      const turns = turnsByCentre(SCRAMBLE, parseMoves(SOLUTION), 1000, 500);
+      const readings = simulateReadings({
+        start: recentre(scrambleToFacelets(SCRAMBLE)),
+        turns,
+        end: turns.at(-1)!.at + 1000,
+        fps: 30,
+        wrong: 0,
+        hidden: 0,
+        seed: 3,
+      });
+      const stoppedAt = turns.at(-1 - short)!.at + 120;
+      const seen = readings.filter((r) => r.at <= stoppedAt + READ_PAST_STOP_MS);
+      const { session, ports, show, stop } = harness();
+      session.ready();
+      session.arm(SCRAMBLE);
+      show(readings.filter((r) => r.at <= stoppedAt));
+      session.stop(stop(9, stoppedAt));
+      show(readings.filter((r) => r.at > stoppedAt));
+      session.readings(seen);
+      session.finished();
+      await settle();
+      expect(ports.penalise).toHaveBeenCalledExactlyOnceWith({ id: 9, was: "OK", ending });
+    },
+  );
 
   it("saves a solve whose cube was not seen as failed, with why and how much the camera gave", async () => {
     const frames = solveReadings(SOLUTION);

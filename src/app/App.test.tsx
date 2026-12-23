@@ -1119,6 +1119,30 @@ describe("camera panel", () => {
     expect(await within(popup).findByRole("region", { name: "Picked step" })).toBeInTheDocument();
   });
 
+  it.each([
+    ["+2", "10.00+", "one turn from solved"],
+    ["DNF", "DNF", "more than one turn from solved"],
+  ] as const)("marks a solve %s when the cube was not solved at the stop, and says why", async (ending, time, why) => {
+    const { deps, heard, popup } = await analysedSolve();
+    act(() => heard.search({ type: "ending", ending }));
+    expect(within(popup).getByRole("button", { name: ending })).toHaveAttribute("aria-pressed", "true");
+    expect(within(popup).getByTestId("popup-time")).toHaveTextContent(time);
+    expect(screen.getByRole("alert")).toHaveTextContent(why);
+    expect((await deps.solveStore.load())[0]!.penalty).toBe(ending);
+  });
+
+  it("leaves the time alone when the cube was solved, the camera was unsure, or the penalty was already changed", async () => {
+    const { heard, popup } = await analysedSolve();
+    const pressed = (name: string) => within(popup).getByRole("button", { name, pressed: true });
+    act(() => heard.search({ type: "ending", ending: "solved" }));
+    act(() => heard.search({ type: "ending", ending: "unsure" }));
+    expect(pressed("OK")).toBeInTheDocument();
+    fireEvent.click(within(popup).getByRole("button", { name: "+2" }));
+    act(() => heard.search({ type: "ending", ending: "DNF" }));
+    expect(pressed("+2")).toBeInTheDocument();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("uses the models and habits that come with the site when none are kept, so solves are read at once", async () => {
     const { reader, detector, habits } = KIT;
     const { analysis, posted } = fakeAnalysis({}, { reader: reader!, detector: detector!, habits: habits! });
