@@ -11,7 +11,7 @@ import {
   type KitState,
 } from "../analysis/kit";
 import { createSession, type Session } from "../analysis/session";
-import { analysisFor } from "../storage/library";
+import { analysisFor, keepReadings } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
 import type { Reading } from "../tracking/readings";
 
@@ -113,12 +113,15 @@ export function useAnalysis(options: {
       },
       push: (readings) => search.post({ type: "readings", readings }, buffersOf(readings)),
       finishSearch: (start) => search.post({ type: "finish", start }),
-      save: (record) => store.saveAnalysis(record),
+      save: async (record, clip) => {
+        await store.saveAnalysis(record);
+        if (clip) await keepReadings(store, record.id, clip);
+      },
       wait: (ms, then) => void setTimeout(then, ms),
       report: (why) => notifyRef.current(`Solve analysis: ${why}`),
       changed: (state) => {
         const status = state.now.status;
-        if (status === "done" && was !== "done") setSaved((n) => n + 1);
+        if ((status === "done" || status === "failed") && was !== status) setSaved((n) => n + 1);
         was = status;
         if (status === "reading") setLive((was) => was ?? { scramble: armed.current, moves: [] });
         else if (status !== "finishing") setLive(null);
@@ -155,7 +158,10 @@ export function useAnalysis(options: {
         if (message.type === "cube") {
           if (status === "reading" || status === "finishing")
             setLive((was) => was && { scramble: was.scramble, moves: message.moves });
-        } else current.analysed(message.type === "analysed" ? message.result : { ok: false, reason: message.reason });
+        } else
+          current.analysed(
+            message.type === "analysed" ? message.result : { ok: false, reason: message.reason, clip: null },
+          );
       },
       (why) => current.broken(why),
     );

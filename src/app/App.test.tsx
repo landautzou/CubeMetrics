@@ -645,6 +645,8 @@ describe("solve analysis", () => {
     outcome: "full" as const,
     colour: "U" as const,
     hold: [],
+    reason: null,
+    read: null,
     moves: [
       { move: "R", at: 400 },
       { move: "U", at: first },
@@ -949,14 +951,17 @@ describe("camera panel", () => {
     await act(async () => {});
     act(() => heard.reader({ type: "finished" }));
     act(() =>
-      heard.search({ type: "analysed", result: { ok: false, reason: "The cube was not seen during the solve." } }),
+      heard.search({
+        type: "analysed",
+        result: { ok: false, reason: "The cube was not seen during the solve.", clip: null },
+      }),
     );
-    expect(live()).toBeNull();
+    await waitFor(() => expect(live()).toBeNull());
     expect(cube.at(-1)).toBe("stop");
     expect(screen.getByTestId("cube-net")).toBeInTheDocument();
   });
 
-  it("fills in a solve's open window once its analysis is saved", async () => {
+  function fakeAnalysis() {
     const kept: Record<string, string> = {
       reader: "reader bytes",
       detector: "detector bytes",
@@ -983,21 +988,31 @@ describe("camera panel", () => {
       }),
       watchFrames: () => () => {},
     };
-    const { key } = await setup({ ...camera(fakeStream().stream), analysis });
+    return { analysis, heard, posted };
+  }
+
+  async function analysedSolve() {
+    const { analysis, heard, posted } = fakeAnalysis();
+    const ready = await setup({ ...camera(fakeStream().stream), analysis });
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
     act(() => heard.reader({ type: "ready", adapter: "test" }));
-    key("keyDown", 1_000);
-    key("keyUp", 1_600);
-    key("keyDown", 9_600);
-    key("keyUp", 9_700);
+    ready.key("keyDown", 1_000);
+    ready.key("keyUp", 1_600);
+    ready.key("keyDown", 9_600);
+    ready.key("keyUp", 9_700);
     await act(async () => {});
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === "1")!);
     const popup = screen.getByRole("dialog", { name: "Solves No. 1" });
     await act(async () => {});
-    expect(within(popup).queryByRole("list", { name: "Steps" })).toBeNull();
     act(() => heard.reader({ type: "finished" }));
+    return { ...ready, heard, popup };
+  }
+
+  it("fills in a solve's open window once its analysis is saved", async () => {
+    const { heard, popup } = await analysedSolve();
+    expect(within(popup).queryByRole("list", { name: "Steps" })).toBeNull();
     const step = { name: "cross" as const, start: 0, first: 500, end: 2_000, case: null, whole: null };
     act(() =>
       heard.search({
@@ -1009,6 +1024,21 @@ describe("camera panel", () => {
       }),
     );
     expect(await within(popup).findByRole("list", { name: "Steps" })).toBeInTheDocument();
+  });
+
+  it("keeps a failed solve's readings and offers them from its window", async () => {
+    const { heard, popup, deps } = await analysedSolve();
+    const clip = { name: "readings", scramble: "R U", startHold: "", moves: "", endsSolved: true, at: [1], data: "AA" };
+    act(() =>
+      heard.search({ type: "analysed", result: { ok: false, reason: "The turns could not be worked out.", clip } }),
+    );
+    const note = await within(popup).findByRole("status", { name: "Not analysed" });
+    expect(note).toHaveTextContent("The turns could not be worked out.");
+    fireEvent.click(await within(note).findByRole("button", { name: "Download readings" }));
+    await waitFor(() => expect(deps.download).toHaveBeenCalled());
+    const [name, content] = vi.mocked(deps.download).mock.calls.at(-1)!;
+    expect(name).toBe("cubemetrics_solve1_readings.json");
+    expect(JSON.parse(await (content as Blob).text())).toEqual({ ...clip, name: "solve-1" });
   });
 
   const uploadVideo = (name: string) => {
@@ -1238,6 +1268,8 @@ describe("solve storage", () => {
       outcome: "none",
       colour: null,
       hold: [],
+      reason: null,
+      read: null,
       moves: [],
       steps: [],
     });

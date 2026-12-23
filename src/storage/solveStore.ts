@@ -23,6 +23,13 @@ export interface MoveEvent {
 
 export type { CaseKey, StepRecord };
 
+export interface ReadStats {
+  seconds: number;
+  frames: number;
+  seen: number;
+  longestGapMs: number;
+}
+
 export interface AnalysisRecord {
   id: number;
   solveStart: number;
@@ -30,9 +37,11 @@ export interface AnalysisRecord {
   ms: number;
   penalty: Penalty;
   videoStart: number | null;
-  outcome: "full" | "partial" | "noFit" | "none";
+  outcome: "full" | "partial" | "noFit" | "failed" | "none";
   colour: Face | null;
   hold: string[];
+  reason: string | null;
+  read: ReadStats | null;
   moves: MoveEvent[];
   steps: StepRecord[];
 }
@@ -48,7 +57,13 @@ const STEP_NAMES: Record<StepName, true> = {
   corners: true,
   pll: true,
 };
-const OUTCOMES: Record<AnalysisRecord["outcome"], true> = { full: true, partial: true, noFit: true, none: true };
+const OUTCOMES: Record<AnalysisRecord["outcome"], true> = {
+  full: true,
+  partial: true,
+  noFit: true,
+  failed: true,
+  none: true,
+};
 
 type Fields = Record<string, unknown>;
 export const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
@@ -75,6 +90,14 @@ function parseMove(value: unknown): MoveEvent | null {
 
 const isRotation = (value: unknown): value is string => typeof value === "string" && /^[xyz]['2]?$/.test(value);
 
+function parseRead(value: unknown): ReadStats | null | undefined {
+  if (value === null) return null;
+  if (!isFields(value)) return undefined;
+  const { seconds, frames, seen, longestGapMs } = value;
+  if (!isTime(seconds) || !isTime(frames) || !isTime(seen) || !isTime(longestGapMs)) return undefined;
+  return { seconds, frames, seen, longestGapMs };
+}
+
 function parseAll<T>(values: unknown, parse: (value: unknown) => T | null): T[] | null {
   if (!Array.isArray(values)) return null;
   const parsed: T[] = [];
@@ -89,7 +112,8 @@ function parseAll<T>(values: unknown, parse: (value: unknown) => T | null): T[] 
 export function parseAnalysis(value: unknown): AnalysisRecord | null {
   if (!isFields(value)) return null;
   const { id, solveStart, inspectionStart, ms, penalty } = value;
-  const { videoStart = null, outcome = "none", colour = null, steps = [], hold = [] } = value;
+  const { videoStart = null, outcome = "none", colour = null, steps = [], hold = [], reason = null } = value;
+  const read = parseRead(value.read ?? null);
   if (!isId(id) || !isTime(solveStart) || !isTimeOrNull(inspectionStart) || !isTime(ms) || !isTimeOrNull(videoStart))
     return null;
   if (!isIn(PENALTIES, penalty) || !isKey(OUTCOMES, outcome) || !(colour === null || isIn(FACE_ORDER, colour)))
@@ -98,6 +122,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
   const parsedSteps = parseAll(steps, parseStep);
   if (parsedMoves === null || parsedSteps === null) return null;
   if (!Array.isArray(hold) || !hold.every(isRotation)) return null;
+  if (read === undefined || !(reason === null || typeof reason === "string")) return null;
   return {
     id,
     solveStart,
@@ -108,6 +133,8 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
     outcome,
     colour,
     hold: [...hold],
+    reason,
+    read,
     moves: parsedMoves,
     steps: parsedSteps,
   };

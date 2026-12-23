@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { AnalysisRecord, CaseKey, StepRecord } from "../storage/solveStore";
+import type { AnalysisRecord, CaseKey, ReadStats, StepRecord } from "../storage/solveStore";
 import type { StepName } from "../tracking/steps";
 import { invertMoves, parseMoves, type Face } from "../cube/moves";
 import { Cube3D, type Demo, type ShowCube } from "./Cube3D";
@@ -11,6 +11,46 @@ export interface AnalysisProps {
   video: string | null;
   algorithms: ReadonlyMap<CaseKey, string> | null;
   showCube: ShowCube;
+  onReadings?: (() => void) | null;
+}
+
+const SLOW_FPS = 25;
+const STALL_MS = 500;
+
+function advice(read: ReadStats): string[] {
+  const fps = read.seconds > 0 ? read.frames / read.seconds : 0;
+  const tips: string[] = [];
+  if (fps < SLOW_FPS)
+    tips.push(
+      `The camera sent fewer than ${SLOW_FPS} frames a second. Close programs that use the camera or graphics card, or pick a lower resolution.`,
+    );
+  if (read.longestGapMs > STALL_MS)
+    tips.push(`The camera stopped for ${(read.longestGapMs / 1000).toFixed(1)} s during the solve.`);
+  if (read.frames > 0 && read.seen < read.frames / 2)
+    tips.push("The cube was out of view or too small for most of the solve. Run the camera check in Analysis setup.");
+  return tips;
+}
+
+function Failure(props: { record: AnalysisRecord; onReadings: (() => void) | null }) {
+  const { reason, read } = props.record;
+  return (
+    <div className="cm-failure" role="status" aria-label="Not analysed">
+      <p>{reason}</p>
+      {read !== null && (
+        <p>
+          The camera gave {read.frames} frames in {read.seconds.toFixed(1)} s (
+          {read.seconds > 0 ? Math.round(read.frames / read.seconds) : 0} a second). The cube was seen in {read.seen} of
+          them.
+        </p>
+      )}
+      {read !== null && advice(read).map((tip) => <p key={tip}>{tip}</p>)}
+      {props.onReadings && (
+        <button type="button" onClick={props.onReadings}>
+          Download readings
+        </button>
+      )}
+    </div>
+  );
 }
 
 type Stage = "cross" | "f2l" | "oll" | "pll";
@@ -417,6 +457,7 @@ export function Analysis(props: AnalysisProps) {
           </div>
         </div>
       )}
+      {record?.outcome === "failed" && <Failure record={record} onReadings={props.onReadings ?? null} />}
       {drawn && <Graph record={record} now={now} onSeek={seek} />}
       {record !== null && record.steps.length > 0 && (
         <ol className="cm-steps" aria-label="Steps">

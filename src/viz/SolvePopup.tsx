@@ -68,7 +68,9 @@ export function SolvePopup(props: {
   const { review } = props;
   const reviewed =
     review !== null &&
-    (review.video !== null || (review.record !== null && review.record.moves.length + review.record.steps.length > 0));
+    (review.video !== null ||
+      (review.record !== null &&
+        (review.record.outcome === "failed" || review.record.moves.length + review.record.steps.length > 0)));
   return (
     <div
       className={`cm-dialog cm-dialog-solve${reviewed ? " cm-dialog-review" : ""}`}

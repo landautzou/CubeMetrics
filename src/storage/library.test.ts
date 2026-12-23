@@ -5,6 +5,8 @@ import {
   checkVideoSave,
   formatBytes,
   checkPersistence,
+  keepReadings,
+  loadReadings,
   openLibrary,
   removeSolve,
   removeVideo,
@@ -60,6 +62,8 @@ describe("moving old solves out of local storage", () => {
       outcome: "none",
       colour: null,
       hold: [],
+      reason: null,
+      read: null,
       moves: [],
       steps: [],
     });
@@ -174,6 +178,25 @@ describe("solve store", () => {
     expect(await store.load()).toEqual([]);
     expect(await store.loadAnalysis(1)).toBeNull();
     expect(await store.loadVideo("solve-1")).toBeNull();
+  });
+
+  it("keeps a failed solve's readings named for the solve, and deletes them with it", async () => {
+    const store = memorySolveStore();
+    await store.add(saved(1), analysisFor(saved(1), 0, null));
+    const clip = {
+      name: "readings",
+      scramble: "R U",
+      startHold: "",
+      moves: "",
+      endsSolved: true,
+      at: [1, 2],
+      data: "AA",
+    };
+    await keepReadings(store, 1, clip);
+    expect(JSON.parse(await (await loadReadings(store, 1))!.text())).toEqual({ ...clip, name: "solve-1" });
+    expect(await loadReadings(store, 2)).toBeNull();
+    await removeSolve(store, saved(1));
+    expect(await loadReadings(store, 1)).toBeNull();
   });
 
   it("deletes a saved video but keeps the solve and its analysis", async () => {

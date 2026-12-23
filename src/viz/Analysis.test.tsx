@@ -28,6 +28,8 @@ const record = (
   outcome: "full",
   colour: "U",
   hold: [],
+  reason: null,
+  read: null,
   moves: options.moves ?? [],
   steps,
 });
@@ -344,5 +346,48 @@ describe("the solve's cube", () => {
   it("puts no cube in the step rows", () => {
     solveCube({ algorithms: new Map([["OLL 27", SUNE]]) });
     for (const row of rows()) expect(within(row).queryByRole("img")).toBeNull();
+  });
+});
+
+describe("a solve that could not be analysed", () => {
+  const failed = (read: AnalysisRecord["read"]): AnalysisRecord => ({
+    ...record(9, []),
+    ms: 10_000,
+    outcome: "failed",
+    reason: "The cube was not seen during the solve.",
+    read,
+  });
+
+  it("says why, and how much the camera gave", () => {
+    show(failed({ seconds: 10, frames: 300, seen: 12, longestGapMs: 40 }), [], { onReadings: null });
+    const note = screen.getByRole("status", { name: "Not analysed" });
+    expect(note).toHaveTextContent("The cube was not seen during the solve.");
+    expect(note).toHaveTextContent(
+      "The camera gave 300 frames in 10.0 s (30 a second). The cube was seen in 12 of them.",
+    );
+    expect(note).toHaveTextContent("The cube was out of view or too small");
+    expect(within(note).queryByRole("button", { name: "Download readings" })).toBeNull();
+  });
+
+  it("blames a slow camera when frames were few, and a stall when frames stopped", () => {
+    show(failed({ seconds: 10, frames: 150, seen: 150, longestGapMs: 1200 }), [], { onReadings: null });
+    const note = screen.getByRole("status", { name: "Not analysed" });
+    expect(note).toHaveTextContent("fewer than 25 frames a second");
+    expect(note).toHaveTextContent("The camera stopped for 1.2 s");
+    expect(note).not.toHaveTextContent("out of view");
+  });
+
+  it("offers the readings to download", () => {
+    const onReadings = vi.fn<() => void>();
+    show(failed({ seconds: 10, frames: 600, seen: 590, longestGapMs: 20 }), [], { onReadings });
+    fireEvent.click(screen.getByRole("button", { name: "Download readings" }));
+    expect(onReadings).toHaveBeenCalledOnce();
+  });
+
+  it("still says why for a failure saved before the counts were kept", () => {
+    show(failed(null), [], { onReadings: null });
+    expect(screen.getByRole("status", { name: "Not analysed" })).toHaveTextContent(
+      "The cube was not seen during the solve.",
+    );
   });
 });

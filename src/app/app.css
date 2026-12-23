@@ -770,7 +770,8 @@ body {
   height: 100%;
 }
 .cm-dialog-review .cm-graph,
-.cm-dialog-review .cm-steps {
+.cm-dialog-review .cm-steps,
+.cm-dialog-review .cm-failure {
   grid-column: 1 / -1;
   width: 100%;
 }
@@ -933,4 +934,13 @@ body {
   padding-left: 1em;
   font-size: 0.85em;
   color: var(--ink-2);
+}
+
+.cm-failure {
+  text-align: left;
+  padding: 6px 8px;
+  border-left: 3px solid #c0392b;
+}
+.cm-failure p {
+  margin: 0 0 4px;
 }
