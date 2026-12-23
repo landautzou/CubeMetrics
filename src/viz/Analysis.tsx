@@ -525,6 +525,8 @@ export function Analysis(props: AnalysisProps) {
   const [cubeHidden, setCubeHidden] = useState(false);
   const [demo, setDemo] = useState<Playing | null>(null);
   const [choice, setChoice] = useState<{ id: number; step: number } | null>(null);
+  const [replay, setReplay] = useState<{ id: number; from: number; at: number } | null>(null);
+  const [videoPlaying, setVideoPlaying] = useState(false);
   const sums = useMemo(
     () => (record ? averages(history, record.solveStart) : new Map<string, Sum>()),
     [history, record],
@@ -534,6 +536,8 @@ export function Analysis(props: AnalysisProps) {
   const rate = useMemo(() => (record ? pace(record) : null), [record]);
   const picked = record !== null && choice?.id === record.id ? choice.step : costliest(costs);
   const shown = now ?? 0;
+  const end = record ? Math.max(record.ms, record.moves.at(-1)?.at ?? 0) : 0;
+  const replaying = record !== null && replay?.id === record.id;
   const moves = useMemo(
     () => (record ? [...record.hold, ...record.moves.filter((m) => m.at <= shown).map((m) => m.move)] : []),
     [record, shown],
@@ -550,9 +554,11 @@ export function Analysis(props: AnalysisProps) {
     };
     const play = () => {
       setDemo(null);
+      setVideoPlaying(true);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(tick);
     };
+    const stopped = () => setVideoPlaying(false);
     const seeked = () => {
       setDemo(null);
       sync();
@@ -561,11 +567,15 @@ export function Analysis(props: AnalysisProps) {
     element.addEventListener("timeupdate", sync);
     element.addEventListener("seeked", seeked);
     element.addEventListener("play", play);
+    element.addEventListener("pause", stopped);
+    element.addEventListener("ended", stopped);
     return () => {
       cancelAnimationFrame(frame);
       element.removeEventListener("timeupdate", sync);
       element.removeEventListener("seeked", seeked);
       element.removeEventListener("play", play);
+      element.removeEventListener("pause", stopped);
+      element.removeEventListener("ended", stopped);
     };
   }, [video, offset]);
 
@@ -576,8 +586,26 @@ export function Analysis(props: AnalysisProps) {
     return () => cancelAnimationFrame(frame);
   }, [video]);
 
+  useEffect(() => {
+    if (!replaying || !replay) return;
+    let frame = 0;
+    const tick = () => {
+      const at = replay.from + performance.now() - replay.at;
+      if (at >= end) {
+        setNow(end);
+        setReplay(null);
+        return;
+      }
+      setNow(Math.round(at));
+      frame = requestAnimationFrame(tick);
+    };
+    frame = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(frame);
+  }, [replaying, replay, end]);
+
   const seek = (at: number) => {
     setDemo(null);
+    if (replaying) setReplay({ id: record.id, from: at, at: performance.now() });
     const element = player.current;
     if (element) element.currentTime = Math.max(0, (at - offset) / 1000);
     setNow(at);
@@ -588,7 +616,22 @@ export function Analysis(props: AnalysisProps) {
   };
   const playOnCube = (playing: Playing) => {
     player.current?.pause();
+    setReplay(null);
     setDemo(playing);
+  };
+  const wholeSolve = () => {
+    if (!record) return;
+    setDemo(null);
+    const from = now === null || now >= end ? 0 : now;
+    const element = player.current;
+    if (element) {
+      if (!element.paused) return element.pause();
+      if (from === 0) element.currentTime = Math.max(0, -offset / 1000);
+      return void element.play().catch(() => {});
+    }
+    if (replaying) return setReplay(null);
+    setNow(from);
+    setReplay({ id: record.id, from, at: performance.now() });
   };
   const drawn = record !== null && rate !== null && (record.moves.length > 0 || record.steps.length > 0);
   const step = record === null || picked === null ? null : record.steps[picked]!;
@@ -684,6 +727,14 @@ export function Analysis(props: AnalysisProps) {
                   <div className="cm-cube-plays">
                     <button
                       type="button"
+                      aria-pressed={video === null ? replaying : videoPlaying}
+                      disabled={record.moves.length === 0}
+                      onClick={wholeSolve}
+                    >
+                      Whole solve
+                    </button>
+                    <button
+                      type="button"
                       aria-pressed={demo?.whose === "yours"}
                       disabled={!cost || cost.moves.length === 0}
                       onClick={playYours}
@@ -706,6 +757,7 @@ export function Analysis(props: AnalysisProps) {
                 className="cm-cube-hide"
                 onClick={() => {
                   setDemo(null);
+                  setReplay(null);
                   setCubeHidden((was) => !was);
                 }}
               >

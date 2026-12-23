@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Analysis } from "./Analysis";
 import type { CubeView } from "../cube/view";
 import type { AnalysisRecord, MoveEvent, StepRecord } from "../storage/solveStore";
@@ -450,10 +450,89 @@ describe("the solve's cube", () => {
     expect(calls).toEqual(["jump F2 D L' x2", "turn D", ...`R U' R' ${SUNE}`.split(" ").map((m) => `turn ${m}`)]);
   });
 
-  it("has no play button of its own, since the video has its controls", () => {
-    solveCube();
-    expect(screen.queryByRole("button", { name: /^(Play|Pause)$/ })).toBeNull();
-    expect(screen.queryByRole("button", { name: /^Watch/ })).toBeNull();
+  const whole = () => screen.getByRole("button", { name: "Whole solve" });
+  const turned = (calls: string[]) => calls.filter((c) => c.startsWith("turn")).map((c) => c.slice(5));
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  describe("without a video", () => {
+    beforeEach(() => {
+      vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
+    });
+    afterEach(() => {
+      vi.useRealTimers();
+    });
+
+    it("replays the whole solve on the cube at the speed it was solved", () => {
+      const { calls } = solveCube({ video: null });
+      fireEvent.click(whole());
+      expect(whole()).toHaveAttribute("aria-pressed", "true");
+      wait(450);
+      expect(turned(calls)).toEqual(["D"]);
+      wait(2300);
+      expect(turned(calls)).toEqual(["D", "R", "U'"]);
+      wait(3000);
+      expect(turned(calls)).toEqual(["D", ..."R U' R'".split(" "), ...SUNE.split(" ")]);
+      expect(whole()).toHaveAttribute("aria-pressed", "false");
+    });
+
+    it("pauses where it is, and goes on from there", () => {
+      const { calls } = solveCube({ video: null });
+      fireEvent.click(whole());
+      wait(450);
+      fireEvent.click(whole());
+      expect(whole()).toHaveAttribute("aria-pressed", "false");
+      wait(3000);
+      expect(turned(calls)).toEqual(["D"]);
+      fireEvent.click(whole());
+      wait(2100);
+      expect(turned(calls)).toEqual(["D", "R"]);
+    });
+
+    it("starts again from the scramble once it has reached the end", () => {
+      const { calls } = solveCube({ video: null });
+      fireEvent.click(whole());
+      wait(6000);
+      fireEvent.click(whole());
+      expect(calls.at(-1)).toBe("jump F2 D L' x2");
+      wait(450);
+      expect(calls.at(-1)).toBe("turn D");
+    });
+
+    it("goes on from a time picked on the graph", () => {
+      const { calls } = solveCube({ video: null });
+      fireEvent.click(whole());
+      wait(100);
+      fireEvent.click(box("Pair 1"));
+      expect(calls.at(-1)).toBe("turn D");
+      wait(2150);
+      expect(calls.at(-1)).toBe("turn R");
+      expect(whole()).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("stops when a step is played on its own", () => {
+      const { calls } = solveCube({ video: null });
+      fireEvent.click(whole());
+      wait(450);
+      fireEvent.click(screen.getByRole("button", { name: "Yours" }));
+      expect(whole()).toHaveAttribute("aria-pressed", "false");
+      wait(3000);
+      expect(turned(calls)).toEqual(["D"]);
+    });
+  });
+
+  it("plays the video from the whole-solve button, so the cube and the video stay together", () => {
+    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+    const { video } = solveCube();
+    fireEvent.click(whole());
+    expect(play).toHaveBeenCalledOnce();
+    fireEvent.play(video!);
+    expect(whole()).toHaveAttribute("aria-pressed", "true");
+    Object.defineProperty(video!, "paused", { configurable: true, value: false });
+    fireEvent.click(whole());
+    expect(pause).toHaveBeenCalledOnce();
+    fireEvent.pause(video!);
+    expect(whole()).toHaveAttribute("aria-pressed", "false");
   });
 
   it("hides the video with a button under it, and shows it again", () => {

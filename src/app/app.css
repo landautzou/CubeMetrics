@@ -1057,9 +1057,10 @@ body {
   border-bottom: 1px solid var(--line);
 }
 .cm-cube-plays button {
-  flex: 1;
+  flex: 1 1 auto;
   border: 0;
-  padding: 0.5rem 0;
+  padding: 0.5rem 0.4rem;
+  white-space: nowrap;
 }
 .cm-cube-plays button + button {
   border-left: 1px solid var(--line);

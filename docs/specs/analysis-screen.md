@@ -4,7 +4,7 @@ Status: built 2026-12-23, from prototype C on the design board.
 
 ## Problem
 
-The solve window drew each step as a coloured band and listed every step in rows. It did not say which step to work on, when the solver held still, or which turns undid each other. The Download button wrapped under the file size. Hide video and Hide cube sat together under the cube, away from the video. A Play button did what the video's own controls already do. The 3D cube was seen from an angle no solver sees.
+The solve window drew each step as a coloured band and listed every step in rows. It did not say which step to work on, when the solver held still, or which turns undid each other. The Download button wrapped under the file size. Hide video and Hide cube sat together under the cube, away from the video. A Play button sat with the video, apart from the cube it moved. The 3D cube was seen from an angle no solver sees.
 
 ## What the owner sees
 
@@ -19,10 +19,10 @@ Below the time and the fields, a full-size solve window shows:
   ▬       ▬▬        ▬  ▬               ▬  ▬         <- each time the solver held still
  ~~~~~~~~|~~~~|~~~~|░░░░░░|~~~~|~~~~|~~~~~|~~~~~   <- turns a second, the picked step shaded
 
- +-----------+   Pair 3 F2L 3                          3.74
- |  3D cube  |   Look        0.62
- +-----+-----+   Turning     3.12 · 9 turns, 2 rotations
- |Yours|J Perm's Held still  0.66 before the third U'
+ +-----------------------+   Pair 3 F2L 3                          3.74
+ |        3D cube        |   Look        0.62
+ +-----------+-----+-----+   Turning     3.12 · 9 turns, 2 rotations
+ |Whole solve|Yours|J Perm's Held still  0.66 before the third U'
  [Hide cube]     Undone      U' U' U' is one U · R R' cancel
                  You         y' U' U' U' R R' U y' R' U' R
                  J Perm      F' U' F
@@ -37,7 +37,7 @@ Below the time and the fields, a full-size solve window shows:
 
 - A saved video sits beside the time and the fields. Download video and Hide video sit centred under it. The fields keep the video's size and Delete video.
 - The graph keeps its speed line, ticks, a tick per move, the hover readout, the playhead, and clicking or the arrow keys to move the video. A 2 px line marks where each step starts. A dashed line marks the solve's average turns a second.
-- The video has its own play controls. There is no other Play button.
+- The video has its own play controls. Whole solve, under the cube, plays the solve on the cube with or without a video.
 - A failed solve still shows why it failed, as before.
 
 ## The rules
@@ -61,6 +61,8 @@ Below the time and the fields, a full-size solve window shows:
 
 **Yours and J Perm's.** Yours plays the step's own moves, rotations included, from where the cube was when the step began: the scramble, the hold at the timer's start, then every move before the step. J Perm's plays his algorithm for the step's case, set up so the last layer is on top. It is greyed out when his list has no algorithm for the case. Playing or moving the video brings the cube back to the solve.
 
+**Whole solve.** Whole solve plays the solve on the cube at the speed it was solved, and the graph's playhead moves with it. It starts where the playhead is, or from the scramble when the playhead is at the end or not yet shown. Clicking it again pauses. Clicking the graph while it plays goes on from the clicked time. Yours, J Perm's and Hide cube stop it. When the solve has a video, Whole solve plays and pauses the video instead, so the cube and the video stay together. A solve whose video was not kept can still be replayed in full from its moves.
+
 **The cube's view.** Every 3D cube is seen from straight in front of its front face, 35° above it, as a solver sees the cube in their hands. While the video plays, a rotation turns the cube. Moving the video back, or forward by more than 12 moves, jumps the cube to the new position, rotations included. A shorter move forward turns the cube through its last few moves.
 
 **Download.** Download stays in the fields only while the video is not shown, for instance while it loads.
@@ -72,7 +74,7 @@ On solve 2 (21.99 s): 90 turns and 7 rotations, 4.1 turns a second. The solver h
 ## Checks
 
 - `src/analysis/stepCost.test.ts`: the 0.5 s rule, the first move timed from the start, rotations ending a pause, which occurrence of a move, the start of a step, what a run of undone turns adds up to, turns a second and rotations.
-- `src/viz/Analysis.test.tsx`: the costliest step first and what its panel says, pace, the Fix first chips and their order, picking from a box or a chip, the graph's step lines, shading, pauses and average, Yours and J Perm's on the cube, the video and cube buttons, no Play button, the two lists, the averages.
+- `src/viz/Analysis.test.tsx`: the costliest step first and what its panel says, pace, the Fix first chips and their order, picking from a box or a chip, the graph's step lines, shading, pauses and average, Yours and J Perm's on the cube, the video and cube buttons, Whole solve with and without a video, the two lists, the averages.
 - `src/viz/SolvePopup.test.tsx`: Download moves under the video once the video shows.
 - `src/platform/browser.test.ts`: the cube's view.
 - `src/app/App.test.tsx`: a saved solve opens on its costliest step with its average, J Perm's algorithm once his list is kept, and Download video.
