@@ -1,4 +1,4 @@
-import { costliest, stepCosts, undoneTurns } from "./stepCost";
+import { PAUSE_MS, costliest, pace, pauses, stepCosts, undoneTurns } from "./stepCost";
 import type { CaseKey, MoveEvent, StepRecord } from "../storage/solveStore";
 
 function solve(parts: { name: StepRecord["name"]; look: number; moves: string; gap: number; case?: CaseKey }[]) {
@@ -22,11 +22,25 @@ function solve(parts: { name: StepRecord["name"]; look: number; moves: string; g
 const ALGS = new Map<CaseKey, string>([["F2L 3", "F' U' F"]]);
 
 describe("undoneTurns", () => {
-  it("counts turns that cancel or that a single turn would have done", () => {
-    expect(undoneTurns(["U'", "U'", "U'"])).toEqual({ count: 2, runs: ["U' U' U'"] });
-    expect(undoneTurns(["R", "R'"])).toEqual({ count: 2, runs: ["R R'"] });
-    expect(undoneTurns(["U'", "U", "U'"])).toEqual({ count: 2, runs: ["U' U U'"] });
-    expect(undoneTurns(["U2", "U2"])).toEqual({ count: 2, runs: ["U2 U2"] });
+  it("counts turns that cancel or that a single turn would have done, and names that turn", () => {
+    expect(undoneTurns(["U'", "U'", "U'"])).toEqual({
+      count: 2,
+      runs: [{ moves: ["U'", "U'", "U'"], net: "U", extra: 2 }],
+    });
+    expect(undoneTurns(["R", "R'"])).toEqual({ count: 2, runs: [{ moves: ["R", "R'"], net: null, extra: 2 }] });
+    expect(undoneTurns(["U'", "U", "U'"])).toEqual({
+      count: 2,
+      runs: [{ moves: ["U'", "U", "U'"], net: "U'", extra: 2 }],
+    });
+    expect(undoneTurns(["U2", "U2"])).toEqual({ count: 2, runs: [{ moves: ["U2", "U2"], net: null, extra: 2 }] });
+    expect(undoneTurns(["F", "F'", "F2"])).toEqual({
+      count: 1,
+      runs: [{ moves: ["F", "F'", "F2"], net: "F2", extra: 1 }],
+    });
+  });
+
+  it("adds up the turns wasted in every run", () => {
+    expect(undoneTurns(["L", "L'", "D", "U", "U", "U", "R"]).count).toBe(4);
   });
 
   it("does not count a half turn made as two quarter turns", () => {
@@ -53,7 +67,10 @@ describe("stepCosts", () => {
     const [, pair] = stepCosts(record, ALGS);
     expect(pair).toMatchObject({ turns: 9, alg: "F' U' F", extraTurns: 6, lookCost: 0 });
     expect(pair!.cost).toBeCloseTo(390 * 8 * (6 / 9), 5);
-    expect(pair!.undone).toEqual(["U' U' U'", "R R'"]);
+    expect(pair!.undone).toEqual([
+      { moves: ["U'", "U'", "U'"], net: "U", extra: 2 },
+      { moves: ["R", "R'"], net: null, extra: 2 },
+    ]);
   });
 
   it("charges only the undone turns when J Perm's list has no algorithm for the case", () => {
@@ -102,5 +119,67 @@ describe("costliest", () => {
 
   it("has no answer for a solve with no steps", () => {
     expect(costliest([])).toBeNull();
+  });
+});
+
+const at = (move: string, time: number): MoveEvent => ({ move, at: time });
+const step = (name: StepRecord["name"], start: number, first: number, end: number): StepRecord => ({
+  name,
+  start,
+  first,
+  end,
+  case: null,
+  whole: null,
+});
+
+describe("pauses", () => {
+  const held = {
+    moves: [
+      at("R", 700),
+      at("U", 900),
+      at("R'", 1000),
+      at("y", 1800),
+      at("U", 2000),
+      at("U", 2499),
+      at("U", 3100),
+      at("R", 3200),
+      at("U", 3300),
+      at("R'", 3400),
+      at("U", 3900),
+      at("R", 4000),
+      at("R'", 4600),
+    ],
+    steps: [step("cross", 0, 700, 2499), step("pair 1", 2499, 3100, 4600)],
+  };
+
+  it("finds each stillness of half a second or more, timing the first from the timer's start", () => {
+    expect(pauses(held)).toEqual([
+      { at: 0, ms: 700, step: 0, before: "R", nth: 1, of: 1, startsStep: true },
+      { at: 1000, ms: 800, step: 0, before: "y", nth: 1, of: 1, startsStep: false },
+      { at: 2499, ms: 601, step: 1, before: "U", nth: 1, of: 3, startsStep: true },
+      { at: 3400, ms: 500, step: 1, before: "U", nth: 3, of: 3, startsStep: false },
+      { at: 4000, ms: 600, step: 1, before: "R'", nth: 2, of: 2, startsStep: false },
+    ]);
+  });
+
+  it("finds none in a solve turned without stopping", () => {
+    const quick = { moves: [at("R", 100), at("U", 400), at("R'", 899)], steps: [step("cross", 0, 100, 899)] };
+    expect(pauses(quick)).toEqual([]);
+    expect(PAUSE_MS).toBe(500);
+  });
+});
+
+describe("pace", () => {
+  it("counts turns and rotations made, and turns a second from the first step's start to the last step's end", () => {
+    const record = {
+      hold: ["x2"],
+      moves: [at("x", 1100), at("R", 1200), at("U", 1500), at("y'", 2000), at("R'", 2500), at("U'", 3000)],
+      steps: [step("cross", 1000, 1200, 3000)],
+    };
+    expect(pace(record)).toEqual({ turns: 4, rotations: 2, perSecond: 2 });
+  });
+
+  it("is still for a solve with no steps", () => {
+    expect(pace({ moves: [], steps: [] })).toEqual({ turns: 0, rotations: 0, perSecond: 0 });
   });
 });
