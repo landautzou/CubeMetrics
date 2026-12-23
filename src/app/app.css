@@ -795,6 +795,9 @@ body {
 .cm-stage-pll {
   --stage: var(--stage-pll);
 }
+.cm-solve-player[hidden] {
+  display: none;
+}
 .cm-solve-player {
   display: block;
   width: 100%;
