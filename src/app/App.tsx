@@ -35,6 +35,7 @@ import { RoundDialog } from "./RoundDialog";
 import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
 import { useAnalysis } from "./useAnalysis";
+import { penaltyFor } from "./endingPenalty";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
 
 interface Review {
@@ -146,6 +147,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
 
   useEffect(fetchScramble, [fetchScramble]);
 
+  const format: TimeFormat = useMemo(
+    () => ({ milli: settings.useMilli, format: settings.timeFormat }),
+    [settings.useMilli, settings.timeFormat],
+  );
   const camera = useCapture(deps);
   const video = useSavedVideo({
     deps,
@@ -166,6 +171,13 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         : null,
     setupOpen: dialog?.type === "analysis",
     notify,
+    onFault: (fault) => {
+      const solve = findSolve(fault.id);
+      if (!solve || solve.penalty !== fault.was) return;
+      const { penalty, text } = penaltyFor(fault, formatSolve(solve, format));
+      if (penalty !== solve.penalty) changeSolve(solve.id, (s) => ({ ...s, penalty }));
+      if (text) notify(text);
+    },
   });
   const { finishFootage } = video;
   const { stop: stopAnalysis } = analysis;
@@ -244,10 +256,6 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const copy = (text: string) => void deps.clipboard(text).catch(() => {});
   const exportAll = () => deps.download(cstimerFilename(deps.today()), exportCstimer(solves));
 
-  const format: TimeFormat = useMemo(
-    () => ({ milli: settings.useMilli, format: settings.timeFormat }),
-    [settings.useMilli, settings.timeFormat],
-  );
   const statsOptions = useMemo(
     () => ({ trimBetter: settings.trimBetter, trimWorse: settings.trimWorse, milli: settings.useMilli }),
     [settings.trimBetter, settings.trimWorse, settings.useMilli],

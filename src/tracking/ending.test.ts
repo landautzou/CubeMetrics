@@ -1,0 +1,59 @@
+import { judgeEnding } from "./ending";
+import { unpackClip, type Reading } from "./readings";
+import { simulateReadings, turnsByCentre } from "./simulate";
+import { tidyTurns, type FaceTurn } from "./search";
+import { scrambleToFacelets } from "../cube/cube";
+import { invertMoves, parseMoves, recentre } from "../cube/moves";
+import solve3at60 from "../fixtures/readings/solve-3-60.json";
+
+const SOLUTION = "R U R' U R U2 R' F R";
+
+function stopped(left: string, options: { present?: number[] } = {}) {
+  const scramble = [...parseMoves(left), ...invertMoves(parseMoves(SOLUTION))].join(" ");
+  const turns = turnsByCentre(scramble, parseMoves(SOLUTION));
+  const stop = turns.at(-1)!.at + 150;
+  const start = recentre(scrambleToFacelets(scramble));
+  const noise = { fps: 60, wrong: 0.05, hidden: 0.1, seed: 4 };
+  return { scramble, turns, stop, readings: simulateReadings({ start, turns, end: stop + 500, ...noise, ...options }) };
+}
+
+const judge = ({ readings, stop, scramble, turns }: ReturnType<typeof stopped>) =>
+  judgeEnding(readings, stop, scramble, turns);
+
+describe("how a solve ended", () => {
+  it.each([
+    ["solved", ""],
+    ["+2", "U"],
+    ["+2", "R2"],
+    ["DNF", "U R"],
+    ["DNF", "U D"],
+    ["DNF", "F R' U2 L"],
+  ])("is %s when the cube is left at '%s' from solved", (ending, left) => {
+    expect(judge(stopped(left))).toBe(ending);
+  });
+
+  it("is solved at the end of a recorded solve, and a DNF when the timer stops well before it", () => {
+    const { readings, scramble } = unpackClip(solve3at60);
+    const turns = solve3at60.turns as FaceTurn[];
+    expect(judgeEnding(readings, turns.at(-1)!.at + 150, scramble, turns)).toBe("solved");
+    const waits = tidyTurns(turns).flatMap((turn, i, all) =>
+      (all[i + 1]?.at ?? 0) - turn.at > 700 ? [turn.at + 200] : [],
+    );
+    expect(waits.length).toBeGreaterThan(3);
+    const early = waits.slice(0, -1).map((stop) => judgeEnding(readings, stop, scramble, turns));
+    expect(early).toContain("DNF");
+    expect(early.filter((ending) => ending === "solved" || ending === "+2")).toEqual([]);
+  });
+
+  it("is unsure when the tracked turns disagree with the picture, so a lost track gives no penalty", () => {
+    const solve = stopped("U");
+    expect(judge({ ...solve, turns: solve.turns.slice(0, -1) })).toBe("unsure");
+  });
+
+  it("is unsure when the cube is out of view at the stop", () => {
+    const solve = stopped("U");
+    const hidden = (r: Reading) => r.at < solve.stop - 50;
+    expect(judge({ ...solve, readings: solve.readings.filter(hidden) })).toBe("unsure");
+    expect(judge(stopped("U", { present: [0, 0, 0, 0, 0, 0] }))).toBe("unsure");
+  });
+});

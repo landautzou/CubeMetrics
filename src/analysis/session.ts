@@ -1,5 +1,7 @@
 import type { AnalysisRecord, ReadStats } from "../storage/solveStore";
 import type { PackedClip, Reading } from "../tracking/readings";
+import type { Penalty } from "../stats/stats";
+import type { Ending } from "../tracking/ending";
 import type { Analysed } from "./analyse";
 
 export type ReaderStatus = { kind: "starting" } | { kind: "ready" } | { kind: "broken"; reason: string };
@@ -14,6 +16,12 @@ type Waiting =
   | { for: "reader" }
   | { for: "search" }
   | { for: "save"; record: AnalysisRecord; failure: string | null };
+
+export interface Fault {
+  id: number;
+  was: Penalty;
+  ending: "+2" | "DNF";
+}
 
 export interface Tally {
   frames: number;
@@ -73,6 +81,7 @@ export type SessionEvent =
   | { type: "waited"; id: number }
   | { type: "readings"; count: number; read: number }
   | { type: "finished" }
+  | { type: "judged"; ending: Ending }
   | { type: "analysed"; result: Analysed }
   | { type: "saved"; id: number }
   | { type: "unsaved"; id: number; reason: string };
@@ -82,7 +91,8 @@ export type SessionEffect =
   | { type: "push" }
   | { type: "start search"; scramble: string }
   | { type: "finish reading" }
-  | { type: "finish search"; start: number }
+  | { type: "finish search"; start: number; stop: number }
+  | { type: "penalise"; fault: Fault }
   | { type: "wait"; ms: number; id: number }
   | { type: "save"; record: AnalysisRecord; clip: PackedClip | null }
   | { type: "report"; reason: string };
@@ -227,8 +237,15 @@ export function step(state: SessionState, event: SessionEvent): Out {
       if (!now) return stay;
       return {
         state: { ...state, now: { ...now, waiting: { for: "search" } } },
-        effects: [{ type: "finish search", start: now.start }],
+        effects: [{ type: "finish search", start: now.start, stop: now.start + now.solve.base.ms }],
       };
+    }
+    case "judged": {
+      const now = finishing(state, "search");
+      const { ending } = event;
+      if (!now || (ending !== "+2" && ending !== "DNF")) return stay;
+      const { id, penalty: was } = now.solve.base;
+      return { state, effects: [{ type: "penalise", fault: { id, was, ending } }] };
     }
     case "analysed":
       return analysed(state, event.result);
@@ -251,7 +268,8 @@ export interface SessionPorts<F> {
   finishReading: () => void;
   startSearch: (scramble: string) => void;
   push: (readings: Reading[]) => void;
-  finishSearch: (start: number) => void;
+  finishSearch: (start: number, stop: number) => void;
+  penalise: (fault: Fault) => void;
   save: (record: AnalysisRecord, clip: PackedClip | null) => Promise<void>;
   wait: (ms: number, then: () => void) => void;
   report: (reason: string) => void;
@@ -282,7 +300,10 @@ export function createSession<F>(ports: SessionPorts<F>) {
           ports.finishReading();
           break;
         case "finish search":
-          ports.finishSearch(effect.start);
+          ports.finishSearch(effect.start, effect.stop);
+          break;
+        case "penalise":
+          ports.penalise(effect.fault);
           break;
         case "wait":
           ports.wait(effect.ms, () => run({ type: "waited", id: effect.id }));
@@ -316,6 +337,7 @@ export function createSession<F>(ports: SessionPorts<F>) {
     readings: (readings: Reading[], read = readings.length) =>
       void run({ type: "readings", count: readings.length, read }, { readings }),
     finished: () => void run({ type: "finished" }),
+    judged: (ending: Ending) => void run({ type: "judged", ending }),
     analysed: (result: Analysed) => void run({ type: "analysed", result }),
   };
 }
