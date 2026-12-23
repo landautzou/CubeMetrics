@@ -175,6 +175,20 @@ function stillness(): (reading: Reading) => number {
   };
 }
 
+export function turnState(state: Uint8Array, turn: Pick<FaceTurn, "face" | "quarters">): Uint8Array {
+  const { sources } = TURNS[FACE_ORDER.indexOf(turn.face) * 3 + turn.quarters - 1]!;
+  return state.map((_, i) => state[sources[i]!]!);
+}
+
+export function stateScorer(settings: SearchSettings = SETTINGS) {
+  const still = stillness();
+  return (reading: Reading) => {
+    const weight = still(reading);
+    const frame = frameScore(reading, settings, weight);
+    return { weight, score: (state: Uint8Array) => scoreState(state, 0, SAME, frame) };
+  };
+}
+
 export function frameFits(
   readings: readonly Reading[],
   start: string,

@@ -123,6 +123,7 @@ let pipeline: Promise<Pipeline> | null = null;
 let last: Box | null = null;
 let busy = false;
 let finishing = false;
+let timeWanted = false;
 const queue: Waiting[] = [];
 const gate = createFrameGate();
 
@@ -130,7 +131,12 @@ async function pump(ready: Pipeline) {
   if (busy) return;
   busy = true;
   try {
-    while (queue.length >= BATCH || (finishing && queue.length > 0)) {
+    while (timeWanted || queue.length >= BATCH || (finishing && queue.length > 0)) {
+      if (timeWanted) {
+        timeWanted = false;
+        scope.postMessage({ type: "timed", ms: await timeBatch(ready), frames: BATCH });
+        continue;
+      }
       const batch = queue.splice(0, CATCH_UP);
       const started = performance.now();
       const read = await readBatch(ready, batch, last);
@@ -160,11 +166,8 @@ scope.onmessage = async ({ data }) => {
   }
   const ready = pipeline && (await pipeline.catch(() => null));
   if (data.type === "time") {
-    if (ready) timeBatch(ready).then((ms) => scope.postMessage({ type: "timed", ms, frames: BATCH }), fail);
-    else if (!pipeline) fail("The reader got a message before it was started.");
-    return;
-  }
-  if (data.type === "frame") {
+    timeWanted = true;
+  } else if (data.type === "frame") {
     if (ready && gate(data.at, queue.length)) queue.push({ texture: ready.cropper.store(data.frame), at: data.at });
     data.frame.close();
   } else {

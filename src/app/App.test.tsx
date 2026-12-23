@@ -3,6 +3,7 @@ import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import type { AnalysisPlatform, Platform, Recording } from "../platform/browser";
 import type { FromSearch } from "../analysis/protocol";
+import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromReader } from "../reading/protocol";
 import { CAMERA } from "../tracking/naming";
 import { unpackClip } from "../tracking/readings";
@@ -385,6 +386,7 @@ describe("menu", () => {
         stop: () => {},
       }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      startFollow: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
       watchFrames: () => () => {},
@@ -767,6 +769,7 @@ describe("solve analysis", () => {
       },
       startReader: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      startFollow: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
       watchFrames: () => () => {},
@@ -1017,6 +1020,7 @@ describe("camera panel", () => {
         listen: (listener) => void (heard.search = listener),
         stop: () => {},
       }),
+      startFollow: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
       watchFrames: () => () => {},
@@ -1058,7 +1062,7 @@ describe("camera panel", () => {
       }),
     );
     await waitFor(() => expect(live()).toBeNull());
-    expect(cube.at(-1)).toBe("stop");
+    await waitFor(() => expect(cube.at(-1)).toBe("stop"));
     expect(screen.getByTestId("cube-net")).toBeInTheDocument();
   });
 
@@ -1070,11 +1074,17 @@ describe("camera panel", () => {
   };
 
   function fakeAnalysis(kept: Record<string, string> = KIT, site: Record<string, string> = {}) {
-    const heard: { reader: (message: FromReader) => void; search: (message: FromSearch) => void } = {
+    const heard: {
+      reader: (message: FromReader) => void;
+      search: (message: FromSearch) => void;
+      follow: (message: FromFollow) => void;
+    } = {
       reader: () => {},
       search: () => {},
+      follow: () => {},
     };
     const posted: string[] = [];
+    const followed: ToFollow[] = [];
     const written = new Map<string, Blob>();
     const frames: { seen: (frame: VideoFrame, at: number, arrivedAt: number) => void } = { seen: () => {} };
     const analysis: AnalysisPlatform = {
@@ -1094,13 +1104,154 @@ describe("camera panel", () => {
         listen: (listener) => void (heard.search = listener),
         stop: () => {},
       }),
+      startFollow: () => ({
+        post: (message) => void followed.push(message),
+        listen: (listener) => void (heard.follow = listener),
+        stop: () => {},
+      }),
       watchFrames: (_, seen) => {
         frames.seen = seen;
         return () => {};
       },
     };
-    return { analysis, heard, posted, written, frames };
+    return { analysis, heard, posted, followed, written, frames };
   }
+
+  describe("scramble check", () => {
+    const wrong = (scramble: string): FromFollow => ({
+      type: "scramble",
+      scramble,
+      state: { kind: "wrong", slip: { number: 2, expected: "U", did: "U'", fix: ["U2"], next: 2 } },
+    });
+    const frameOf = () => ({ close: vi.fn<() => void>() }) as unknown as VideoFrame;
+    const alert = () => screen.queryByRole("alert");
+
+    async function scrambling() {
+      const fake = fakeAnalysis();
+      const app = await setup({ ...camera(fakeStream().stream), analysis: fake.analysis });
+      await within(panel()).findByText(/Measuring frame rate/);
+      for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+      await waitFor(() => expect(fake.posted).toContain("reader start"));
+      act(() => fake.heard.reader({ type: "ready", adapter: "test" }));
+      return { ...fake, ...app };
+    }
+
+    it("reads the camera between solves and hands the readings to the scramble follower", async () => {
+      const { posted, followed, frames, heard } = await scrambling();
+      expect(followed).toContainEqual({ type: "start", scramble: "R U R' U'" });
+      act(() => frames.seen(frameOf(), 100, 100));
+      expect(posted.at(-1)).toBe("reader frame");
+      const reading = {
+        at: 100,
+        present: new Float32Array(6),
+        stickers: new Float32Array(378),
+        pose: new Float32Array(9),
+      };
+      const size = { width: 1280, height: 720 };
+      act(() => heard.reader({ type: "readings", readings: [reading], boxes: [null], size, lag: 0, gpuMs: 1 }));
+      expect(followed.at(-1)).toEqual({ type: "readings", readings: [reading] });
+    });
+
+    it("says which move went wrong and how to fix it, marks it in the scramble, and stops once it is fixed", async () => {
+      const { heard } = await scrambling();
+      act(() => heard.follow(wrong("R U R' U'")));
+      expect(alert()).toHaveTextContent(
+        "Move 2: you did U', not U. To fix it: U2, then carry on from move 3. Press Enter to ignore.",
+      );
+      expect(screen.getByTestId("scramble")).toHaveTextContent(/^R U R' U'$/);
+      expect(screen.getByTestId("scramble").querySelector("mark")).toHaveTextContent(/^U$/);
+      act(() =>
+        heard.follow({ type: "scramble", scramble: "R U R' U'", state: { kind: "following", done: 2, total: 4 } }),
+      );
+      expect(alert()).toBeNull();
+    });
+
+    it("still times and analyses a solve started with the warning up", async () => {
+      const { heard, posted, solve, deps } = await scrambling();
+      act(() => heard.follow(wrong("R U R' U'")));
+      solve(1_000, 9_000);
+      expect(posted).toContain("search start");
+      await screen.findByText("F2 D L'");
+      expect(alert()).toBeNull();
+      expect((await deps.solveStore.load())[0]).not.toHaveProperty("wrongScramble");
+    });
+
+    it("on Enter, times the solve without analysing it, marks it, and checks the next scramble again", async () => {
+      const { heard, posted, press, solve, deps } = await scrambling();
+      act(() => heard.follow(wrong("R U R' U'")));
+      press("Enter", 500, "Enter");
+      expect(alert()).toBeNull();
+      expect(screen.getByText(/Wrong scramble ignored/)).toBeInTheDocument();
+      solve(1_000, 9_000);
+      expect(posted).not.toContain("search start");
+      expect((await deps.solveStore.load())[0]).toMatchObject({ scramble: "R U R' U'", wrongScramble: true });
+      expect(within(listRows()[0]!).getByTitle(/not scrambled to this/)).toBeInTheDocument();
+      await screen.findByText("F2 D L'");
+      act(() => heard.follow(wrong("F2 D L'")));
+      expect(alert()).not.toBeNull();
+    });
+
+    it("says when the camera could not follow, only once a solve is being started", async () => {
+      const { key } = await scrambling();
+      expect(screen.queryByText(/not checked/)).toBeNull();
+      key("keyDown", 1_000);
+      expect(screen.getByText(/Scramble not checked/)).toBeInTheDocument();
+    });
+
+    it("says nothing about a right scramble, even if the cube is then lost from view", async () => {
+      const { heard, key } = await scrambling();
+      const say = (state: Extract<FromFollow, { type: "scramble" }>["state"]) =>
+        act(() => heard.follow({ type: "scramble", scramble: "R U R' U'", state }));
+      say({ kind: "following", done: 4, total: 4 });
+      say({ kind: "unsure" });
+      key("keyDown", 1_000);
+      expect(alert()).toBeNull();
+      expect(screen.queryByText(/not checked/)).toBeNull();
+    });
+
+    it("warns when a solve is started partway through the scramble", async () => {
+      const { heard, key } = await scrambling();
+      act(() =>
+        heard.follow({ type: "scramble", scramble: "R U R' U'", state: { kind: "following", done: 3, total: 4 } }),
+      );
+      expect(alert()).toBeNull();
+      key("keyDown", 1_000);
+      expect(alert()).toHaveTextContent("Only 3 of the 4 scramble moves were seen.");
+    });
+
+    it("sends the reader nothing more once a camera check has asked it to finish, so the check can end", async () => {
+      const { posted, followed, frames, heard } = await scrambling();
+      act(() => frames.seen(frameOf(), 100, 100));
+      fireEvent.click(screen.getByRole("button", { name: "Recalibrate" }));
+      act(() => frames.seen(frameOf(), 200, 200));
+      act(() => frames.seen(frameOf(), 2_300, 2_300));
+      expect(posted.at(-1)).toBe("reader finish");
+      act(() => frames.seen(frameOf(), 2_400, 2_400));
+      expect(posted.at(-1)).toBe("reader finish");
+      const reading = {
+        at: 200,
+        present: new Float32Array(6),
+        stickers: new Float32Array(378),
+        pose: new Float32Array(9),
+      };
+      const size = { width: 1280, height: 720 };
+      act(() => heard.reader({ type: "readings", readings: [reading], boxes: [null], size, lag: 0, gpuMs: 1 }));
+      expect(followed.at(-1)).toMatchObject({ type: "start" });
+      act(() => heard.reader({ type: "finished" }));
+      expect(screen.getByRole("list", { name: "Camera check" })).toBeInTheDocument();
+      act(() => frames.seen(frameOf(), 2_500, 2_500));
+      expect(posted.at(-1)).toBe("reader frame");
+    });
+
+    it("leaves the camera alone between solves when the setting is off", async () => {
+      const { posted, frames } = await scrambling();
+      setOption("Check my scramble with the camera", false);
+      const unread = frameOf();
+      act(() => frames.seen(unread, 100, 100));
+      expect(posted).not.toContain("reader frame");
+      expect(unread.close).toHaveBeenCalled();
+    });
+  });
 
   async function analysedSolve() {
     const { analysis, heard, posted } = fakeAnalysis();
