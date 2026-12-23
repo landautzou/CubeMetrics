@@ -194,6 +194,22 @@ describe("analysis session", () => {
     expect(pushed).toEqual(readings.slice(8, 16));
   });
 
+  it("says at the arm that the last solve is still being analysed, and finishes that one", async () => {
+    const readings = solveReadings(SOLUTION);
+    const { session, ports, show, stop, waits } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(readings);
+    session.stop(stop(7, readings.at(-1)!.at - 80 - READ_PAST_STOP_MS));
+    waits[0]!();
+    session.readings(readings);
+    session.arm(SCRAMBLE);
+    expect(ports.report).toHaveBeenCalledWith(expect.stringMatching(/still being analysed/));
+    session.finished();
+    await settle();
+    expect(vi.mocked(ports.save).mock.calls[0]![0]).toMatchObject({ id: 7, outcome: "full" });
+  });
+
   it("says at the arm that a reader still starting cannot read this solve", () => {
     const { session, ports, show } = harness();
     session.arm(SCRAMBLE);

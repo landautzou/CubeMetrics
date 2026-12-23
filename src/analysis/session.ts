@@ -57,6 +57,8 @@ export type SessionEffect =
   | { type: "report"; reason: string };
 
 export const STILL_STARTING = "The reader was still starting when the timer was armed, so this solve is not analysed.";
+export const STILL_ANALYSING =
+  "The last solve was still being analysed when the timer was armed, so this solve is not analysed.";
 export const NO_SCRAMBLE = "There was no scramble when the timer was armed, so this solve is not analysed.";
 export const READ_PAST_STOP_MS = 500;
 export const FRAMES_AFTER_STOP_MS = READ_PAST_STOP_MS + 250;
@@ -76,7 +78,8 @@ const fail = (state: SessionState, reason: string, report = true): Out => ({
 });
 
 function arm(state: SessionState, scramble: string | null): Out {
-  if (state.now.status === "reading" || state.now.status === "finishing") return { state, effects: [] };
+  if (state.now.status === "reading") return { state, effects: [] };
+  if (state.now.status === "finishing") return { state, effects: [{ type: "report", reason: STILL_ANALYSING }] };
   if (state.reader.kind === "broken") return fail(state, state.reader.reason, false);
   if (state.reader.kind === "starting") return fail(state, STILL_STARTING);
   if (scramble === null) return fail(state, NO_SCRAMBLE);
