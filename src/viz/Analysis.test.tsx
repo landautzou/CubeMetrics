@@ -1,5 +1,8 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
-import { Analysis, type CubeAnimation } from "./Analysis";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
+import { Analysis } from "./Analysis";
+import { STEP_MS } from "./CubeNet";
+import { scrambleToFacelets } from "../cube/cube";
+import { applyMoves, parseMoves, recentre } from "../cube/moves";
 import type { AnalysisRecord, MoveEvent, StepRecord } from "../storage/solveStore";
 
 const SUNE = "R U R' U R U2 R'";
@@ -39,15 +42,7 @@ function show(
   more: Partial<Parameters<typeof Analysis>[0]> = {},
 ) {
   return render(
-    <Analysis
-      record={current}
-      history={history}
-      scramble="F2 D L'"
-      video={null}
-      algorithms={null}
-      showCube={() => () => {}}
-      {...more}
-    />,
+    <Analysis record={current} history={history} scramble="F2 D L'" video={null} algorithms={null} {...more} />,
   );
 }
 
@@ -225,13 +220,16 @@ describe("speed graph", () => {
     expect(svg).toHaveAttribute("aria-valuenow", "3");
   });
 
-  it("has no playhead without a video", () => {
+  it("moves the playhead to the clicked time without a video too", () => {
     const { svg } = graph(solve(), null);
     expect(within(svg).queryByTestId("playhead")).toBeNull();
+    fireEvent.click(svg, { clientX: 100 + 380, clientY: 50 });
+    expect(xOf(within(svg).getByTestId("playhead"))).toBeCloseTo(380, 0);
   });
 });
 
 describe("cubes", () => {
+  const SCRAMBLE = "F2 D L'";
   const moves: MoveEvent[] = [
     { move: "x2", at: 100 },
     { move: "D", at: 400 },
@@ -240,46 +238,56 @@ describe("cubes", () => {
     { move: "R'", at: 2900 },
     ...SUNE.split(" ").map((move, i) => ({ move, at: 5000 + i * 100 })),
   ];
-  const current = record(
-    4,
-    [step("cross", 0, 100, 400), step("pair 1", 400, 2500, 2900, "F2L 1"), step("oll", 2900, 5000, 5600, "OLL 27")],
-    { moves },
-  );
-
-  function cubes(algorithms: ReadonlyMap<string, string> | null) {
-    const shown: CubeAnimation[] = [];
-    show(current, [current], {
-      algorithms,
-      showCube: (host, cube) => {
-        shown.push(cube);
-        host.dataset.alg = cube.alg;
-        return () => {};
-      },
-    });
-    return shown;
-  }
-
-  it("animates the owner's moves from the position before the step, and the reference algorithm from its case", () => {
-    const shown = cubes(new Map([["OLL 27", SUNE]]));
-    expect(shown).toEqual(
-      expect.arrayContaining([
-        { setup: "F2 D L' x2 D", alg: "R U' R'", anchor: "start" },
-        { setup: "F2 D L' x2 D R U' R'", alg: SUNE, anchor: "start" },
-        { setup: "z2", alg: SUNE, anchor: "end" },
-      ]),
+  const current = (videoStart: number | null = null) =>
+    record(
+      4,
+      [step("cross", 0, 100, 400), step("pair 1", 400, 2500, 2900, "F2L 1"), step("oll", 2900, 5000, 5600, "OLL 27")],
+      { moves, videoStart },
     );
-    expect(shown).toHaveLength(3);
+  const after = (text: string) => recentre(applyMoves(scrambleToFacelets(SCRAMBLE), parseMoves(text)));
+  const SOLVED = scrambleToFacelets("");
+  const colours = (net: HTMLElement) =>
+    Array.from(net.querySelectorAll<HTMLElement>(".sticker"), (s) => s.dataset.color).join("");
+  const netIn = (row: HTMLElement, who: string) => within(row).getByRole("img", { name: `${who} cube` });
+  const play = (moves: number) => {
+    for (let i = 0; i < moves; i++) act(() => void vi.advanceTimersByTime(STEP_MS));
+  };
+
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => void vi.useRealTimers());
+
+  it("shows the cube at the video's time beside the video, with the centres where the scramble left them", () => {
+    const { container } = show(current(-500), [current(-500)], { video: "blob:solve-4" });
+    const net = screen.getByRole("img", { name: "Cube at the playhead" });
+    const video = container.querySelector("video")!;
+    video.currentTime = 0.5 + 2.6;
+    fireEvent.timeUpdate(video);
+    expect(colours(net)).toBe(after("x2 D R"));
+    video.currentTime = 0.5 + 9;
+    fireEvent.timeUpdate(video);
+    expect(colours(net)).toBe(after(`x2 D R U' R' ${SUNE}`));
+  });
+
+  it("steps through the owner's moves from the position before the step, and the J Perm algorithm into the solved cube", () => {
+    show(current(), [current()], { algorithms: new Map([["OLL 27", SUNE]]) });
+    const pair = netIn(rowOf(/^Pair 1/), "your moves");
     const oll = rowOf(/^OLL 27/);
-    expect(within(oll).getByText("your moves")).toBeInTheDocument();
-    expect(within(oll).getByText("J Perm")).toBeInTheDocument();
+    const reference = netIn(oll, "J Perm");
+    expect(colours(pair)).toBe(after("x2 D"));
+    expect(colours(netIn(oll, "your moves"))).toBe(after("x2 D R U' R'"));
+    expect(colours(reference)).not.toBe(SOLVED);
+    play(3);
+    expect(colours(pair)).toBe(after("x2 D R U' R'"));
+    play(4);
+    expect(colours(netIn(oll, "your moves"))).toBe(after(`x2 D R U' R' ${SUNE}`));
+    expect(colours(reference)).toBe(SOLVED);
     expect(within(oll).getAllByText(SUNE)).toHaveLength(2);
   });
 
   it("shows only the owner's moves when there is no algorithm list", () => {
-    const shown = cubes(null);
-    expect(shown.map((c) => c.anchor)).toEqual(["start", "start"]);
+    show(current());
     expect(within(rowOf(/^Pair 1/)).getByText("R U' R'")).toBeInTheDocument();
     expect(screen.queryByText("J Perm")).toBeNull();
-    expect(within(rowOf(/^Cross/)).queryByText("your moves")).toBeNull();
+    expect(within(rowOf(/^Cross/)).queryByRole("img")).toBeNull();
   });
 });

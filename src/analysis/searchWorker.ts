@@ -15,8 +15,7 @@ scope.onmessage = ({ data }) => {
     else if (data.type === "readings") {
       for (const reading of data.readings) analysis.push(reading);
       scope.postMessage({ type: "cube", facelets: analysis.cube() });
-    }
-    else {
+    } else {
       scope.postMessage({ type: "analysed", result: analysis.finish(data.start) });
       analysis = null;
     }

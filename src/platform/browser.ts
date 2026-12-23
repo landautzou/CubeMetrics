@@ -11,12 +11,6 @@ export interface Recording {
 
 type VoiceKind = "male" | "female";
 
-export interface CubeAnimation {
-  setup: string;
-  alg: string;
-  anchor: "start" | "end";
-}
-
 export interface Platform {
   now: () => number;
   today: () => Date;
@@ -32,7 +26,6 @@ export interface Platform {
   toggleFullscreen: () => void;
   openCamera: () => Promise<MediaStream>;
   openVideoFile: (file: File) => { url: string; release: () => void };
-  showCube: (host: HTMLElement, cube: CubeAnimation) => () => void;
   analysis?: AnalysisPlatform;
 }
 
@@ -52,7 +45,6 @@ export function createBrowserPlatform(): Platform {
     toggleFullscreen,
     openCamera,
     openVideoFile,
-    showCube,
     analysis: browserAnalysis(),
   };
 }
@@ -147,27 +139,4 @@ function record(stream: MediaStream): Recording {
 function openVideoFile(file: File) {
   const url = URL.createObjectURL(file);
   return { url, release: () => URL.revokeObjectURL(url) };
-}
-
-function showCube(host: HTMLElement, cube: CubeAnimation): () => void {
-  let player: HTMLElement | null = null;
-  let stopped = false;
-  void import("cubing/twisty").then(({ TwistyPlayer }) => {
-    if (stopped) return;
-    player = new TwistyPlayer({
-      experimentalSetupAlg: cube.setup,
-      alg: cube.alg,
-      experimentalSetupAnchor: cube.anchor,
-      experimentalStickering: "full",
-      background: "none",
-      controlPanel: "bottom-row",
-      hintFacelets: "none",
-      viewerLink: "none",
-    });
-    host.append(player);
-  });
-  return () => {
-    stopped = true;
-    player?.remove();
-  };
 }

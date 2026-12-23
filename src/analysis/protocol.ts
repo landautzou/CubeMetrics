@@ -7,6 +7,4 @@ export type ToSearch =
   | { type: "finish"; start: number };
 
 export type FromSearch =
-  | { type: "cube"; facelets: string }
-  | { type: "analysed"; result: Analysed }
-  | { type: "failed"; reason: string };
+  { type: "cube"; facelets: string } | { type: "analysed"; result: Analysed } | { type: "failed"; reason: string };

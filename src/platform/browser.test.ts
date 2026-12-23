@@ -1,13 +1,5 @@
 import { createBrowserPlatform } from "./browser";
 
-vi.mock("cubing/twisty", () => ({
-  TwistyPlayer: function TwistyPlayer(config: object) {
-    const player = document.createElement("twisty-player");
-    player.dataset.config = JSON.stringify(config);
-    return player;
-  },
-}));
-
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -169,34 +161,5 @@ describe("video file", () => {
     expect(URL.revokeObjectURL).not.toHaveBeenCalled();
     opened.release();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:solve-video");
-  });
-});
-
-describe("showCube", () => {
-  const SUNE = "R U R' U R U2 R'";
-
-  it("puts an animated cube in the host, set up at the case, and takes it out again", async () => {
-    const host = document.createElement("div");
-    const stop = createBrowserPlatform().showCube(host, { setup: "x2", alg: SUNE, anchor: "end" });
-    await vi.waitFor(() => expect(host.children).toHaveLength(1));
-    expect(JSON.parse((host.firstElementChild as HTMLElement).dataset.config!)).toMatchObject({
-      experimentalSetupAlg: "x2",
-      alg: SUNE,
-      experimentalSetupAnchor: "end",
-    });
-    stop();
-    expect(host.children).toHaveLength(0);
-  });
-
-  it("shows every sticker, and nothing once stopped before cubing has loaded", async () => {
-    const shown = document.createElement("div");
-    createBrowserPlatform().showCube(shown, { setup: "F2 D", alg: "R U' R'", anchor: "start" });
-    const stopped = document.createElement("div");
-    createBrowserPlatform().showCube(stopped, { setup: "", alg: SUNE, anchor: "start" })();
-    await vi.waitFor(() => expect(shown.children).toHaveLength(1));
-    expect(JSON.parse((shown.firstElementChild as HTMLElement).dataset.config!)).toMatchObject({
-      experimentalStickering: "full",
-    });
-    expect(stopped.children).toHaveLength(0);
   });
 });

@@ -90,7 +90,12 @@ function stop(state: SessionState, solve: StoppedSolve): Out {
   if (state.now.status !== "reading") return { state, effects: [] };
   const { firstFrame } = state.now;
   const offset = state.offset ?? 0;
-  const timed = { solve, start: solve.stoppedAt - solve.base.ms - offset, cut: solve.stoppedAt - offset + READ_PAST_STOP_MS, firstFrame };
+  const timed = {
+    solve,
+    start: solve.stoppedAt - solve.base.ms - offset,
+    cut: solve.stoppedAt - offset + READ_PAST_STOP_MS,
+    firstFrame,
+  };
   if (firstFrame === null) {
     return {
       state: { ...state, now: { status: "finishing", ...timed, waiting: { for: "reader" } } },

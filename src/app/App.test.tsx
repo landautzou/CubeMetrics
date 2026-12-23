@@ -31,7 +31,6 @@ async function setup(overrides: Partial<Platform> = {}, saved: Record<string, st
     toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
     openCamera: vi.fn<Platform["openCamera"]>(() => new Promise<MediaStream>(() => {})),
     openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release: () => {} })),
-    showCube: vi.fn<Platform["showCube"]>(() => () => {}),
     solveStore: memorySolveStore(),
     record: vi.fn<Platform["record"]>(() => ({
       stop: async () => new Blob([new Uint8Array(2_400_000)], { type: "video/webm" }),
@@ -925,7 +924,9 @@ describe("camera panel", () => {
     await waitFor(() => expect(posted).toContain("reader start"));
     act(() => heard.reader({ type: "ready", adapter: "test" }));
     const net = () =>
-      [...screen.getByTestId("cube-net").querySelectorAll<HTMLElement>(".sticker")].map((s) => s.dataset.color).join("");
+      [...screen.getByTestId("cube-net").querySelectorAll<HTMLElement>(".sticker")]
+        .map((s) => s.dataset.color)
+        .join("");
     const scrambled = net();
     key("keyDown", 1_000);
     key("keyUp", 1_600);
@@ -939,7 +940,9 @@ describe("camera panel", () => {
     expect(net()).toBe(solved);
     await act(async () => {});
     act(() => heard.reader({ type: "finished" }));
-    act(() => heard.search({ type: "analysed", result: { ok: false, reason: "The cube was not seen during the solve." } }));
+    act(() =>
+      heard.search({ type: "analysed", result: { ok: false, reason: "The cube was not seen during the solve." } }),
+    );
     expect(net()).not.toBe(solved);
     expect(net()).not.toBe(scrambled);
   });

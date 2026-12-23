@@ -1,15 +1,9 @@
 import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
 import type { AnalysisRecord, CaseKey, MoveEvent, StepRecord } from "../storage/solveStore";
 import type { StepName } from "../tracking/steps";
-import type { Face } from "../cube/moves";
-
-export interface CubeAnimation {
-  setup: string;
-  alg: string;
-  anchor: "start" | "end";
-}
-
-export type ShowCube = (host: HTMLElement, cube: CubeAnimation) => () => void;
+import { scrambleToFacelets } from "../cube/cube";
+import { applyMoves, invertMoves, parseMoves, recentre, type Face, type Move } from "../cube/moves";
+import { CubeNet, PlayNet } from "./CubeNet";
 
 export interface AnalysisProps {
   record: AnalysisRecord | null;
@@ -17,7 +11,6 @@ export interface AnalysisProps {
   scramble: string;
   video: string | null;
   algorithms: ReadonlyMap<CaseKey, string> | null;
-  showCube: ShowCube;
 }
 
 type Stage = "cross" | "f2l" | "oll" | "pll";
@@ -119,17 +112,22 @@ const OPPOSITE: Record<Face, Face> = { U: "D", D: "U", R: "L", L: "R", F: "B", B
 const TO_TOP: Record<Face, string> = { U: "", D: "z2", F: "x", B: "x'", R: "z'", L: "z" };
 const text = (moves: readonly MoveEvent[]) => moves.map((m) => m.move).join(" ");
 
-function Cube({ cube, showCube }: { cube: CubeAnimation; showCube: ShowCube }) {
-  const host = useRef<HTMLDivElement>(null);
-  const { setup, alg, anchor } = cube;
-  useEffect(() => showCube(host.current!, { setup, alg, anchor }), [showCube, setup, alg, anchor]);
-  return <div className="cm-cube" ref={host} />;
+const SOLVED = scrambleToFacelets("");
+
+function startOf(scramble: string): string | null {
+  try {
+    return recentre(scrambleToFacelets(scramble));
+  } catch {
+    return null;
+  }
 }
 
-function Figure(props: { who: string; alg: string; cube: CubeAnimation; showCube: ShowCube }) {
+const movesOf = (moves: readonly MoveEvent[]) => moves.map((m) => m.move as Move);
+
+function Figure(props: { who: string; alg: string; start: string; moves: readonly Move[] }) {
   return (
     <figure className="cm-step-figure">
-      <Cube cube={props.cube} showCube={props.showCube} />
+      <PlayNet key={props.alg} start={props.start} moves={props.moves} label={`${props.who} cube`} />
       <figcaption>
         <span className="cm-step-who">{props.who}</span> <span className="cm-step-alg">{props.alg}</span>
       </figcaption>
@@ -141,10 +139,9 @@ function StepRow(props: {
   step: StepRecord;
   split: Split;
   sums: Map<string, Sum>;
-  scramble: string;
+  start: string | null;
   colour: Face | null;
   algorithms: ReadonlyMap<CaseKey, string> | null;
-  showCube: ShowCube;
 }) {
   const { step, split, sums } = props;
   const key = averageKey(step.name, step.case);
@@ -164,28 +161,25 @@ function StepRow(props: {
           one-look {caseTitle(step.whole!)} {averageText(whole)}
         </div>
       )}
-      {animated && (
+      {animated && (props.start !== null || reference) && (
         <div className="cm-step-cubes">
-          <Figure
-            who="your moves"
-            alg={text(split.moves)}
-            cube={{
-              setup: [props.scramble, text(split.before)].filter(Boolean).join(" "),
-              alg: text(split.moves),
-              anchor: "start",
-            }}
-            showCube={props.showCube}
-          />
+          {props.start !== null && (
+            <Figure
+              who="your moves"
+              alg={text(split.moves)}
+              start={applyMoves(props.start, movesOf(split.before))}
+              moves={movesOf(split.moves)}
+            />
+          )}
           {reference && (
             <Figure
               who="J Perm"
               alg={reference}
-              cube={{
-                setup: props.colour ? TO_TOP[OPPOSITE[props.colour]] : "",
-                alg: reference,
-                anchor: "end",
-              }}
-              showCube={props.showCube}
+              start={applyMoves(SOLVED, [
+                ...parseMoves(props.colour ? TO_TOP[OPPOSITE[props.colour]] : ""),
+                ...invertMoves(parseMoves(reference)),
+              ])}
+              moves={parseMoves(reference)}
             />
           )}
         </div>
@@ -353,6 +347,14 @@ export function Analysis(props: AnalysisProps) {
     [history, record],
   );
   const splits = useMemo(() => (record ? splitMoves(record.moves, record.steps) : []), [record]);
+  const start = useMemo(() => startOf(props.scramble), [props.scramble]);
+  const played = useMemo(() => (record ? movesOf(record.moves) : []), [record]);
+  const shown = now ?? 0;
+  const atPlayhead = useMemo(() => {
+    if (start === null || record === null) return null;
+    const upTo = record.moves.findIndex((m) => m.at > shown);
+    return recentre(applyMoves(start, played.slice(0, upTo === -1 ? played.length : upTo)));
+  }, [start, record, played, shown]);
 
   useEffect(() => {
     const element = player.current;
@@ -388,14 +390,18 @@ export function Analysis(props: AnalysisProps) {
 
   const seek = (at: number) => {
     const element = player.current;
-    if (!element) return;
-    element.currentTime = Math.max(0, (at - offset) / 1000);
+    if (element) element.currentTime = Math.max(0, (at - offset) / 1000);
     setNow(at);
   };
   const drawn = record !== null && (record.moves.length > 0 || record.steps.length > 0);
 
   return (
     <div className="cm-analysis">
+      {atPlayhead !== null && record!.moves.length > 0 && (
+        <div className="cm-replay-cube">
+          <CubeNet facelets={atPlayhead} label="Cube at the playhead" />
+        </div>
+      )}
       {video !== null && (
         <video
           ref={player}
@@ -407,7 +413,7 @@ export function Analysis(props: AnalysisProps) {
           preload="auto"
         />
       )}
-      {drawn && <Graph record={record} now={video === null ? null : now} onSeek={video === null ? null : seek} />}
+      {drawn && <Graph record={record} now={now} onSeek={seek} />}
       {record !== null && record.steps.length > 0 && (
         <ol className="cm-steps" aria-label="Steps">
           {record.steps.map((step, i) => (
@@ -416,10 +422,9 @@ export function Analysis(props: AnalysisProps) {
               step={step}
               split={splits[i]!}
               sums={sums}
-              scramble={props.scramble}
+              start={start}
               colour={record.colour}
               algorithms={props.algorithms}
-              showCube={props.showCube}
             />
           ))}
         </ol>

@@ -35,7 +35,11 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
   const start = recentre(scrambleToFacelets(scramble));
 
   return {
-    cube: () => applyMoves(start, turns.sofar().map((t) => `${t.face}${SUFFIX[t.quarters]}` as Move)),
+    cube: () =>
+      applyMoves(
+        start,
+        turns.sofar().map((t) => `${t.face}${SUFFIX[t.quarters]}` as Move),
+      ),
     push(reading: Reading) {
       readings.push(reading);
       turns.push(reading);

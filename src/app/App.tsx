@@ -399,7 +399,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           number={dialog.index + 1}
           solve={solves[dialog.index]!}
           video={video.popup(solves[dialog.index]!, dialog.index + 1, () => setDialog(null))}
-          review={review && { ...review, algorithms: analysis.algorithms, showCube: deps.showCube }}
+          review={review && { ...review, algorithms: analysis.algorithms }}
           format={format}
           onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
           onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}

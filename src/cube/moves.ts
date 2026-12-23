@@ -109,6 +109,12 @@ export function parseMoves(text: string): Move[] {
     });
 }
 
+export function invertMoves(moves: readonly Move[]): Move[] {
+  return [...moves]
+    .reverse()
+    .map((m) => (m.endsWith("2") ? m : m.endsWith("'") ? (m.slice(0, -1) as Move) : (`${m}'` as Move)));
+}
+
 export function applyMoves(facelets: string, moves: readonly Move[]): string {
   let stickers = facelets;
   for (const move of moves) {
