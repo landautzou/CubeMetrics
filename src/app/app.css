@@ -386,6 +386,18 @@ body {
   display: block;
   min-width: 0;
 }
+.cm-cam-recalibrate {
+  flex: none;
+  border: 0;
+  font: inherit;
+  font-size: 0.8rem;
+  cursor: pointer;
+  pointer-events: auto;
+}
+.cm-cam-recalibrate:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
 .cm-cam-dot {
   width: 0.55rem;
   height: 0.55rem;

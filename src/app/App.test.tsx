@@ -1136,6 +1136,20 @@ describe("camera panel", () => {
     return dialog;
   }
 
+  it("recalibrates from the button beside the camera: one click opens the check and starts looking", async () => {
+    const { posted } = await readyToCheck();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Recalibrate" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    expect(dialog).toHaveTextContent("Looking for 2 seconds");
+    expect(posted).toContain("reader start");
+  });
+
+  it("offers no recalibrate button while the camera is still measuring its frame rate", async () => {
+    await setup({ ...camera(fakeStream().stream), analysis: fakeAnalysis().analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    expect(within(panel()).getByRole("button", { name: "Recalibrate" })).toBeDisabled();
+  });
+
   it("checks the camera after a solve has been analysed", async () => {
     const { heard, popup } = await analysedSolve();
     act(() =>
