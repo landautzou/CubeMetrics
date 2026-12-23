@@ -2,6 +2,7 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import type { AnalysisPlatform, Platform } from "../platform/browser";
+import type { FromSearch } from "../analysis/protocol";
 import type { FromReader } from "../reading/protocol";
 import { CAMERA } from "../tracking/naming";
 import { formatDate } from "../stats/format";
@@ -890,6 +891,58 @@ const frame = (metadata: Partial<VideoFrameCallbackMetadata>, now: number) => {
 };
 describe("camera panel", () => {
   watchVideoFrames();
+
+  it("shows the cube as it is read during the solve in the net, then the next scramble once the solve is done", async () => {
+    const kept: Record<string, string> = {
+      reader: "reader bytes",
+      detector: "detector bytes",
+      habits: JSON.stringify({ uses: ["R"], camera: CAMERA }),
+      algorithms: JSON.stringify({ sets: [] }),
+    };
+    const heard: { reader: (message: FromReader) => void; search: (message: FromSearch) => void } = {
+      reader: () => {},
+      search: () => {},
+    };
+    const posted: string[] = [];
+    const analysis: AnalysisPlatform = {
+      problem: null,
+      files: { read: async (file) => (kept[file] ? new Blob([kept[file]]) : null), write: async () => {} },
+      startReader: () => ({
+        post: (message) => void posted.push(`reader ${message.type}`),
+        listen: (listener) => void (heard.reader = listener),
+        stop: () => {},
+      }),
+      startSearch: () => ({
+        post: (message) => void posted.push(`search ${message.type}`),
+        listen: (listener) => void (heard.search = listener),
+        stop: () => {},
+      }),
+      watchFrames: () => () => {},
+    };
+    const { key } = await setup({ ...camera(fakeStream().stream), analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    const net = () =>
+      [...screen.getByTestId("cube-net").querySelectorAll<HTMLElement>(".sticker")].map((s) => s.dataset.color).join("");
+    const scrambled = net();
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    expect(posted).toContain("search start");
+    const solved = "UUUUUUUUURRRRRRRRRFFFFFFFFFDDDDDDDDDLLLLLLLLLBBBBBBBBB";
+    act(() => heard.search({ type: "cube", facelets: solved }));
+    expect(net()).toBe(solved);
+    key("keyDown", 9_600);
+    key("keyUp", 9_700);
+    act(() => heard.search({ type: "cube", facelets: solved }));
+    expect(net()).toBe(solved);
+    await act(async () => {});
+    act(() => heard.reader({ type: "finished" }));
+    act(() => heard.search({ type: "analysed", result: { ok: false, reason: "The cube was not seen during the solve." } }));
+    expect(net()).not.toBe(solved);
+    expect(net()).not.toBe(scrambled);
+  });
 
   const uploadVideo = (name: string) => {
     const input = screen.getByTestId("app").querySelector<HTMLInputElement>('input[type="file"]')!;

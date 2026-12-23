@@ -6,4 +6,7 @@ export type ToSearch =
   | { type: "readings"; readings: Reading[] }
   | { type: "finish"; start: number };
 
-export type FromSearch = { type: "analysed"; result: Analysed } | { type: "failed"; reason: string };
+export type FromSearch =
+  | { type: "cube"; facelets: string }
+  | { type: "analysed"; result: Analysed }
+  | { type: "failed"; reason: string };

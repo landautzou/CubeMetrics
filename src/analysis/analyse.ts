@@ -1,4 +1,5 @@
-import type { Face } from "../cube/moves";
+import { scrambleToFacelets } from "../cube/cube";
+import { applyMoves, recentre, type Face, type Move } from "../cube/moves";
 import type { MoveEvent, StepRecord } from "../storage/solveStore";
 import { stepCases } from "../tracking/cases";
 import { nameMoves } from "../tracking/naming";
@@ -26,12 +27,15 @@ export const NO_FIT = "The turns could not be worked out from what the camera sa
 export const NO_TURN = "No turn was seen before the timer stopped.";
 
 const isRotation = (move: string) => "xyz".includes(move[0]!);
+const SUFFIX = { 1: "", 2: "2", 3: "'" } as const;
 
 export function startAnalysis(scramble: string, kit: AnalysisKit) {
   const readings: Reading[] = [];
   const turns = streamTurns(scramble, { expectSolved: true });
+  const start = recentre(scrambleToFacelets(scramble));
 
   return {
+    cube: () => applyMoves(start, turns.sofar().map((t) => `${t.face}${SUFFIX[t.quarters]}` as Move)),
     push(reading: Reading) {
       readings.push(reading);
       turns.push(reading);

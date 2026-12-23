@@ -70,6 +70,7 @@ export function useAnalysis(options: {
   const [models, setModels] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [timingWanted, setTimingWanted] = useState(false);
+  const [live, setLive] = useState<string | null>(null);
   const kitRef = useRef(kit);
   const timingRef = useRef(timingWanted);
   const notifyRef = useRef(notify);
@@ -112,6 +113,9 @@ export function useAnalysis(options: {
       save: (record) => store.saveAnalysis(record),
       wait: (ms, then) => void setTimeout(then, ms),
       report: (why) => notifyRef.current(`Solve analysis: ${why}`),
+      changed: (state) => {
+        if (state.now.status !== "reading" && state.now.status !== "finishing") setLive(null);
+      },
     });
     session.current = current;
     const time = () => {
@@ -139,8 +143,12 @@ export function useAnalysis(options: {
       (why) => current.broken(why),
     );
     search.listen(
-      (message) =>
-        current.analysed(message.type === "analysed" ? message.result : { ok: false, reason: message.reason }),
+      (message) => {
+        const status = current.state.now.status;
+        if (message.type === "cube") {
+          if (status === "reading" || status === "finishing") setLive(message.facelets);
+        } else current.analysed(message.type === "analysed" ? message.result : { ok: false, reason: message.reason });
+      },
       (why) => current.broken(why),
     );
     Promise.all([usable.files.read("reader"), usable.files.read("detector")])
@@ -153,6 +161,7 @@ export function useAnalysis(options: {
       .catch((error: unknown) => live && current.broken(reason(error)));
     return () => {
       live = false;
+      setLive(null);
       reader.stop();
       search.stop();
       if (session.current === current) session.current = null;
@@ -212,6 +221,7 @@ export function useAnalysis(options: {
   );
 
   return {
+    live,
     algorithms: kit.algorithms?.byCase ?? null,
     arm,
     cancel,

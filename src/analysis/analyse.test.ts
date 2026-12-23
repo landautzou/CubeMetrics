@@ -1,6 +1,6 @@
 import { startAnalysis, type AnalysisKit } from "./analyse";
 import { scrambleToFacelets } from "../cube/cube";
-import { parseMoves, recentre } from "../cube/moves";
+import { applyMoves, parseMoves, recentre } from "../cube/moves";
 import { CAMERA, heldPose } from "../tracking/naming";
 import { simulateReadings, turnsByCentre } from "../tracking/simulate";
 import type { Reading } from "../tracking/readings";
@@ -42,6 +42,15 @@ describe("startAnalysis", () => {
       ["pll", "PLL T"],
     ]);
     expect(result.found.steps.at(-1)!.end).toBe(result.found.moves.at(-1)!.at);
+  });
+
+  it("shows the cube as far as the solve has been read, with the centres where the scramble left them", () => {
+    const readings = solveReadings(SCRAMBLE, SOLUTION);
+    const next = turnsByCentre(SCRAMBLE, parseMoves(SOLUTION))[7]!.at;
+    const analysis = startAnalysis(SCRAMBLE, KIT);
+    expect(analysis.cube()).toBe(recentre(scrambleToFacelets(SCRAMBLE)));
+    for (const reading of readings.filter((r) => r.at <= next - 150)) analysis.push(reading);
+    expect(analysis.cube()).toBe(recentre(applyMoves(scrambleToFacelets(SCRAMBLE), parseMoves(SUNE))));
   });
 
   it("says the cube was not seen when no reading came", () => {

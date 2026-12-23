@@ -118,6 +118,7 @@ interface TurnOptions {
 
 export interface TurnStream {
   push: (reading: Reading) => void;
+  sofar: () => FaceTurn[];
   finish: () => TurnSearch;
 }
 
@@ -137,6 +138,7 @@ export function streamTurns(scramble: string, options: TurnOptions): TurnStream 
       readings.push(reading);
       forward.push(reading);
     },
+    sofar: () => forward.best(),
     finish: () => {
       const first = settle(forward, readings, start, options, settings);
       if (first.outcome.kind === "full" || !options.expectSolved) return first;

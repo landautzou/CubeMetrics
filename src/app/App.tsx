@@ -389,7 +389,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             onUnplayable={camera.unplayable}
           />
         )}
-        {facelets && <CubeNet facelets={facelets} />}
+        {(analysis.live ?? facelets) && <CubeNet facelets={(analysis.live ?? facelets)!} />}
       </div>
 
       <Notices notices={notices.shown} onDismiss={notices.dismiss} />
