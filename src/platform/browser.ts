@@ -160,6 +160,7 @@ interface ThreeObject {
 }
 
 const TURN_TEMPO = 500 / MOVE_MS;
+const SOLVER_EYES = { cameraLongitude: 0, cameraLatitude: 35 };
 const MAX_BEHIND = 6;
 
 function solidBody(puzzle: ThreeObject) {
@@ -208,6 +209,7 @@ function showCube(host: HTMLElement): CubeView {
       controlPanel: "none",
       hintFacelets: "none",
       viewerLink: "none",
+      ...SOLVER_EYES,
     }) as unknown as Player;
     player = made;
     setup = state();
