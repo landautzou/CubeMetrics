@@ -106,8 +106,6 @@ type Dialog =
   | { type: "analysis" }
   | null;
 
-const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
-
 export function App({ deps }: { deps: Platform }) {
   const library = useLibrary(deps);
   if (!library) return <div className="cm-loading">Loading your times…</div>;
@@ -131,7 +129,6 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>(null);
-  const [randomFont] = useState(() => TIMER_FONTS[Math.floor(Math.random() * TIMER_FONTS.length)]!);
 
   const scrambleRef = useRef(scramble);
   useLayoutEffect(() => {
@@ -305,18 +302,9 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       : null;
   const hidden = settings.hideAll && timer.phase === "solving";
   const facelets = useMemo(() => netFacelets(scramble), [scramble]);
-  const font = settings.font === "random" ? randomFont : settings.font;
 
   const vars = {
-    "--font": settings.cFont,
-    "--bg": settings.cBg,
-    "--board": settings.cBoard,
-    "--button": settings.cButton,
-    "--link": settings.cLink,
-    "--pb": settings.cPb,
-    ...Object.fromEntries(settings.cTimer.map((c, i) => [`--t${i + 1}`, c])),
     "--timer-size": String(settings.timerSize),
-    "--timer-font": font === "normal" ? "Arial" : font,
   } as CSSProperties;
   const hide: CSSProperties | undefined = hidden ? { visibility: "hidden" } : undefined;
 
