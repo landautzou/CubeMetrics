@@ -326,6 +326,8 @@ describe("menu", () => {
         stop: () => {},
       }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+
+      siteFile: async () => null,
       watchFrames: () => () => {},
     };
     await setup({ analysis });
@@ -707,6 +709,8 @@ describe("solve analysis", () => {
       },
       startReader: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+
+      siteFile: async () => null,
       watchFrames: () => () => {},
     };
     await setup({ solveStore, analysis });
@@ -921,6 +925,8 @@ describe("camera panel", () => {
         listen: (listener) => void (heard.search = listener),
         stop: () => {},
       }),
+
+      siteFile: async () => null,
       watchFrames: () => () => {},
     };
     const cube: string[] = [];
@@ -961,13 +967,14 @@ describe("camera panel", () => {
     expect(screen.getByTestId("cube-net")).toBeInTheDocument();
   });
 
-  function fakeAnalysis() {
-    const kept: Record<string, string> = {
-      reader: "reader bytes",
-      detector: "detector bytes",
-      habits: JSON.stringify({ uses: ["R"], camera: CAMERA }),
-      algorithms: JSON.stringify({ sets: [] }),
-    };
+  const KIT: Record<string, string> = {
+    reader: "reader bytes",
+    detector: "detector bytes",
+    habits: JSON.stringify({ uses: ["R"], camera: CAMERA }),
+    algorithms: JSON.stringify({ sets: [] }),
+  };
+
+  function fakeAnalysis(kept: Record<string, string> = KIT, site: Record<string, string> = {}) {
     const heard: { reader: (message: FromReader) => void; search: (message: FromSearch) => void } = {
       reader: () => {},
       search: () => {},
@@ -976,6 +983,7 @@ describe("camera panel", () => {
     const analysis: AnalysisPlatform = {
       problem: null,
       files: { read: async (file) => (kept[file] ? new Blob([kept[file]]) : null), write: async () => {} },
+      siteFile: async (file) => (site[file] ? new Blob([site[file]]) : null),
       startReader: () => ({
         post: (message) => void posted.push(`reader ${message.type}`),
         listen: (listener) => void (heard.reader = listener),
@@ -1024,6 +1032,15 @@ describe("camera panel", () => {
       }),
     );
     expect(await within(popup).findByRole("list", { name: "Steps" })).toBeInTheDocument();
+  });
+
+  it("uses the models and habits that come with the site when none are kept, so solves are read at once", async () => {
+    const { reader, detector, habits } = KIT;
+    const { analysis, posted } = fakeAnalysis({}, { reader: reader!, detector: detector!, habits: habits! });
+    await setup({ ...camera(fakeStream().stream), analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
   });
 
   it("keeps a failed solve's readings and offers them from its window", async () => {

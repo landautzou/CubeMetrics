@@ -4,8 +4,10 @@ export interface SetupPart {
   part: KitPart;
   label: string;
   accept: string;
-  kept: boolean;
+  from: "kept" | "site" | null;
 }
+
+const FROM = { kept: "kept", site: "from this site" } as const;
 
 export function AnalysisSetup(props: {
   problem: string | null;
@@ -25,17 +27,18 @@ export function AnalysisSetup(props: {
         <table className="cm-opttable">
           <tbody>
             <tr>
-              <th>Files, picked once and kept in this browser</th>
+              <th>Files: this site's own are used; pick your own only to replace them</th>
             </tr>
             {problem ? (
               <tr className="cm-shade">
                 <td>Solves can't be analysed here: {problem}</td>
               </tr>
             ) : (
-              props.parts.map(({ part, label, accept, kept }, i) => (
+              props.parts.map(({ part, label, accept, from }, i) => (
                 <tr key={part} className={i % 2 ? "" : "cm-shade"}>
                   <td>
-                    <span>{label}</span>: {kept ? "kept" : "not chosen"}{" "}
+                    <span>{label}</span>:{" "}
+                    {from ? FROM[from] : part === "algorithms" ? "not chosen, optional" : "not chosen"}{" "}
                     <input
                       type="file"
                       accept={accept}

@@ -1,5 +1,6 @@
 import type { FromSearch, ToSearch } from "../analysis/protocol";
 import type { FromReader, ToReader } from "../reading/protocol";
+import type { SitePart } from "../analysis/kit";
 
 export type KitFile = "reader" | "detector" | "algorithms" | "habits" | "timing";
 
@@ -24,6 +25,7 @@ export interface AnalysisPlatform {
     read: (file: KitFile) => Promise<Blob | null>;
     write: (file: KitFile, data: Blob) => Promise<void>;
   };
+  siteFile: (file: SitePart) => Promise<Blob | null>;
   startReader: () => WorkerLink<ToReader, FromReader>;
   startSearch: () => WorkerLink<ToSearch, FromSearch>;
   watchFrames: (stream: MediaStream, seen: (frame: VideoFrame, at: number, arrivedAt: number) => void) => () => void;
@@ -36,6 +38,22 @@ type TrackProcessorClass = new (init: { track: MediaStreamTrack }) => TrackProce
 
 const trackProcessor = () =>
   (globalThis as unknown as { MediaStreamTrackProcessor?: TrackProcessorClass }).MediaStreamTrackProcessor;
+
+const SITE_NAMES: Record<SitePart, string> = {
+  reader: "models/reader.onnx",
+  detector: "models/detector.onnx",
+  habits: "habits.json",
+};
+
+async function siteFile(file: SitePart): Promise<Blob | null> {
+  try {
+    const response = await fetch(`${import.meta.env.BASE_URL}${SITE_NAMES[file]}`);
+    if (!response.ok || response.headers.get("content-type")?.includes("text/html")) return null;
+    return await response.blob();
+  } catch {
+    return null;
+  }
+}
 
 const isNotFound = (error: unknown) => error instanceof DOMException && error.name === "NotFoundError";
 
@@ -103,6 +121,7 @@ export function browserAnalysis(): AnalysisPlatform {
         await writable.close();
       },
     },
+    siteFile,
     startReader: () => link(new Worker(new URL("../reading/worker.ts", import.meta.url), { type: "module" })),
     startSearch: () => link(new Worker(new URL("../analysis/searchWorker.ts", import.meta.url), { type: "module" })),
     watchFrames,

@@ -3,6 +3,7 @@ import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
 
 export default defineConfig({
+  base: process.env.BASE_PATH ?? "/",
   plugins: [react()],
   // cubing.js starts its scramble search in a web worker; pre-bundling hides the
   // worker file from it (404), so serve the package as-is.
