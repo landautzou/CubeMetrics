@@ -643,6 +643,7 @@ describe("solve analysis", () => {
     videoStart: null,
     outcome: "full" as const,
     colour: "U" as const,
+    hold: [],
     moves: [
       { move: "R", at: 400 },
       { move: "U", at: first },

@@ -42,6 +42,7 @@ const base = (id: number, ms: number): AnalysisRecord => ({
   videoStart: null,
   outcome: "none",
   colour: null,
+  hold: [],
   moves: [],
   steps: [],
 });

@@ -1,7 +1,7 @@
 import { startAnalysis, type AnalysisKit } from "./analyse";
 import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, parseMoves, recentre } from "../cube/moves";
-import { CAMERA, heldPose } from "../tracking/naming";
+import { CAMERA, heldPose, turnsOfMove } from "../tracking/naming";
 import { simulateReadings, turnsByCentre } from "../tracking/simulate";
 import type { Reading } from "../tracking/readings";
 
@@ -51,6 +51,35 @@ describe("startAnalysis", () => {
     expect(analysis.cube()).toBe(recentre(scrambleToFacelets(SCRAMBLE)));
     for (const reading of readings.filter((r) => r.at <= next - 150)) analysis.push(reading);
     expect(analysis.cube()).toBe(recentre(applyMoves(scrambleToFacelets(SCRAMBLE), parseMoves(SUNE))));
+  });
+
+  it("keeps the hold the cube was in before the timer started, so the moves after it land on the right faces", () => {
+    const held = applyMoves(scrambleToFacelets(""), parseMoves("x2"));
+    const turns = parseMoves(SOLUTION).flatMap((move, j) =>
+      turnsOfMove(held, move).map((turn) => ({ ...turn, at: 2000 + j * 250 })),
+    );
+    const undo = { 1: "'", 2: "2", 3: "" } as const;
+    const scramble = [...turns]
+      .reverse()
+      .map((t) => `${t.face}${undo[t.quarters]}`)
+      .join(" ");
+    const centres = [4, 13, 22, 31, 40, 49].map((i) => held[i]!);
+    const present = ["U", "R", "F", "D", "L", "B"].map((colour) => CAMERA.role[centres.indexOf(colour)]!);
+    const readings = simulateReadings({
+      start: recentre(scrambleToFacelets(scramble)),
+      turns,
+      end: turns.at(-1)!.at + 1000,
+      fps: 30,
+      wrong: 0,
+      hidden: 0,
+      seed: 3,
+      present,
+    }).map((r) => ({ ...r, pose: heldPose(CAMERA, held) }));
+    const result = analyse(readings, 1500, scramble);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.found.hold).toEqual(["x2"]);
+    expect(result.found.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
+    expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
   });
 
   it("says the cube was not seen when no reading came", () => {

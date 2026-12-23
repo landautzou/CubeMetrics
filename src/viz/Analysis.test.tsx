@@ -29,6 +29,7 @@ const record = (
   videoStart: options.videoStart ?? null,
   outcome: "full",
   colour: "U",
+  hold: [],
   moves: options.moves ?? [],
   steps,
 });

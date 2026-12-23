@@ -97,9 +97,14 @@ function pairCase(before: string, after: string): CaseKey | null {
   return slot < 0 ? null : named("F2L", F2L_CASES[was[slot]!]);
 }
 
-export function stepCases(scramble: string, moves: readonly TimedMove[], steps: Steps): StepRecord[] {
+export function stepCases(
+  scramble: string,
+  moves: readonly TimedMove[],
+  steps: Steps,
+  startHold: readonly Move[] = [],
+): StepRecord[] {
   const top = OPPOSITE[steps.colour];
-  let state = scrambleToFacelets(scramble);
+  let state = applyMoves(scrambleToFacelets(scramble), startHold);
   let done = 0;
   return steps.steps.map((step, i) => {
     const before = frame(state, top);

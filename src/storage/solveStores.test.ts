@@ -24,6 +24,7 @@ const full = (id: number, ms = 9_000): AnalysisRecord => ({
   videoStart: -400,
   outcome: "full",
   colour: "D",
+  hold: ["x2"],
   moves: Array.from({ length: 70 }, (_, i) => ({ move: ["R", "U", "R'", "U'"][i % 4]!, at: 100 + i * 120 })),
   steps: [
     { name: "cross", start: 0, first: 300, end: 1_500, case: null, whole: null },
@@ -118,6 +119,7 @@ describe("analysis records written before steps existed", () => {
     videoStart: null,
     outcome: "none",
     colour: null,
+    hold: [],
     moves: [],
     steps: [],
   };
@@ -164,6 +166,8 @@ describe("reading a stored analysis", () => {
       { ...record, steps: [{ ...step, name: "f2l" }] },
       { ...record, steps: [{ ...step, case: 7 }] },
       { ...record, steps: "none" },
+      { ...record, hold: "x2" },
+      { ...record, hold: ["R"] },
     ])
       expect(parseAnalysis(bad)).toBeNull();
   });

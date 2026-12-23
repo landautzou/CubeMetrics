@@ -59,6 +59,7 @@ describe("moving old solves out of local storage", () => {
       videoStart: null,
       outcome: "none",
       colour: null,
+      hold: [],
       moves: [],
       steps: [],
     });

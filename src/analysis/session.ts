@@ -130,6 +130,7 @@ function analysed(state: SessionState, result: Analysed): Out {
     videoStart: now.firstFrame === null ? null : Math.round(now.firstFrame - now.start),
     outcome: found.outcome,
     colour: found.colour,
+    hold: found.hold,
     moves: found.moves,
     steps: found.steps,
   };

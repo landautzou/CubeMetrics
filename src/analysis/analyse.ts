@@ -2,7 +2,7 @@ import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, recentre, type Face, type Move } from "../cube/moves";
 import type { MoveEvent, StepRecord } from "../storage/solveStore";
 import { stepCases } from "../tracking/cases";
-import { nameMoves } from "../tracking/naming";
+import { holdMoves, nameMoves } from "../tracking/naming";
 import type { Reading } from "../tracking/readings";
 import { streamTurns } from "../tracking/reconstruct";
 import { cfopSteps } from "../tracking/steps";
@@ -16,6 +16,7 @@ export interface AnalysisKit {
 export interface Found {
   outcome: "full" | "partial";
   colour: Face | null;
+  hold: Move[];
   moves: MoveEvent[];
   steps: StepRecord[];
 }
@@ -28,6 +29,7 @@ export const NO_TURN = "No turn was seen before the timer stopped.";
 
 const isRotation = (move: string) => "xyz".includes(move[0]!);
 const SUFFIX = { 1: "", 2: "2", 3: "'" } as const;
+const SOLVED = scrambleToFacelets("");
 
 export function startAnalysis(scramble: string, kit: AnalysisKit) {
   const readings: Reading[] = [];
@@ -54,18 +56,21 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
         camera: kit.habits.camera,
         algorithms: kit.algorithms,
       });
+      const held = named.filter((m) => m.at < start && isRotation(m.move)).map((m) => m.move);
+      const hold = holdMoves(applyMoves(SOLVED, held));
       const moves = named
         .filter((m) => m.at <= until && !(m.at < start && isRotation(m.move)))
         .map(({ move, at }) => ({ move, at: Math.round(at - start) }));
       if (!moves.some((m) => !isRotation(m.move))) return { ok: false, reason: NO_TURN };
-      const steps = cfopSteps(scramble, moves, { start: 0 });
+      const steps = cfopSteps(scramble, moves, { start: 0, startHold: hold });
       return {
         ok: true,
         found: {
           outcome: found.outcome.kind,
           colour: steps?.colour ?? null,
+          hold,
           moves: moves satisfies MoveEvent[],
-          steps: steps ? stepCases(scramble, moves, steps) : [],
+          steps: steps ? stepCases(scramble, moves, steps, hold) : [],
         },
       };
     },

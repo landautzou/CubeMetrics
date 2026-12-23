@@ -49,6 +49,7 @@ export function analysisFor(solve: SavedSolve, finishedAt: number, inspectionMs:
     videoStart: null,
     outcome: "none",
     colour: null,
+    hold: [],
     moves: [],
     steps: [],
   };

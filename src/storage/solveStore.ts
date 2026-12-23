@@ -32,6 +32,7 @@ export interface AnalysisRecord {
   videoStart: number | null;
   outcome: "full" | "partial" | "noFit" | "none";
   colour: Face | null;
+  hold: string[];
   moves: MoveEvent[];
   steps: StepRecord[];
 }
@@ -72,6 +73,8 @@ function parseMove(value: unknown): MoveEvent | null {
   return { move: value.move, at: value.at };
 }
 
+const isRotation = (value: unknown): value is string => typeof value === "string" && /^[xyz]['2]?$/.test(value);
+
 function parseAll<T>(values: unknown, parse: (value: unknown) => T | null): T[] | null {
   if (!Array.isArray(values)) return null;
   const parsed: T[] = [];
@@ -86,7 +89,7 @@ function parseAll<T>(values: unknown, parse: (value: unknown) => T | null): T[] 
 export function parseAnalysis(value: unknown): AnalysisRecord | null {
   if (!isFields(value)) return null;
   const { id, solveStart, inspectionStart, ms, penalty } = value;
-  const { videoStart = null, outcome = "none", colour = null, steps = [] } = value;
+  const { videoStart = null, outcome = "none", colour = null, steps = [], hold = [] } = value;
   if (!isId(id) || !isTime(solveStart) || !isTimeOrNull(inspectionStart) || !isTime(ms) || !isTimeOrNull(videoStart))
     return null;
   if (!isIn(PENALTIES, penalty) || !isKey(OUTCOMES, outcome) || !(colour === null || isIn(FACE_ORDER, colour)))
@@ -94,6 +97,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
   const parsedMoves = parseAll(value.moves, parseMove);
   const parsedSteps = parseAll(steps, parseStep);
   if (parsedMoves === null || parsedSteps === null) return null;
+  if (!Array.isArray(hold) || !hold.every(isRotation)) return null;
   return {
     id,
     solveStart,
@@ -103,6 +107,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
     videoStart,
     outcome,
     colour,
+    hold: [...hold],
     moves: parsedMoves,
     steps: parsedSteps,
   };
