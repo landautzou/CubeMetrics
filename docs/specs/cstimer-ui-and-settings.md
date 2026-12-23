@@ -272,7 +272,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 - **Timer size.**
   - "Timer size (1~100)" sets the digit height; 20 is the default and gives about the current size on a typical window.
   - Whatever the size, the time stays centred between the left column and the net, with equal gaps.
-  - If a size would make the time wider than that gap, it shrinks to fit.
+  - If a size would make the time wider than that gap, it shrinks to fit. It also shrinks in a short window, so the last solve's strip fits under it ([last-solve-strip.md](last-solve-strip.md)).
 - **Stats take trimming as a parameter.** `computeStats` takes the trimming settings, still defaulting to the WCA 5%, so mo3/ao5/ao12/ao100, best values and the per-row values all follow the settings. "Auto" on the worse side means "same as the better side".
 - **Solves gain an optional comment.**
   - The `Solve` shape gets an optional `comment` string. Older saved solves without one load as having none.
@@ -326,7 +326,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
   - The comparison label is positioned outside the time's box, so it doesn't move the centre.
   - The average lines are centred under the time and comparison together.
   - The ☰ icon sits in the top-left corner, over the left column.
-  - The scramble is centred vertically in the bar.
+  - The scramble is centred vertically in the bar. A quarter of a letter's height is added between moves. The longest scrambles, 21 moves, still fit on one line in a window 1366 px wide.
 - **Settings not shown, because they don't apply to a single-session 3x3 timer or need things this app doesn't have:**
   - **Global:** Language, Show advertisements, Auto export (it needs a cstimer account), Import non-latest data, hint messages in logo.
   - **Display:** UI design, UI style, the three panel display styles, and background image and opacity.

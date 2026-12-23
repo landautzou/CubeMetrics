@@ -140,6 +140,7 @@ body {
 .cm-scramble {
   width: 100%;
   line-height: 1.25;
+  word-spacing: 0.25em;
   white-space: pre-wrap;
 }
 .cm-burger {
@@ -380,12 +381,34 @@ body {
   margin-top: 0.25em;
 }
 
-/* ---------- last solve's steps under the time: boxes line up with the graph below them ---------- */
-.cm-splits {
-  width: min(100% - 2rem, 42rem);
-  display: flex;
-  flex-direction: column;
-  font-size: 0.8rem;
+/* ---------- last solve's steps under the time: their room is kept free, so the time does not move when they come and go ---------- */
+.cm-room-below .cm-timer {
+  font-size: min(calc(var(--timer-size) * 1rem), calc(100cqw / 3), calc(100vh - 16rem) / 1.51);
+}
+.cm-under-time {
+  width: calc(100% - 2rem);
+  height: 8.9rem;
+}
+.cm-splits-note {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.7rem 0 0;
+  font-size: 0.95rem;
+}
+.cm-splits-note p {
+  grid-column: 2;
+  margin: 0;
+  text-align: center;
+}
+.cm-splits-note span {
+  justify-self: end;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cm-splits-note .cm-linkbtn {
+  text-decoration: underline;
 }
 .cm-split-row {
   position: relative;
@@ -425,49 +448,6 @@ body {
 .cm-split-time {
   font-weight: bold;
 }
-.cm-split-graph {
-  display: block;
-  width: 100%;
-  height: 4rem;
-  border: 1px solid var(--line);
-  border-top: 0;
-}
-.cm-split-band {
-  fill: color-mix(in srgb, var(--font) 10%, transparent);
-}
-.cm-split-edge {
-  stroke: color-mix(in srgb, var(--font) 45%, transparent);
-  stroke-width: 2;
-  vector-effect: non-scaling-stroke;
-}
-.cm-split-average {
-  stroke: var(--link);
-  stroke-width: 1;
-  stroke-dasharray: 4 4;
-  vector-effect: non-scaling-stroke;
-}
-.cm-split-speed {
-  fill: none;
-  stroke: var(--font);
-  stroke-width: 1.75;
-  stroke-linejoin: round;
-  vector-effect: non-scaling-stroke;
-}
-.cm-split-note {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.8rem;
-  padding-top: 0.45rem;
-}
-.cm-split-note p {
-  flex: 1 1 20rem;
-  margin: 0;
-}
-.cm-split-average-text {
-  opacity: 0.75;
-}
-
 /* ---------- the speed graph, under the timer and in the solve window ----------
    Its thin lines are borders, because a browser gives a border a whole number of screen pixels. */
 .cm-speed {
@@ -627,6 +607,7 @@ body {
 /* ---------- camera panel: the feed sits in the right column above the net, its status drawn over it ---------- */
 .cm-camera {
   width: 100%;
+  min-width: 18.4rem;
   aspect-ratio: 4 / 3;
   margin-bottom: 0.6rem;
 }
@@ -655,6 +636,7 @@ body {
   left: 0.45rem;
   right: 0.45rem;
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.2rem;
   pointer-events: none;
@@ -673,12 +655,16 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cm-cam-pill[role="status"] {
-  flex: none;
+.cm-cam-labels {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 0;
 }
 .cm-cam-source {
   display: block;
-  min-width: 0;
+  max-width: 100%;
 }
 .cm-cam-recalibrate {
   flex: none;
@@ -711,7 +697,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  padding: 2.4rem 1.4rem 1rem;
+  padding: 3.6rem 1.4rem 1rem;
   color: #fff;
   background: rgb(0 0 0 / 0.55);
   text-align: center;

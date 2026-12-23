@@ -26,6 +26,7 @@ export function TimeDisplay(props: {
   inspectionIcon: boolean;
   onAverage: (kind: Average["kind"]) => void;
   averagesStyle: CSSProperties | undefined;
+  roomBelow: boolean;
   children?: ReactNode;
 }) {
   const { diff } = props;
@@ -36,7 +37,7 @@ export function TimeDisplay(props: {
         ? "var(--t4)"
         : "var(--t5)";
   return (
-    <main className="cm-timer-area">
+    <main className={`cm-timer-area${props.roomBelow ? " cm-room-below" : ""}`}>
       <div className="cm-timer">
         {diff && (
           <span className="cm-diff cm-ghost" aria-hidden="true">
@@ -78,7 +79,7 @@ export function TimeDisplay(props: {
           </div>
         )}
       </div>
-      {props.children}
+      {props.roomBelow && <div className="cm-under-time">{props.children}</div>}
     </main>
   );
 }

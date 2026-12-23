@@ -1180,7 +1180,9 @@ describe("camera panel", () => {
     ready.key("keyUp", 20_050);
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     fireEvent.click(
-      within(await screen.findByRole("region", { name: "Last solve" })).getByRole("button", { name: "Open analysis" }),
+      within(await screen.findByRole("region", { name: "Last solve" })).getByRole("button", {
+        name: /^gain 1\.20\ss$/,
+      }),
     );
     expect(screen.getByRole("dialog", { name: "Solves No. 1" })).toBeInTheDocument();
   });
@@ -1396,6 +1398,9 @@ describe("camera panel", () => {
     expect(deps.openCamera).toHaveBeenCalledTimes(1);
     expect(status()).toHaveTextContent("Starting camera…");
     expect(panel()).toHaveTextContent("Webcam");
+    expect(within(panel()).getByText("Webcam").compareDocumentPosition(status())).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(panel().closest(".cm-net")).not.toBeNull();
     expect(screen.getByTestId("time")).toBeVisible();
     expect(menuItems()).toEqual(["Camera off", "Upload video", "Solve analysis", "Export", "Settings"]);

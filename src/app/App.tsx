@@ -101,7 +101,7 @@ function useLatestAnalysis(store: SolveStore, id: number | undefined, saved: num
 }
 
 type Dialog =
-  | { type: "solve"; index: number }
+  | { type: "solve"; index: number; step?: number }
   | { type: "stats"; measure: Measure; start: number }
   | { type: "option" }
   | { type: "analysis" }
@@ -261,8 +261,8 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     return true;
   }, [dispatch, currentPhase, deps]);
   const openSolve = useCallback(
-    (index: number) => {
-      if (claimTimer()) setDialog({ type: "solve", index });
+    (index: number, step?: number) => {
+      if (claimTimer()) setDialog({ type: "solve", index, ...(step === undefined ? {} : { step }) });
     },
     [claimTimer],
   );
@@ -403,13 +403,14 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         inspectionIcon={settings.useIns !== "n" && settings.showIns}
         onAverage={(kind) => openStats(kind, "current")}
         averagesStyle={hide}
+        roomBelow={cameraPanel !== null || latest !== null}
       >
         {latest && (timer.phase === "idle" || cleared) && (
           <Splits
             record={latest}
             algorithms={analysis.algorithms}
             style={hide}
-            onOpen={() => openSolve(solves.length - 1)}
+            onOpen={(step) => openSolve(solves.length - 1, step)}
           />
         )}
       </TimeDisplay>

@@ -122,15 +122,17 @@ export function CameraPanel(props: {
           />
         )}
         <div className="cm-cam-top">
-          <span className="cm-cam-pill" role="status">
-            <StatusText state={state} />
-          </span>
-          <span className="cm-cam-pill cm-cam-source">
-            <span className="icon" aria-hidden="true">
-              {ICON[source.kind]}
-            </span>{" "}
-            {source.kind === "file" ? source.name : "Webcam"}
-          </span>
+          <div className="cm-cam-labels">
+            <span className="cm-cam-pill cm-cam-source">
+              <span className="icon" aria-hidden="true">
+                {ICON[source.kind]}
+              </span>{" "}
+              {source.kind === "file" ? source.name : "Webcam"}
+            </span>
+            <span className="cm-cam-pill" role="status">
+              <StatusText state={state} />
+            </span>
+          </div>
           {props.recalibrate && (
             <button
               type="button"
