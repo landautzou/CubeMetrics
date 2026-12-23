@@ -166,6 +166,12 @@ Where the routine goes wrong, with the base setting (times from the clip's first
 
 Both solves are still for about 1.1 s before the first turn and after the last. Cut one, two or three turns before solved, the search used to invent the missing turns on the last frame, where no frame has to show them, and called the solve full. A scramble missing its last move did the same on the first frame. Now no turn may come before the first frame, and a turn within 300 ms of the first frame means the scramble does not fit; within 300 ms of the last frame of a solve that should end solved, the result is partial.
 
+### A solve that does not start from its scramble (measured, 2026-12-23)
+
+In the app, one wrong scramble turn, or a first turn within 300 ms of the first frame, failed the whole solve with "The turns could not be worked out". Now, when nothing fits the scramble, the search runs backwards over the whole solve from a solved cube, which needs no scramble. On the 17 recorded solves (trained reader) it finds the true start and every turn with one scramble turn reversed. With the video cut to 100 ms before the first turn, 15 are exact and 2 differ by one turn.
+
+The backward search invents turns if the cube is not solved at the end, sometimes with a fit above the floor (3.95 and 5.33). So the last 300 ms must fit a solved cube: solved endings score 8.9 to 15.9, endings one, three and eight turns short score 7.2 at most, and the floor is 8.
+
 ### Naming the moves (measured, 2026-12-19)
 
 How the cube is held is followed with the Viterbi algorithm over the 24 holds (weight 0.3, change cost 12 per quarter turn), from which faces are seen and from the reader's orientation against a stored camera viewpoint.

@@ -370,6 +370,25 @@ describe("the solve's cube", () => {
   });
 });
 
+describe("a solve that did not start from its scramble", () => {
+  const NOTE = "The cube did not match this scramble";
+
+  it("says so, and replays the cube from where it really started", () => {
+    const jump = vi.fn<CubeView["jump"]>();
+    const view = { jump, turn: () => {}, play: () => {}, stop: () => {} };
+    const current = { ...record(4, [step("cross", 0, 400, 2000)]), start: "R U2" };
+    show(current, [current], { showCube: () => view });
+    expect(screen.getByRole("note")).toHaveTextContent(NOTE);
+    expect(JSON.stringify(jump.mock.calls)).toContain("R U2");
+    expect(JSON.stringify(jump.mock.calls)).not.toContain("F2 D L'");
+  });
+
+  it("says nothing when the scramble was right", () => {
+    show(record(4, [step("cross", 0, 400, 2000)]));
+    expect(screen.queryByText(new RegExp(NOTE))).toBeNull();
+  });
+});
+
 describe("a solve that could not be analysed", () => {
   const failed = (read: AnalysisRecord["read"]): AnalysisRecord => ({
     ...record(9, []),

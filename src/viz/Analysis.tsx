@@ -452,7 +452,13 @@ export function Analysis(props: AnalysisProps) {
       {drawn && (
         <div className="cm-solve-cube">
           {!cubeHidden && (
-            <Cube3D show={props.showCube} setup={props.scramble} moves={moves} demo={demo} label="Solve cube" />
+            <Cube3D
+              show={props.showCube}
+              setup={record.start ?? props.scramble}
+              moves={moves}
+              demo={demo}
+              label="Solve cube"
+            />
           )}
           <div className="cm-solve-cube-controls">
             <button type="button" onClick={playing ? pause : play}>
@@ -470,6 +476,12 @@ export function Analysis(props: AnalysisProps) {
         </div>
       )}
       {record?.outcome === "failed" && <Failure record={record} onReadings={props.onReadings ?? null} />}
+      {record?.start !== undefined && (
+        <p role="note" className="cm-start-note">
+          The cube did not match this scramble when the solve started, so the solve is analysed from the state the
+          camera saw.
+        </p>
+      )}
       {drawn && <Graph record={record} now={now} onSeek={seek} />}
       {record !== null && record.steps.length > 0 && (
         <ol className="cm-steps" aria-label="Steps">

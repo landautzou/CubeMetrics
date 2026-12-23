@@ -763,6 +763,7 @@ body {
 }
 .cm-dialog-review .cm-graph,
 .cm-dialog-review .cm-steps,
+.cm-dialog-review .cm-start-note,
 .cm-dialog-review .cm-failure {
   grid-column: 1 / -1;
   width: 100%;

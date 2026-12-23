@@ -17,6 +17,7 @@ export interface Found {
   outcome: "full" | "partial";
   colour: Face | null;
   hold: Move[];
+  start?: string;
   moves: MoveEvent[];
   steps: StepRecord[];
 }
@@ -24,7 +25,8 @@ export interface Found {
 export type Analysed = { ok: true; found: Found } | { ok: false; reason: string; clip: PackedClip | null };
 
 export const NOT_SEEN = "The cube was not seen during the solve.";
-export const NO_FIT = "The turns could not be worked out from what the camera saw.";
+export const NO_FIT =
+  "The turns could not be worked out: what the camera saw fits neither this scramble nor a cube left solved at the end.";
 export const NO_TURN = "No turn was seen before the timer stopped.";
 
 const isRotation = (move: string) => "xyz".includes(move[0]!);
@@ -32,7 +34,7 @@ const SOLVED = scrambleToFacelets("");
 
 export function startAnalysis(scramble: string, kit: AnalysisKit) {
   const readings: Reading[] = [];
-  const turns = streamTurns(scramble, { expectSolved: true });
+  const turns = streamTurns(scramble, { expectSolved: true, anyStart: true });
   const holds = followHolds(kit.habits.camera);
 
   return {
@@ -63,15 +65,17 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
         .filter((m) => m.at <= until && !(m.at < start && isRotation(m.move)))
         .map(({ move, at }) => ({ move, at: Math.round(at - start) }));
       if (!moves.some((m) => !isRotation(m.move))) return failed(NO_TURN);
-      const steps = cfopSteps(scramble, moves, { start: 0, startHold: hold });
+      const from = found.start ?? scramble;
+      const steps = cfopSteps(from, moves, { start: 0, startHold: hold });
       return {
         ok: true,
         found: {
           outcome: found.outcome.kind,
           colour: steps?.colour ?? null,
           hold,
+          ...(found.start === undefined ? {} : { start: found.start }),
           moves: moves satisfies MoveEvent[],
-          steps: steps ? stepCases(scramble, moves, steps, hold) : [],
+          steps: steps ? stepCases(from, moves, steps, hold) : [],
         },
       };
     },
