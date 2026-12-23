@@ -116,6 +116,41 @@ body {
   line-height: 1.25;
   white-space: pre-wrap;
 }
+.cm-scramble-note {
+  position: absolute;
+  top: calc(100% + 0.5rem);
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: 60vw;
+  padding: 0.35rem 0.8rem;
+  text-align: center;
+  text-wrap: balance;
+  background: var(--board);
+  border: 0.1rem solid var(--line);
+  border-radius: 0.35rem;
+  opacity: 0.8;
+}
+.cm-scramble-wrong {
+  font-size: 1.15rem;
+  border-color: #c0392b;
+  opacity: 1;
+}
+.cm-slip {
+  margin: 0 -0.15em;
+  padding: 0 0.15em;
+  color: #fff;
+  background: #c0392b;
+  border-radius: 0.15em;
+}
+.cm-wrong-mark {
+  color: #c0392b;
+  font-weight: bold;
+}
+.cm-wrong-note {
+  font-size: 0.85em;
+  color: #c0392b;
+}
 .cm-burger {
   position: absolute;
   left: 0.5rem;

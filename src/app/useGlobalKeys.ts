@@ -6,6 +6,7 @@ interface GlobalKeys {
   open: { dialog: boolean; menu: boolean };
   closeOverlay: () => void;
   clearSearch: () => void;
+  ignoreScramble: () => boolean;
   dispatch: (event: TimerEvent) => void;
   currentPhase: () => TimerState["phase"];
   now: () => number;
@@ -38,6 +39,7 @@ export function useGlobalKeys(keys: GlobalKeys) {
       }
       if (e.code === "Space" || k.currentPhase() === "solving") e.preventDefault();
       if (e.repeat) return;
+      if (e.key === "Enter" && k.currentPhase() !== "solving" && k.ignoreScramble()) return e.preventDefault();
       k.dispatch(downEvent(e.code, e.key, k.now()));
     };
     const onKeyUp = (e: KeyboardEvent) => {

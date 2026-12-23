@@ -8,6 +8,7 @@ export interface Solve {
   scramble: string;
   date: number;
   comment?: string;
+  wrongScramble?: true;
 }
 
 type StatValue = number | null;

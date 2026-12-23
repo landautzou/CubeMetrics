@@ -13,12 +13,13 @@ import {
   type SitePart,
 } from "../analysis/kit";
 import { CHECK_MS, checkCamera, holdFinding, type Finding } from "../analysis/cameraCheck";
-import { createSession, type Session } from "../analysis/session";
+import { createSession, readerFree, type Session } from "../analysis/session";
 import type { Box, FrameSize } from "../reading/finder";
 import { analysisFor, keepReadings } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
 import { cameraFromHold } from "../tracking/naming";
 import type { Reading } from "../tracking/readings";
+import { useScrambleCheck } from "./useScrambleCheck";
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -87,9 +88,11 @@ export function useAnalysis(options: {
   store: SolveStore;
   stream: MediaStream | null;
   setupOpen: boolean;
+  scramble: string | null;
+  checkScramble: boolean;
   notify: (text: string) => void;
 }) {
-  const { analysis, store, stream, setupOpen, notify } = options;
+  const { analysis, store, stream, setupOpen, scramble, checkScramble, notify } = options;
   const usable = analysis && !analysis.problem ? analysis : null;
   const [kit, setKit] = useState<KitState>(EMPTY_KIT);
   const [models, setModels] = useState(0);
@@ -124,6 +127,11 @@ export function useAnalysis(options: {
       live = false;
     };
   }, [usable]);
+
+  const recording = stream !== null && kitReady(kit);
+  const scrambleCheck = useScrambleCheck({ platform: recording && checkScramble ? usable : null, scramble });
+  const { wants, take, ignore, isIgnored, setArmed } = scrambleCheck;
+  const readScramble = useRef<((frame: VideoFrame, at: number) => boolean) | null>(null);
 
   const wantReader = usable !== null && kit.reader && kit.detector && (stream !== null || setupOpen);
   useEffect(() => {
@@ -186,6 +194,12 @@ export function useAnalysis(options: {
       reader.post({ type: "finish" });
     };
     lookAt.current = toReader;
+    const toFollower = (frame: VideoFrame, at: number) => {
+      if (!readerFree(current.state) || !wants(at)) return false;
+      reader.post({ type: "frame", frame, at }, [frame]);
+      return true;
+    };
+    readScramble.current = toFollower;
     const checked = (looked: Probe) => {
       const findings = checkCamera(looked);
       const habits = kitRef.current.habits;
@@ -207,8 +221,10 @@ export function useAnalysis(options: {
           if (timingRef.current) time();
         } else if (message.type === "readings") {
           const looking = probe.current;
-          if (!looking) return current.readings(message.readings, message.boxes.length);
-          looking.readings.push(...message.readings);
+          const readings = take(message.readings);
+          const shared = readings.length < message.readings.length;
+          if (!looking) return current.readings(readings, shared ? readings.length : message.boxes.length);
+          looking.readings.push(...readings);
           looking.boxes.push(...message.boxes);
           looking.size = message.size;
         } else if (message.type === "finished") {
@@ -265,16 +281,17 @@ export function useAnalysis(options: {
       if (askTime.current === time) askTime.current = null;
       if (startCheck.current === look) startCheck.current = null;
       if (lookAt.current === toReader) lookAt.current = null;
+      if (readScramble.current === toFollower) readScramble.current = null;
       probe.current = null;
       setCheck((was) => (was === "looking" ? null : was));
     };
-  }, [wantReader, usable, store, models]);
+  }, [wantReader, usable, store, models, wants, take]);
 
   useEffect(() => {
     if (!stream || !wantReader || !usable) return;
     return usable.watchFrames(stream, (frame, at, arrivedAt) => {
       if (probe.current && !probe.current.finishing && lookAt.current) return lookAt.current(frame, at);
-      if (!session.current?.frame(frame, at, arrivedAt)) frame.close();
+      if (!session.current?.frame(frame, at, arrivedAt) && !readScramble.current?.(frame, at)) frame.close();
     });
   }, [stream, wantReader, usable]);
 
@@ -314,18 +331,26 @@ export function useAnalysis(options: {
     askTime.current?.();
   }, []);
 
-  const recording = stream !== null && kitReady(kit);
   const arm = useCallback(
     (scramble: string | null) => {
-      if (!recording) return;
+      setArmed(true);
+      if (!recording || isIgnored()) return;
       if (probe.current)
         return notifyRef.current("Solve analysis: the camera check is still running, so this solve is not analysed.");
       armed.current = scramble ?? "";
       session.current?.arm(scramble);
     },
-    [recording],
+    [recording, isIgnored, setArmed],
   );
-  const cancel = useCallback(() => session.current?.cancel(), []);
+  const cancel = useCallback(() => {
+    setArmed(false);
+    session.current?.cancel();
+  }, [setArmed]);
+  const ignoreScramble = useCallback(() => {
+    if (!ignore()) return false;
+    session.current?.cancel();
+    return true;
+  }, [ignore]);
   const stop = useCallback(
     (solve: SavedSolve, { finishedAt, inspectionMs, stoppedAt }: StopTiming) =>
       session.current?.stop({ base: analysisFor(solve, finishedAt, inspectionMs), stoppedAt }),
@@ -335,6 +360,9 @@ export function useAnalysis(options: {
   return {
     live,
     saved,
+    scrambleNote: scrambleCheck.note,
+    ignoreScramble,
+    scrambleIgnored: isIgnored,
     algorithms: kit.algorithms?.byCase ?? null,
     arm,
     cancel,

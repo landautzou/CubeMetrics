@@ -153,6 +153,7 @@ export function SolvePopup(props: {
               </td>
               <td>
                 <Copyable label="Scramble" value={solve.scramble} />
+                {solve.wrongScramble && <div className="cm-wrong-note">The cube was not scrambled to this.</div>}
               </td>
             </tr>
             {reconstruction !== null && (

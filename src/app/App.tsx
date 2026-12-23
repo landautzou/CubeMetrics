@@ -165,23 +165,31 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         ? camera.capture.source.stream
         : null,
     setupOpen: dialog?.type === "analysis",
+    scramble,
+    checkScramble: settings.scrCheck,
     notify,
   });
   const { finishFootage } = video;
-  const { stop: stopAnalysis } = analysis;
+  const { stop: stopAnalysis, scrambleIgnored } = analysis;
   const onFinish = useCallback(
     (ms: number, penalty: Penalty, inspectionMs: number | null, stoppedAt: number) => {
       const finishedAt = deps.today().getTime();
       const scramble = scrambleRef.current ?? "";
       const solve = addSolve(
-        { ms, penalty, scramble, date: Math.floor(finishedAt / 1000) },
+        {
+          ms,
+          penalty,
+          scramble,
+          date: Math.floor(finishedAt / 1000),
+          ...(scrambleIgnored() ? { wrongScramble: true as const } : {}),
+        },
         { finishedAt, inspectionMs },
       );
       finishFootage(solve.id);
       stopAnalysis(solve, { finishedAt, inspectionMs, stoppedAt });
       newScramble();
     },
-    [addSolve, finishFootage, stopAnalysis, newScramble, deps],
+    [addSolve, finishFootage, stopAnalysis, scrambleIgnored, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
   const { startFootage, cancelFootage, discardFootage } = video;
@@ -212,6 +220,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     open: { dialog: dialog !== null, menu },
     closeOverlay: () => (dialog ? setDialog(null) : setMenu(false)),
     clearSearch: () => setSearch(null),
+    ignoreScramble: analysis.ignoreScramble,
     dispatch,
     currentPhase,
     now: deps.now,
@@ -306,6 +315,8 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       <Topbar
         scramble={scramble}
         settings={settings}
+        note={analysis.scrambleNote}
+        canIgnore={!solving}
         style={hide}
         menuOpen={menu}
         onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))}
