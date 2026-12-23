@@ -1,13 +1,17 @@
-/* One look: Anybody for all text, wide and heavy for the time (SIL Open Font
-   License, fonts/Anybody-OFL.txt), navy and blues on a pale ground, square
-   corners. The iconfont is cstimer's own; the camera and film icons
-   ('iconfont-cam') are from IcoMoon Free, CC BY 4.0. */
+/* One look: Schibsted Grotesk for all text (SIL Open Font License,
+   fonts/SchibstedGrotesk-OFL.txt), cstimer's 'lcd' digits for the time, navy
+   and blues on a pale ground, square corners. The lcd font and the iconfont
+   are cstimer's own; the camera and film icons ('iconfont-cam') are from
+   IcoMoon Free, CC BY 4.0. */
 @font-face {
-  font-family: "Anybody";
-  src: url("./fonts/anybody-latin.woff2") format("woff2");
-  font-weight: 100 900;
-  font-stretch: 50% 150%;
+  font-family: "Schibsted Grotesk";
+  src: url("./fonts/schibsted-grotesk-latin.woff2") format("woff2");
+  font-weight: 400 900;
   font-display: swap;
+}
+@font-face {
+  font-family: "lcd";
+  src: url("./fonts/lcd.woff") format("woff");
 }
 @font-face {
   font-family: "iconfont";
@@ -40,7 +44,7 @@
   background: var(--bg);
   color: var(--font);
   font:
-    1rem Anybody,
+    1rem "Schibsted Grotesk",
     sans-serif;
   overflow: hidden;
 }
@@ -287,10 +291,8 @@ body {
   display: grid;
   grid-template-columns: auto auto auto;
   align-items: baseline;
-  font-family: Anybody, sans-serif;
-  font-weight: 800;
-  font-stretch: 150%;
-  font-size: min(calc(var(--timer-size) * 0.75rem), calc(100cqw / 4.4));
+  font-family: lcd, "Schibsted Grotesk", sans-serif;
+  font-size: min(calc(var(--timer-size) * 1rem), calc(100cqw / 3));
   line-height: 1;
   white-space: nowrap;
 }
@@ -453,7 +455,7 @@ body {
   right: 0.45rem;
   display: flex;
   justify-content: space-between;
-  gap: 0.4rem;
+  gap: 0.2rem;
   pointer-events: none;
 }
 .cm-cam-pill {
@@ -462,10 +464,9 @@ body {
   gap: 0.35rem;
   color: #fff;
   background: rgb(0 0 0 / 0.5);
-  padding: 0.2rem 0.6rem;
+  padding: 0.2rem 0.45rem;
   border-radius: 0;
-  font-size: 0.8rem;
-  font-stretch: 75%;
+  font-size: 0.72rem;
   text-shadow: 0 1px 2px #000;
   white-space: nowrap;
   overflow: hidden;
@@ -482,8 +483,7 @@ body {
   flex: none;
   border: 0;
   font: inherit;
-  font-size: 0.8rem;
-  font-stretch: 75%;
+  font-size: 0.72rem;
   cursor: pointer;
   pointer-events: auto;
 }
@@ -548,7 +548,7 @@ body {
   place-items: center;
   height: 100vh;
   font:
-    1.2rem Anybody,
+    1.2rem "Schibsted Grotesk",
     sans-serif;
   color: #555;
 }
@@ -638,7 +638,7 @@ body {
 .cm-dialog select,
 .cm-search-row input {
   font:
-    1em Anybody,
+    1em "Schibsted Grotesk",
     sans-serif;
   color: var(--font);
   background: var(--field);
@@ -681,6 +681,7 @@ body {
   gap: 0.35rem;
 }
 .cm-solve-time {
+  font-family: lcd, "Schibsted Grotesk", sans-serif;
   font-size: 2.4em;
   line-height: 1.1;
 }
@@ -943,7 +944,9 @@ body {
 }
 .cm-pace b {
   display: block;
-  font-size: 1.6em;
+  font-family: lcd, "Schibsted Grotesk", sans-serif;
+  font-weight: normal;
+  font-size: 2em;
   color: var(--font);
 }
 .cm-graph-steps .cm-split-row {
@@ -971,7 +974,7 @@ body {
 }
 .cm-graph text {
   font:
-    11px Anybody,
+    11px "Schibsted Grotesk",
     sans-serif;
   fill: var(--ink-2);
 }
@@ -1023,7 +1026,7 @@ body {
   transform: translateX(-50%);
   padding: 0.15rem 0.4rem;
   font:
-    0.8rem Anybody,
+    0.8rem "Schibsted Grotesk",
     sans-serif;
   white-space: nowrap;
   pointer-events: none;

@@ -35,6 +35,7 @@ Below the time and the fields, a full-size solve window shows:
  ...                                   ...
 ```
 
+- Turns a second and the number of rotations sit above the graph in cstimer's digits, like the time. Their labels are in the text font (see `one-look.md`).
 - A saved video sits beside the time and the fields. Download video and Hide video sit centred under it. The fields keep the video's size and Delete video.
 - The graph keeps its speed line, ticks, a tick per move, the hover readout, the playhead, and clicking or the arrow keys to move the video. A 2 px line marks where each step starts. A dashed line marks the solve's average turns a second.
 - The video has its own play controls. Whole solve, under the cube, plays the solve on the cube with or without a video.
