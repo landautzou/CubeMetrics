@@ -66,7 +66,7 @@ function harness(options: { save?: (record: AnalysisRecord) => Promise<void> } =
     },
     finishSearch: (start, stop) => {
       const ending = analysis!.ending(stop);
-      const result = analysis!.finish(start);
+      const result = analysis!.finish(start, ending);
       queueMicrotask(() => {
         session.judged(ending);
         session.analysed(result);

@@ -1,5 +1,6 @@
 import { scrambleToFacelets } from "../cube/cube";
 import { recentre } from "../cube/moves";
+import type { Ending } from "./ending";
 import { nameMoves, type NamedMove } from "./naming";
 import type { Reading } from "./readings";
 import {
@@ -111,27 +112,30 @@ function firstPoorStretch(fits: { at: number; score: number; weight: number }[],
   return null;
 }
 
-interface TurnOptions {
-  expectSolved: boolean;
+interface StreamOptions {
   anyStart?: boolean;
   settings?: SearchSettings;
   floor?: number;
   stretchFloor?: number;
 }
 
+interface TurnOptions extends StreamOptions {
+  expectSolved: boolean;
+}
+
 export interface TurnStream {
   push: (reading: Reading) => void;
   sofar: () => FaceTurn[];
-  finish: () => TurnSearch;
+  finish: (how: { ending: Ending }) => TurnSearch;
 }
 
 export function findTurns(readings: readonly Reading[], scramble: string, options: TurnOptions): TurnSearch {
   const stream = streamTurns(scramble, options);
   for (const reading of readings) stream.push(reading);
-  return stream.finish();
+  return stream.finish({ ending: options.expectSolved ? "solved" : "DNF" });
 }
 
-export function streamTurns(scramble: string, options: TurnOptions): TurnStream {
+export function streamTurns(scramble: string, options: StreamOptions = {}): TurnStream {
   const settings = options.settings ?? SETTINGS;
   const start = recentre(scrambleToFacelets(scramble));
   const forward = startSearch(start, settings);
@@ -142,18 +146,36 @@ export function streamTurns(scramble: string, options: TurnOptions): TurnStream 
       forward.push(reading);
     },
     sofar: () => forward.best(),
-    finish: () => {
-      const first = settle(forward, readings, start, options, settings);
-      if (first.outcome.kind === "full" || !options.expectSolved) return first;
+    finish: ({ ending }) => {
+      const asSeen = () => settle(forward, readings, start, { ...options, expectSolved: false }, settings);
+      if (ending === "+2" || ending === "DNF") return asSeen();
+      const solved = { ...options, expectSolved: true };
+      const first = settle(forward, readings, start, solved, settings);
+      const seen = ending === "unsure" ? asSeen() : null;
+      const looksSolved = seen === null || endsSolved(readings, start, forward.best(), settings);
+      if (first.outcome.kind === "full" && (looksSolved || seen?.outcome.kind !== "full")) return first;
+      if (seen?.outcome.kind === "full") return seen;
       if (first.outcome.kind === "noFit" && options.anyStart) {
-        const back = fromSolved(readings, start, options, settings);
+        const back = fromSolved(readings, start, solved, settings);
         if (back) return back;
       }
+      if (seen !== null && !looksSolved) return seen;
       const widened = { ...settings, beam: settings.beam * WIDER };
-      const wider = settle(search(readings, start, widened), readings, start, options, widened);
-      return wider.outcome.kind === "full" ? wider : first;
+      const wider = settle(search(readings, start, widened), readings, start, solved, widened);
+      return wider.outcome.kind === "full" ? wider : (seen ?? first);
     },
   };
+}
+
+function endsSolved(
+  readings: readonly Reading[],
+  start: string,
+  turns: readonly FaceTurn[],
+  settings: SearchSettings,
+): boolean {
+  if (readings.length === 0) return false;
+  const tracked = endFit(readings, start, turns, settings);
+  return endFit(readings, recentre(scrambleToFacelets("")), [], settings) >= tracked;
 }
 
 const SUFFIX = { 1: "", 2: "2", 3: "'" } as const;
@@ -165,7 +187,7 @@ function fromSolved(
   settings: SearchSettings,
 ): TurnSearch | null {
   const solved = recentre(scrambleToFacelets(""));
-  if (readings.length === 0 || solvedFit(readings, solved, settings) < SOLVED_FLOOR) return null;
+  if (readings.length === 0 || endFit(readings, solved, [], settings) < SOLVED_FLOOR) return null;
   const setup = search(readings.slice().reverse(), solved, settings).best();
   const start = tidyTurns(setup)
     .map((turn) => `${turn.face}${SUFFIX[turn.quarters]}`)
@@ -177,9 +199,14 @@ function fromSolved(
   return { turns, outcome: { kind: "full" }, fit, ...(from === scrambled ? {} : { start }) };
 }
 
-function solvedFit(readings: readonly Reading[], solved: string, settings: SearchSettings): number {
+function endFit(
+  readings: readonly Reading[],
+  start: string,
+  turns: readonly FaceTurn[],
+  settings: SearchSettings,
+): number {
   const from = readings.at(-1)!.at - EDGE;
-  return meanFit(frameFits(readings, solved, [], settings).filter((f) => f.at >= from));
+  return meanFit(frameFits(readings, start, turns, settings).filter((f) => f.at >= from));
 }
 
 const meanFit = (fits: readonly { score: number; weight: number }[]) =>
