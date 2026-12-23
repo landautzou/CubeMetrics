@@ -108,14 +108,15 @@ async function readBatch({ cropper, reader, detector }: Pipeline, batch: Waiting
   };
   const boxes = await findBoxes(batch.length, last, size, detect);
   const found = batch.flatMap((waiting, frame) => (boxes[frame] ? [{ waiting, box: boxes[frame] }] : []));
-  if (found.length === 0) return { readings: [], last: null };
+  const seen = batch.map((_, frame) => boxes[frame] ?? null);
+  if (found.length === 0) return { readings: [], boxes: seen, size, last: null };
   const crops: Crop[] = found.flatMap(({ waiting, box }) =>
     readerViews(box).map((view) => ({ texture: waiting.texture, view })),
   );
   const output = await run(reader, cropper.crop(crops, READER_SIZE), crops.length, READER_SIZE);
   const outputs = { present: output("present"), stickers: output("stickers"), orientation: output("orientation") };
   const readings: Reading[] = found.map(({ waiting }, k) => ({ at: waiting.at, ...combine(outputs, k) }));
-  return { readings, last: found.at(-1)!.box };
+  return { readings, boxes: seen, size, last: found.at(-1)!.box };
 }
 
 let pipeline: Promise<Pipeline> | null = null;
@@ -137,7 +138,8 @@ async function pump(ready: Pipeline) {
       last = read.last;
       batch.forEach(({ texture }) => ready.cropper.release(texture));
       const transfer = read.readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer]);
-      scope.postMessage({ type: "readings", readings: read.readings, lag: queue.length, gpuMs }, transfer);
+      const { readings, boxes, size } = read;
+      scope.postMessage({ type: "readings", readings, boxes, size, lag: queue.length, gpuMs }, transfer);
     }
     if (finishing) {
       finishing = false;

@@ -937,3 +937,13 @@ body {
 .cm-failure p {
   margin: 0 0 4px;
 }
+
+.cm-check {
+  margin: 0;
+  padding-left: 1.2em;
+  text-align: left;
+}
+
+.cm-check-fix b {
+  color: #c00;
+}

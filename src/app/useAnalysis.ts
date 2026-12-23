@@ -12,9 +12,12 @@ import {
   type KitState,
   type SitePart,
 } from "../analysis/kit";
+import { CHECK_MS, checkCamera, holdFinding, type Finding } from "../analysis/cameraCheck";
 import { createSession, type Session } from "../analysis/session";
+import type { Box, FrameSize } from "../reading/finder";
 import { analysisFor, keepReadings } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
+import { cameraFromHold } from "../tracking/naming";
 import type { Reading } from "../tracking/readings";
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -65,6 +68,14 @@ async function loadKit(platform: AnalysisPlatform): Promise<KitState> {
 const buffersOf = (readings: readonly Reading[]) =>
   readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer] as ArrayBuffer[]);
 
+interface Probe {
+  frames: number[];
+  boxes: (Box | null)[];
+  readings: Reading[];
+  size: FrameSize | null;
+  finishing: boolean;
+}
+
 export interface StopTiming {
   finishedAt: number;
   inspectionMs: number | null;
@@ -86,6 +97,10 @@ export function useAnalysis(options: {
   const [timingWanted, setTimingWanted] = useState(false);
   const [live, setLive] = useState<{ scramble: string; moves: string[] } | null>(null);
   const [saved, setSaved] = useState(0);
+  const [check, setCheck] = useState<Finding[] | "looking" | null>(null);
+  const probe = useRef<Probe | null>(null);
+  const lookAt = useRef<((frame: VideoFrame, at: number) => void) | null>(null);
+  const startCheck = useRef<(() => void) | null>(null);
   const armed = useRef("");
   const kitRef = useRef(kit);
   const timingRef = useRef(timingWanted);
@@ -146,15 +161,53 @@ export function useAnalysis(options: {
       if (ready) reader.post({ type: "time" });
     };
     askTime.current = time;
+    const look = () => {
+      if (!ready) return setNote("The reader is still starting. Try again in a moment.");
+      if (current.state.now.status !== "idle") return setNote("Wait for the last solve's analysis to finish.");
+      probe.current = { frames: [], boxes: [], readings: [], size: null, finishing: false };
+      setCheck("looking");
+    };
+    startCheck.current = look;
+    const toReader = (frame: VideoFrame, at: number) => {
+      const looking = probe.current!;
+      looking.frames.push(at);
+      reader.post({ type: "frame", frame, at }, [frame]);
+      if (at - looking.frames[0]! < CHECK_MS) return;
+      looking.finishing = true;
+      reader.post({ type: "finish" });
+    };
+    lookAt.current = toReader;
+    const checked = (looked: Probe) => {
+      const findings = checkCamera(looked);
+      const habits = kitRef.current.habits;
+      if (!habits) return setCheck(findings);
+      const held = cameraFromHold(looked.readings, habits.camera.side);
+      setCheck([...findings, holdFinding(held)]);
+      if (!held.ok) return;
+      const learned = { uses: habits.uses, camera: held.camera };
+      setKit((k) => ({ ...k, habits: learned, site: k.site.filter((part) => part !== "habits") }));
+      usable.files
+        .write("habits", new Blob([JSON.stringify(learned)]))
+        .catch((error: unknown) => setNote(`The learned camera position could not be kept: ${reason(error)}`));
+    };
     reader.listen(
       (message) => {
         if (message.type === "ready") {
           ready = true;
           current.ready();
           if (timingRef.current) time();
-        } else if (message.type === "readings") current.readings(message.readings);
-        else if (message.type === "finished") current.finished();
-        else if (message.type === "timed") {
+        } else if (message.type === "readings") {
+          const looking = probe.current;
+          if (!looking) return current.readings(message.readings);
+          looking.readings.push(...message.readings);
+          looking.boxes.push(...message.boxes);
+          looking.size = message.size;
+        } else if (message.type === "finished") {
+          const looked = probe.current;
+          if (!looked?.finishing) return current.finished();
+          probe.current = null;
+          checked(looked);
+        } else if (message.type === "timed") {
           const timing = { ms: message.ms, frames: message.frames };
           setTimingWanted(false);
           setKit((k) => ({ ...k, timing }));
@@ -197,12 +250,17 @@ export function useAnalysis(options: {
       search.stop();
       if (session.current === current) session.current = null;
       if (askTime.current === time) askTime.current = null;
+      if (startCheck.current === look) startCheck.current = null;
+      if (lookAt.current === toReader) lookAt.current = null;
+      probe.current = null;
+      setCheck((was) => (was === "looking" ? null : was));
     };
   }, [wantReader, usable, store, models]);
 
   useEffect(() => {
     if (!stream || !wantReader || !usable) return;
     return usable.watchFrames(stream, (frame, at, arrivedAt) => {
+      if (probe.current && !probe.current.finishing && lookAt.current) return lookAt.current(frame, at);
       if (!session.current?.frame(frame, at, arrivedAt)) frame.close();
     });
   }, [stream, wantReader, usable]);
@@ -237,6 +295,7 @@ export function useAnalysis(options: {
     },
     [usable],
   );
+  const onCheck = useCallback(() => startCheck.current?.(), []);
   const onTime = useCallback(() => {
     setTimingWanted(true);
     askTime.current?.();
@@ -245,7 +304,7 @@ export function useAnalysis(options: {
   const recording = stream !== null && kitReady(kit);
   const arm = useCallback(
     (scramble: string | null) => {
-      if (!recording) return;
+      if (!recording || probe.current) return;
       armed.current = scramble ?? "";
       session.current?.arm(scramble);
     },
@@ -277,6 +336,9 @@ export function useAnalysis(options: {
       })),
       timing: timingWanted ? ("timing" as const) : kit.timing && timingVerdict(kit.timing),
       canTime: kit.reader && kit.detector,
+      check,
+      canCheck: stream !== null && kit.reader && kit.detector,
+      onCheck,
       note,
       onPick: (part: KitPart, file: File) => void pick(part, file),
       onTime,

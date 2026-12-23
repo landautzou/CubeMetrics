@@ -5,6 +5,8 @@ import type { AnalysisPlatform, Platform } from "../platform/browser";
 import type { FromSearch } from "../analysis/protocol";
 import type { FromReader } from "../reading/protocol";
 import { CAMERA } from "../tracking/naming";
+import { unpackClip } from "../tracking/readings";
+import solve2at60 from "../fixtures/readings/solve-2-60.json";
 import { formatDate } from "../stats/format";
 import { memorySolveStore } from "../storage/memorySolveStore";
 
@@ -980,9 +982,14 @@ describe("camera panel", () => {
       search: () => {},
     };
     const posted: string[] = [];
+    const written = new Map<string, Blob>();
+    const frames: { seen: (frame: VideoFrame, at: number, arrivedAt: number) => void } = { seen: () => {} };
     const analysis: AnalysisPlatform = {
       problem: null,
-      files: { read: async (file) => (kept[file] ? new Blob([kept[file]]) : null), write: async () => {} },
+      files: {
+        read: async (file) => (kept[file] ? new Blob([kept[file]]) : null),
+        write: async (file, data) => void written.set(file, data),
+      },
       siteFile: async (file) => (site[file] ? new Blob([site[file]]) : null),
       startReader: () => ({
         post: (message) => void posted.push(`reader ${message.type}`),
@@ -994,9 +1001,12 @@ describe("camera panel", () => {
         listen: (listener) => void (heard.search = listener),
         stop: () => {},
       }),
-      watchFrames: () => () => {},
+      watchFrames: (_, seen) => {
+        frames.seen = seen;
+        return () => {};
+      },
     };
-    return { analysis, heard, posted };
+    return { analysis, heard, posted, written, frames };
   }
 
   async function analysedSolve() {
@@ -1041,6 +1051,44 @@ describe("camera panel", () => {
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
+  });
+
+  it("checks the camera from setup and learns where it looks from two seconds of the usual hold", async () => {
+    const { analysis, heard, posted, written, frames } = fakeAnalysis();
+    await setup({ ...camera(fakeStream().stream), analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    expect(dialog).toHaveTextContent("Hold the cube white on top, green facing you");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
+    expect(dialog).toHaveTextContent("Looking for 2 seconds");
+    const times = Array.from({ length: 121 }, (_, i) => (i * 1000) / 60);
+    act(() => times.forEach((at) => frames.seen({ close: () => {} } as VideoFrame, at, at)));
+    expect(posted.filter((m) => m === "reader frame")).toHaveLength(121);
+    expect(posted.at(-1)).toBe("reader finish");
+    const held = unpackClip(solve2at60).readings.filter((r) => r.at < 2000);
+    const box = { cx: 640, cy: 400, size: 300 };
+    act(() => {
+      heard.reader({
+        type: "readings",
+        readings: held,
+        boxes: times.map(() => box),
+        size: { width: 1280, height: 720 },
+        lag: 0,
+        gpuMs: 1,
+      });
+      heard.reader({ type: "finished" });
+    });
+    expect(await within(dialog).findByText("The camera gives 60 frames a second.")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Camera position learned from this hold");
+    await waitFor(() => expect(written.has("habits")).toBe(true));
+    const habits = JSON.parse(await written.get("habits")!.text());
+    expect(habits.uses).toEqual(["R"]);
+    expect(habits.camera.matrix).not.toEqual(CAMERA.matrix);
   });
 
   it("keeps a failed solve's readings and offers them from its window", async () => {

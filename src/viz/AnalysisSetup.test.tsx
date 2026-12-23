@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen, within } from "@testing-library/react";
 import { AnalysisSetup } from "./AnalysisSetup";
 import { KIT_PARTS } from "../analysis/kit";
 
@@ -12,6 +12,7 @@ function setup(props: Partial<Parameters<typeof AnalysisSetup>[0]> = {}) {
   const handlers = {
     onPick: vi.fn<(part: string, file: File) => void>(),
     onTime: vi.fn<() => void>(),
+    onCheck: vi.fn<() => void>(),
     onClose: vi.fn<() => void>(),
   };
   render(
@@ -20,6 +21,8 @@ function setup(props: Partial<Parameters<typeof AnalysisSetup>[0]> = {}) {
       parts={parts(["reader"])}
       timing={null}
       canTime={false}
+      check={null}
+      canCheck={true}
       note={null}
       {...handlers}
       {...props}
@@ -29,6 +32,39 @@ function setup(props: Partial<Parameters<typeof AnalysisSetup>[0]> = {}) {
 }
 
 describe("AnalysisSetup", () => {
+  it("says how to hold the cube for the camera check, and starts it", () => {
+    const { dialog, onCheck } = setup();
+    expect(dialog).toHaveTextContent("Hold the cube white on top, green facing you");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
+    expect(onCheck).toHaveBeenCalled();
+  });
+
+  it("lists what the camera check found, marking each line to fix", () => {
+    const { dialog } = setup({
+      check: [
+        { good: true, text: "The camera gives 60 frames a second." },
+        { good: false, text: "The cube fills 8% of the picture's width. Move the camera closer." },
+      ],
+    });
+    const found = within(dialog).getByRole("list", { name: "Camera check" });
+    expect(
+      within(found)
+        .getAllByRole("listitem")
+        .map((item) => item.textContent),
+    ).toEqual([
+      "OK: The camera gives 60 frames a second.",
+      "Fix: The cube fills 8% of the picture's width. Move the camera closer.",
+    ]);
+  });
+
+  it("asks for the camera before it can be checked, and says when it is looking", () => {
+    expect(within(setup({ canCheck: false }).dialog).getByRole("button", { name: "Check camera" })).toBeDisabled();
+    cleanup();
+    const { dialog } = setup({ check: "looking" });
+    expect(dialog).toHaveTextContent("Looking for 2 seconds");
+    expect(within(dialog).getByRole("button", { name: "Check camera" })).toBeDisabled();
+  });
+
   it("shows which of the four files are kept, and hands a picked file on", () => {
     const { dialog, onPick } = setup();
     expect(within(dialog).getByText("Reader model (.onnx)").closest("tr")).toHaveTextContent("kept");
