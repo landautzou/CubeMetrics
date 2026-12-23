@@ -100,7 +100,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 29. As a cuber, I want to choose which keys stop the timer (Any key, Spacebar or letters, Spacebar), defaulting to Any key, so that I can avoid accidental stops.
 30. As a cuber, I want the clock to run on screen in 0.1 s steps while I solve by default ("Timer update is: 0.1s"), with Update, Seconds, Inspection and None ("solve") also available, so that I can see my time as it goes.
 31. As a cuber, I want a voice to call out "8 seconds" and "12 seconds" during inspection, like a WCA judge, at a volume I can set, so that I know how much inspection time I've used.
-32. As a cuber, I want "Hide all elements when timing" to hide everything except the time while a solve runs, so that I can practise without distraction.
+32. As a cuber, I want everything except the time to disappear from the moment I hold to start until I stop, so that I can practise without distraction. The time shows 0.00 while I hold, red and then green, with a green bar on each side once it is ready. During inspection the held time stays the countdown. (Changed 2026-12-23. It replaces "Hide all elements when timing", which was off by default and only cleared the screen once a solve ran.)
 
 ### Left column: current vs best
 
@@ -190,7 +190,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 
 ### Settings: global tab
 
-100. As a cuber, I want "Hide all elements when timing" (default off).
+100. As a cuber, I want "Clear the screen while timing" (default on), so that I can turn it off to watch the live cube.
 101. As a cuber, I want "Use milliseconds" (default off) to show three decimals everywhere, so that I can see full precision.
 102. As a cuber, I want "Time format" with hh:mm:ss.XX(X), mm:ss.XX(X) and ss.XX(X) (default hh:mm:ss.XX(X)).
 103. As a cuber, I want "show average label" (default on) to show or hide the ao5/ao12 lines under the timer.

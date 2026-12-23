@@ -1,4 +1,4 @@
-import { useMemo, useState } from "react";
+import { useMemo, useState, type CSSProperties } from "react";
 import type { AnalysisRecord, CaseKey } from "../storage/solveStore";
 import { costliest, pace, stepCosts, type StepCost } from "../analysis/stepCost";
 import { StepBoxes, seconds, speed, stepTitle } from "./Analysis";
@@ -91,11 +91,12 @@ function Picked(props: {
 export function Splits(props: {
   record: AnalysisRecord;
   algorithms: ReadonlyMap<CaseKey, string> | null;
+  style?: CSSProperties | undefined;
   onOpen: () => void;
 }) {
   if (props.record.steps.length === 0) return null;
   return (
-    <section className="cm-splits" aria-label="Last solve">
+    <section className="cm-splits" style={props.style} aria-label="Last solve">
       <Picked key={props.record.id} {...props} />
     </section>
   );

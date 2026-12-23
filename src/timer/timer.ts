@@ -169,7 +169,7 @@ export function view(state: TimerState, now: number, display: TimerDisplay): Tim
       return { text: inspectionText(now - state.inspectionAt), cue: "none" };
     case "holding":
       return {
-        text: state.inspection ? inspectionText(now - state.inspection.inspectionAt) : null,
+        text: state.inspection ? inspectionText(now - state.inspection.inspectionAt) : formatSingle(0, display.format),
         cue: now >= state.readyAt ? "ready" : "holding",
       };
     case "solving":

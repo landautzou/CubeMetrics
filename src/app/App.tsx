@@ -308,13 +308,13 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     Number.isFinite(previous.time)
       ? last.time - previous.time
       : null;
-  const hidden = settings.hideAll && timer.phase === "solving";
+  const cleared = settings.clearScreen && (timer.phase === "holding" || timer.phase === "solving");
   const facelets = useMemo(() => netFacelets(scramble), [scramble]);
 
   const vars = {
     "--timer-size": String(settings.timerSize),
   } as CSSProperties;
-  const hide: CSSProperties | undefined = hidden ? { visibility: "hidden" } : undefined;
+  const hide: CSSProperties | undefined = cleared ? { visibility: "hidden", opacity: 0 } : undefined;
 
   return (
     <div className="cm" style={vars} data-testid="app" onClick={() => setMenu(false)}>
@@ -394,7 +394,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             : { text: `(${formatDiff(diff, format)})`, sign: Math.sign(diff), mode: settings.showDiff }
         }
         averages={
-          settings.showAvg && !hidden
+          settings.showAvg
             ? (["ao5", "ao12"] as const)
                 .filter((k) => stats.current[k] !== null)
                 .map((k) => ({ kind: k, text: `${k}: ${formatAverage(stats.current[k], format)}` }))
@@ -402,9 +402,15 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         }
         inspectionIcon={settings.useIns !== "n" && settings.showIns}
         onAverage={(kind) => openStats(kind, "current")}
+        averagesStyle={hide}
       >
-        {latest && timer.phase === "idle" && (
-          <Splits record={latest} algorithms={analysis.algorithms} onOpen={() => openSolve(solves.length - 1)} />
+        {latest && (timer.phase === "idle" || cleared) && (
+          <Splits
+            record={latest}
+            algorithms={analysis.algorithms}
+            style={hide}
+            onOpen={() => openSolve(solves.length - 1)}
+          />
         )}
       </TimeDisplay>
       <div className="cm-net cm-board" style={hide}>
@@ -441,7 +447,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         )}
       </div>
 
-      <Notices notices={notices.shown} onDismiss={notices.dismiss} />
+      <Notices notices={notices.shown} style={hide} onDismiss={notices.dismiss} />
       {dialog && <div className="cm-gray" data-testid="overlay" onClick={() => setDialog(null)} />}
       {dialog?.type === "solve" && solves[dialog.index] && (
         <SolvePopup

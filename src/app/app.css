@@ -70,6 +70,30 @@ body {
 .cm-hide {
   visibility: hidden;
 }
+/* What the timer clears away while you hold and solve. */
+.cm-top,
+.cm-stats,
+.cm-avg,
+.cm-splits,
+.cm-net,
+.cm-notices {
+  transition:
+    opacity 140ms ease-out,
+    visibility 140ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-top,
+  .cm-stats,
+  .cm-avg,
+  .cm-splits,
+  .cm-net,
+  .cm-notices {
+    transition: none;
+  }
+  .cm-ready-bar {
+    animation: none;
+  }
+}
 .cm-click {
   cursor: pointer;
   color: var(--link);
@@ -305,6 +329,27 @@ body {
 }
 .cue-ready {
   color: var(--t2);
+}
+/* One bar on each side of the time, as tall as its digits. */
+.cm-ready-bar {
+  position: absolute;
+  top: 0.13em;
+  width: 0.08em;
+  height: 0.72em;
+  background: var(--t2);
+  animation: cm-ready-bar 140ms ease-out;
+}
+.cm-ready-left {
+  left: -0.24em;
+}
+.cm-ready-right {
+  right: -0.24em;
+}
+@keyframes cm-ready-bar {
+  from {
+    transform: scaleY(0.3);
+    opacity: 0;
+  }
 }
 .cm-adp {
   font-size: 0.75em;
