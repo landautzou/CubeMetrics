@@ -845,6 +845,33 @@ describe("cube net", () => {
       .join("");
     expect(stickers).toBe("UUFUUFUUF" + "RRRRRRRRR" + "FFDFFDFFD" + "DDBDDBDDB" + "LLLLLLLLL" + "UBBUBBUBB");
   });
+
+  it("draws every line of the net the same width, inside a face and round its edge", async () => {
+    await setup({ nextScramble: async () => "R" });
+    await screen.findByText("R");
+    const net = screen.getByTestId("cube-net");
+    const widths = new Set<string>();
+    for (const face of net.querySelectorAll("[data-face]")) {
+      const edge = face.querySelector("[data-edge]")!;
+      const [left, top, size] = ["x", "y", "width"].map((a) => Number(edge.getAttribute(a)));
+      const stickers = Array.from(face.querySelectorAll("[data-color]"), (el) =>
+        ["x", "y", "width"].map((a) => Number(el.getAttribute(a))),
+      );
+      const xs = [...new Set(stickers.map(([x]) => x))].sort((a, b) => a! - b!);
+      const ys = [...new Set(stickers.map(([, y]) => y))].sort((a, b) => a! - b!);
+      const side = stickers[0]![2]!;
+      for (const [starts, from] of [
+        [xs, left!],
+        [ys, top!],
+      ] as const) {
+        widths.add((starts[0]! - from).toFixed(4));
+        for (let i = 1; i < 3; i++) widths.add((starts[i]! - starts[i - 1]! - side).toFixed(4));
+        widths.add((from + size! - starts[2]! - side).toFixed(4));
+      }
+    }
+    expect(widths.size).toBe(1);
+    expect(Number([...widths][0])).toBeGreaterThan(0);
+  });
 });
 
 const frameCallbacks = new Map<HTMLVideoElement, VideoFrameRequestCallback>();
@@ -1108,6 +1135,20 @@ describe("camera panel", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
     return dialog;
   }
+
+  it("recalibrates from the button beside the camera: one click opens the check and starts looking", async () => {
+    const { posted } = await readyToCheck();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Recalibrate" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    expect(dialog).toHaveTextContent("Looking for 2 seconds");
+    expect(posted).toContain("reader start");
+  });
+
+  it("offers no recalibrate button while the camera is still measuring its frame rate", async () => {
+    await setup({ ...camera(fakeStream().stream), analysis: fakeAnalysis().analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    expect(within(panel()).getByRole("button", { name: "Recalibrate" })).toBeDisabled();
+  });
 
   it("checks the camera after a solve has been analysed", async () => {
     const { heard, popup } = await analysedSolve();
