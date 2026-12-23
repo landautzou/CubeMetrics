@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Settings } from "../settings/settings";
 
 type Average = { kind: "ao5" | "ao12"; text: string };
@@ -26,6 +26,7 @@ export function TimeDisplay(props: {
   inspectionIcon: boolean;
   onAverage: (kind: Average["kind"]) => void;
   averagesStyle: CSSProperties | undefined;
+  children?: ReactNode;
 }) {
   const { diff } = props;
   const color =
@@ -77,6 +78,7 @@ export function TimeDisplay(props: {
           </div>
         )}
       </div>
+      {props.children}
     </main>
   );
 }
