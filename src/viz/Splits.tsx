@@ -1,6 +1,6 @@
 import { useMemo, useState } from "react";
 import type { AnalysisRecord, CaseKey } from "../storage/solveStore";
-import { costliest, stepCosts, type StepCost } from "../analysis/stepCost";
+import { costliest, pace, stepCosts, type StepCost } from "../analysis/stepCost";
 import { STEPS, seconds, speed, stepTitle } from "./Analysis";
 
 const W = 1000;
@@ -19,8 +19,7 @@ function why(cost: StepCost): string[] {
     parts.push(
       `${cost.turns} turns, J Perm's ${cost.alg.replaceAll(" ", "\u00a0")} takes ${cost.turns - cost.extraTurns}`,
     );
-  if (cost.undone.length > 0)
-    parts.push(`Undone: ${cost.undone.map((run) => run.replaceAll(" ", "\u00a0")).join(", ")}`);
+  if (cost.undone.length > 0) parts.push(`Undone: ${cost.undone.map((run) => run.moves.join("\u00a0")).join(", ")}`);
   return parts;
 }
 
@@ -36,7 +35,7 @@ function Picked(props: {
   const t1 = Math.max(record.steps.at(-1)!.end, t0 + 1);
   const pct = (t: number) => ((t - t0) / (t1 - t0)) * 100;
   const turns = record.moves.filter((m) => isTurn(m.move)).map((m) => m.at);
-  const average = (turns.length / (t1 - t0)) * 1000;
+  const average = pace(record).perSecond;
   const samples: [number, number][] = [];
   for (let t = t0; t <= t1; t += SAMPLE) samples.push([t, speed(turns, t)]);
   const top = Math.max(1, ...samples.map(([, v]) => v), average) * 1.1;
