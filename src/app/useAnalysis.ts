@@ -71,6 +71,7 @@ export function useAnalysis(options: {
   const [note, setNote] = useState<string | null>(null);
   const [timingWanted, setTimingWanted] = useState(false);
   const [live, setLive] = useState<{ scramble: string; moves: string[] } | null>(null);
+  const [saved, setSaved] = useState(0);
   const armed = useRef("");
   const kitRef = useRef(kit);
   const timingRef = useRef(timingWanted);
@@ -100,6 +101,7 @@ export function useAnalysis(options: {
     if (!wantReader || !usable) return;
     let live = true;
     let ready = false;
+    let was = "idle";
     const reader = usable.startReader();
     const search = usable.startSearch();
     const current = createSession<VideoFrame>({
@@ -116,6 +118,8 @@ export function useAnalysis(options: {
       report: (why) => notifyRef.current(`Solve analysis: ${why}`),
       changed: (state) => {
         const status = state.now.status;
+        if (status === "done" && was !== "done") setSaved((n) => n + 1);
+        was = status;
         if (status === "reading") setLive((was) => was ?? { scramble: armed.current, moves: [] });
         else if (status !== "finishing") setLive(null);
       },
@@ -233,6 +237,7 @@ export function useAnalysis(options: {
 
   return {
     live,
+    saved,
     algorithms: kit.algorithms?.byCase ?? null,
     arm,
     cancel,

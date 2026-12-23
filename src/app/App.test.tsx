@@ -956,6 +956,61 @@ describe("camera panel", () => {
     expect(screen.getByTestId("cube-net")).toBeInTheDocument();
   });
 
+  it("fills in a solve's open window once its analysis is saved", async () => {
+    const kept: Record<string, string> = {
+      reader: "reader bytes",
+      detector: "detector bytes",
+      habits: JSON.stringify({ uses: ["R"], camera: CAMERA }),
+      algorithms: JSON.stringify({ sets: [] }),
+    };
+    const heard: { reader: (message: FromReader) => void; search: (message: FromSearch) => void } = {
+      reader: () => {},
+      search: () => {},
+    };
+    const posted: string[] = [];
+    const analysis: AnalysisPlatform = {
+      problem: null,
+      files: { read: async (file) => (kept[file] ? new Blob([kept[file]]) : null), write: async () => {} },
+      startReader: () => ({
+        post: (message) => void posted.push(`reader ${message.type}`),
+        listen: (listener) => void (heard.reader = listener),
+        stop: () => {},
+      }),
+      startSearch: () => ({
+        post: (message) => void posted.push(`search ${message.type}`),
+        listen: (listener) => void (heard.search = listener),
+        stop: () => {},
+      }),
+      watchFrames: () => () => {},
+    };
+    const { key } = await setup({ ...camera(fakeStream().stream), analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    key("keyDown", 9_600);
+    key("keyUp", 9_700);
+    await act(async () => {});
+    fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === "1")!);
+    const popup = screen.getByRole("dialog", { name: "Solves No. 1" });
+    await act(async () => {});
+    expect(within(popup).queryByRole("list", { name: "Steps" })).toBeNull();
+    act(() => heard.reader({ type: "finished" }));
+    const step = { name: "cross" as const, start: 0, first: 500, end: 2_000, case: null, whole: null };
+    act(() =>
+      heard.search({
+        type: "analysed",
+        result: {
+          ok: true,
+          found: { outcome: "full", colour: "D", hold: [], moves: [{ move: "R", at: 900 }], steps: [step] },
+        },
+      }),
+    );
+    expect(await within(popup).findByRole("list", { name: "Steps" })).toBeInTheDocument();
+  });
+
   const uploadVideo = (name: string) => {
     const input = screen.getByTestId("app").querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(input).toHaveAttribute("accept", "video/*");

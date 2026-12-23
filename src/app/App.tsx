@@ -50,6 +50,7 @@ function useReview(
   openVideo: Platform["openVideoFile"],
   solve: SavedSolve | undefined,
   notify: (text: string) => void,
+  saved: number,
 ): Review | null {
   const [review, setReview] = useState<Review | null>(null);
   const id = solve?.id;
@@ -71,7 +72,7 @@ function useReview(
       live = false;
       release();
     };
-  }, [store, openVideo, id, videoId, notify]);
+  }, [store, openVideo, id, videoId, notify, saved]);
   return review && review.id === id && review.videoId === videoId ? review : null;
 }
 
@@ -257,6 +258,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     deps.openVideoFile,
     dialog?.type === "solve" ? solves[dialog.index] : undefined,
     notify,
+    analysis.saved,
   );
 
   const openStats = (measure: Measure, which: "current" | "best") => {
