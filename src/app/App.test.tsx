@@ -1059,6 +1059,54 @@ describe("camera panel", () => {
     return { ...ready, heard, popup };
   }
 
+  it("shows the last solve's steps under the time, open on the step that cost the most", async () => {
+    const { analysis, heard, posted } = fakeAnalysis();
+    const ready = await setup({ ...camera(fakeStream().stream), analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    ready.key("keyDown", 1_000);
+    ready.key("keyUp", 1_600);
+    ready.key("keyDown", 9_600);
+    ready.key("keyUp", 9_700);
+    await act(async () => {});
+    act(() => heard.reader({ type: "finished" }));
+    expect(screen.queryByRole("region", { name: "Last solve" })).toBeNull();
+    const steps = [
+      { name: "cross" as const, start: 0, first: 300, end: 1_000, case: null, whole: null },
+      { name: "pair 1" as const, start: 1_000, first: 2_500, end: 3_000, case: null, whole: null },
+    ];
+    act(() =>
+      heard.search({
+        type: "analysed",
+        result: {
+          ok: true,
+          found: {
+            outcome: "full",
+            colour: "D",
+            hold: [],
+            moves: [
+              { move: "R", at: 1_000 },
+              { move: "U", at: 3_000 },
+            ],
+            steps,
+          },
+        },
+      }),
+    );
+    const strip = await screen.findByRole("region", { name: "Last solve" });
+    expect(within(strip).getByRole("button", { name: /^Pair 1 / })).toHaveAttribute("aria-pressed", "true");
+    ready.key("keyDown", 20_000);
+    expect(screen.queryByRole("region", { name: "Last solve" })).toBeNull();
+    ready.key("keyUp", 20_050);
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    fireEvent.click(
+      within(await screen.findByRole("region", { name: "Last solve" })).getByRole("button", { name: "Open analysis" }),
+    );
+    expect(screen.getByRole("dialog", { name: "Solves No. 1" })).toBeInTheDocument();
+  });
+
   it("fills in a solve's open window once its analysis is saved", async () => {
     const { heard, popup } = await analysedSolve();
     expect(within(popup).queryByRole("list", { name: "Steps" })).toBeNull();
