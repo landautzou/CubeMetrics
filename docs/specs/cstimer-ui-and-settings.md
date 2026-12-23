@@ -49,7 +49,11 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
   - the title "Solves No. N" and the time;
   - a copy icon, then OK | +2 | DNF, then the X that deletes the solve;
   - a comment box, the scramble and the date;
-  - the buttons OK, 1-solve stat. and Retry.
+  - the buttons OK, 1-solve stat. and Retry scramble.
+- The solve popup has three sizes:
+  - a solve timed without the camera keeps cstimer's small popup;
+  - a solve with turns or steps to show opens at full size, with the cube, graph and steps;
+  - a solve with only a failure message or a saved video opens in a compact, centred popup that fits its content. The reason and the advice sit in one centred box. A saved video sits beside the solve's details, above that box.
 
 ## User Stories
 
@@ -148,7 +152,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 72. As a cuber, I want the date shown in a read-only box as "YYYY-MM-DD HH:MM:SS", so that I know when the solve happened.
 73. As a cuber, I want an OK button that closes the popup, so that I can leave without changing anything.
 74. As a cuber, I want a "1-solve stat." button that opens the statistics popup for this one solve, so that I can copy it as text.
-75. As a cuber, I want a Retry button that makes this scramble the next one to solve and closes the popup, so that I can try it again.
+75. As a cuber, I want a highlighted "Retry scramble" button that makes this scramble the next one to solve and closes the popup, so that I can try it again. The retry is timed, analysed and saved as a new solve; the old one is unchanged.
 76. As a cuber, I want Escape or clicking outside the popup to close it, so that it's quick to dismiss.
 77. As a cuber, I want the popup's buttons, links and fonts to look like the cstimer screenshot, so that it feels familiar.
 

@@ -588,10 +588,14 @@ describe("solve popup", () => {
   });
 
   it("retries the solve's scramble, and a scramble the net can't read doesn't break the page", async () => {
-    await twoSolves();
+    const { deps, solve } = await twoSolves();
     await screen.findByText("R U R' U'");
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Retry scramble" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("scramble")).toHaveTextContent(/^S1$/);
+    solve(1_000, 8_000);
+    expect(listedNumbers()).toEqual(["3", "2", "1"]);
+    expect((await deps.solveStore.load()).map((s) => s.scramble)).toEqual(["S1", "S2", "S1"]);
   });
 
   it("closes with OK, Escape or a click outside", async () => {

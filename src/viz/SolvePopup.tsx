@@ -78,14 +78,13 @@ export function SolvePopup(props: {
     review?.record && review.record.moves.length > 0
       ? [...review.record.hold, ...review.record.moves.map((m) => m.move)].join(" ")
       : null;
-  const reviewed =
-    review !== null &&
-    (review.video !== null ||
-      (review.record !== null &&
-        (review.record.outcome === "failed" || review.record.moves.length + review.record.steps.length > 0)));
+  const record = review?.record ?? null;
+  const drawn = record !== null && record.moves.length + record.steps.length > 0;
+  const reviewed = review !== null && (drawn || review.video !== null || record?.outcome === "failed");
+  const size = drawn ? " cm-dialog-review" : reviewed ? " cm-dialog-compact" : "";
   return (
     <div
-      className={`cm-dialog cm-dialog-solve${reviewed ? " cm-dialog-review" : ""}`}
+      className={`cm-dialog cm-dialog-solve${size}`}
       role="dialog"
       aria-modal="true"
       aria-label={`Solves No. ${props.number}`}
@@ -182,7 +181,13 @@ export function SolvePopup(props: {
       <div className="cm-buttons">
         <input type="button" value="OK" onClick={props.onClose} />
         <input type="button" value="1-solve stat." onClick={props.onOneSolve} />
-        <input type="button" value="Retry" onClick={props.onRetry} />
+        <input
+          type="button"
+          className="cm-retry"
+          value="Retry scramble"
+          title="Time this scramble again as a new solve"
+          onClick={props.onRetry}
+        />
       </div>
     </div>
   );
