@@ -59,7 +59,7 @@ function Failure(props: { record: AnalysisRecord; onReadings: (() => void) | nul
 
 type Stage = "cross" | "f2l" | "oll" | "pll";
 
-const STEPS: Record<StepName, { title: string; short: string; stage: Stage }> = {
+export const STEPS: Record<StepName, { title: string; short: string; stage: Stage }> = {
   cross: { title: "Cross", short: "Cross", stage: "cross" },
   "pair 1": { title: "Pair 1", short: "P1", stage: "f2l" },
   "pair 2": { title: "Pair 2", short: "P2", stage: "f2l" },
@@ -96,7 +96,7 @@ function caseTitle(key: CaseKey): string {
 
 const isPair = (name: StepName) => name.startsWith("pair");
 
-function stepTitle(step: StepRecord): string {
+export function stepTitle(step: StepRecord): string {
   if (step.case === null) return STEPS[step.name].title;
   return isPair(step.name) ? `${STEPS[step.name].title} ${step.case}` : caseTitle(step.case);
 }
@@ -133,7 +133,7 @@ function averages(history: readonly AnalysisRecord[], before: number): Map<strin
   return sums;
 }
 
-const seconds = (ms: number) => (ms / 1000).toFixed(2);
+export const seconds = (ms: number) => (ms / 1000).toFixed(2);
 const averageText = ({ look, turn, count }: Sum) =>
   `average: look: ${seconds(look / count)}, turn ${seconds(turn / count)} (${count} solve${count === 1 ? "" : "s"})`;
 
@@ -195,7 +195,7 @@ const KICK = 500;
 
 const isTurn = (move: string) => !/^[xyz]/.test(move);
 
-function speed(turns: readonly number[], at: number): number {
+export function speed(turns: readonly number[], at: number): number {
   let sum = 0;
   for (const t of turns) {
     const d = (at - t) / SIGMA;

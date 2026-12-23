@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { SolvePopup, type PopupReview } from "./SolvePopup";
 import { DEFAULT_FORMAT } from "../stats/format";
 import type { AnalysisRecord } from "../storage/solveStore";
@@ -50,6 +50,30 @@ const review = (current: AnalysisRecord | null): PopupReview => ({
   video: null,
   algorithms: null,
   showCube: () => ({ jump: () => {}, turn: () => {}, play: () => {}, stop: () => {} }),
+});
+
+describe("solve window size", () => {
+  const failed: AnalysisRecord = {
+    ...record,
+    outcome: "failed",
+    reason: "The turns could not be worked out from what the camera saw.",
+    moves: [],
+  };
+
+  it("is compact when the turns could not be worked out, with or without a video", () => {
+    open(review(failed));
+    expect(screen.getByRole("dialog")).toHaveClass("cm-dialog-compact");
+    expect(screen.getByRole("dialog")).not.toHaveClass("cm-dialog-review");
+    cleanup();
+    open({ ...review(failed), video: "blob:solve" });
+    expect(screen.getByRole("dialog")).toHaveClass("cm-dialog-compact");
+  });
+
+  it("is full size when there are turns to show", () => {
+    open(review(record));
+    expect(screen.getByRole("dialog")).toHaveClass("cm-dialog-review");
+    expect(screen.getByRole("dialog")).not.toHaveClass("cm-dialog-compact");
+  });
 });
 
 describe("solve window fields", () => {

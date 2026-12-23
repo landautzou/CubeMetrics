@@ -276,8 +276,11 @@ body {
   grid-column: 2;
   grid-row: 2 / 4;
   container-type: inline-size;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2rem;
   min-width: 0;
 }
 .cm-timer {
@@ -328,6 +331,94 @@ body {
   font-size: 0.2em;
   line-height: 1.15;
   margin-top: 0.25em;
+}
+
+/* ---------- last solve's steps under the time: boxes line up with the graph below them ---------- */
+.cm-splits {
+  width: min(100% - 2rem, 42rem);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8rem;
+}
+.cm-split-row {
+  position: relative;
+  height: 2.6rem;
+  border: 1px solid var(--line);
+}
+.cm-split {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-left: 2px solid color-mix(in srgb, var(--font) 45%, transparent);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--font);
+  font: inherit;
+  cursor: pointer;
+}
+.cm-split:first-child {
+  border-left: 0;
+}
+.cm-split[aria-pressed="true"] {
+  background: var(--font);
+  color: var(--bg);
+}
+.cm-split-name {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.cm-split-time {
+  font-weight: bold;
+}
+.cm-split-graph {
+  display: block;
+  width: 100%;
+  height: 4rem;
+  border: 1px solid var(--line);
+  border-top: 0;
+}
+.cm-split-band {
+  fill: color-mix(in srgb, var(--font) 10%, transparent);
+}
+.cm-split-edge {
+  stroke: color-mix(in srgb, var(--font) 45%, transparent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.cm-split-average {
+  stroke: var(--link);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+.cm-split-speed {
+  fill: none;
+  stroke: var(--font);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.cm-split-note {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+  padding-top: 0.45rem;
+}
+.cm-split-note p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+.cm-split-average-text {
+  opacity: 0.75;
 }
 
 /* ---------- camera panel: the feed sits in the right column above the net, its status drawn over it ---------- */
@@ -561,6 +652,11 @@ body {
 .cm-buttons input[type="button"] {
   font-size: 1.1em;
 }
+.cm-buttons input[type="button"].cm-retry {
+  background: var(--button);
+  border-color: color-mix(in srgb, var(--font) 55%, transparent);
+  font-weight: bold;
+}
 .cm-dialog select {
   max-width: 9em;
   cursor: pointer;
@@ -711,6 +807,45 @@ body {
 }
 
 /* ---------- solve analysis ---------- */
+/* A solve with a video or a failure but no turns to draw: as big as its content, centred. */
+.cm-dialog-compact {
+  inset: 0;
+  margin: auto;
+  width: min(42rem, 94vw);
+  height: fit-content;
+  max-height: 94%;
+}
+.cm-dialog-compact .cm-solve-body {
+  min-height: 0;
+  overflow-y: auto;
+}
+.cm-dialog-compact .cm-solve-body > * {
+  flex: none;
+}
+.cm-dialog-compact:has(.cm-solve-player) {
+  width: min(56rem, 94vw);
+}
+.cm-dialog-compact .cm-solve-body:has(.cm-solve-player) {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  justify-items: center;
+  column-gap: 1rem;
+}
+.cm-dialog-compact .cm-solve-body:has(.cm-solve-player) > .cm-analysis {
+  display: contents;
+}
+.cm-dialog-compact .cm-solve-player {
+  grid-column: 2;
+  grid-row: 1 / span 3;
+  align-self: center;
+}
+.cm-dialog-compact .cm-solve-body:has(.cm-solve-player) .cm-failure {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.cm-dialog-compact .cm-failure {
+  margin: 0.6rem 0 0.3rem;
+}
 .cm-dialog-review {
   inset: 3% 12%;
 }
@@ -929,12 +1064,20 @@ body {
 }
 
 .cm-failure {
-  text-align: left;
-  padding: 6px 8px;
-  border-left: 3px solid #c0392b;
+  padding: 0.6rem 1rem;
+  text-align: center;
+  text-wrap: balance;
+  border: 0.1rem solid #c0392b;
+  border-radius: 0.35rem;
 }
 .cm-failure p {
-  margin: 0 0 4px;
+  margin: 0 0 0.4rem;
+}
+.cm-failure p:first-child {
+  font-weight: bold;
+}
+.cm-failure p:last-child {
+  margin-bottom: 0;
 }
 
 .cm-check {
