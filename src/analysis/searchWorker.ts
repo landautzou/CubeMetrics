@@ -16,8 +16,9 @@ scope.onmessage = ({ data }) => {
       for (const reading of data.readings) analysis.push(reading);
       scope.postMessage({ type: "cube", moves: analysis.cube() });
     } else {
-      scope.postMessage({ type: "ending", ending: analysis.ending(data.stop) });
-      scope.postMessage({ type: "analysed", result: analysis.finish(data.start) });
+      const ending = analysis.ending(data.stop);
+      scope.postMessage({ type: "ending", ending });
+      scope.postMessage({ type: "analysed", result: analysis.finish(data.start, ending) });
       analysis = null;
     }
   } catch (error) {
