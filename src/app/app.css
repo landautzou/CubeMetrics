@@ -468,6 +468,162 @@ body {
   opacity: 0.75;
 }
 
+/* ---------- the speed graph, under the timer and in the solve window ----------
+   Its thin lines are borders, because a browser gives a border a whole number of screen pixels. */
+.cm-speed {
+  --speed-line: #7f9fd3;
+  --speed-rule: #9db6e0;
+  --speed-picked: color-mix(in srgb, var(--link) 65%, var(--font));
+  display: flex;
+  gap: 20px;
+  margin-bottom: 22px;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  color: var(--muted);
+}
+.cm-speed-strip {
+  margin-bottom: 0;
+}
+.cm-speed-values {
+  position: relative;
+  margin-top: 44px;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
+}
+.cm-speed-values span {
+  position: absolute;
+  right: 0;
+  margin-top: -8px;
+}
+.cm-speed-values span:first-child {
+  position: relative;
+  display: block;
+}
+.cm-speed-plot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.cm-speed-picked {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  box-sizing: border-box;
+  border: solid var(--speed-picked);
+  border-width: 0 1px;
+  background: color-mix(in srgb, var(--link) 12%, transparent);
+}
+.cm-speed-names {
+  position: relative;
+  height: 44px;
+}
+.cm-speed-names button {
+  all: unset;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  overflow: hidden;
+  cursor: pointer;
+}
+.cm-speed-names button::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 0;
+  border-bottom: 2px solid var(--speed-rule);
+}
+.cm-speed-strip .cm-speed-names button::after {
+  border-bottom-width: 1px;
+}
+.cm-speed-names button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.cm-speed-names span {
+  position: absolute;
+  top: 0.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  visibility: hidden;
+}
+.cm-speed-names .cm-speed-time {
+  top: calc(0.25rem + 1.2em);
+  color: var(--font);
+}
+.cm-speed-names button:hover span:not(.cm-speed-time) {
+  color: var(--link);
+}
+.cm-speed-names button[aria-pressed="true"] span {
+  color: var(--speed-picked);
+}
+.cm-speed-names button[aria-pressed="true"]::after {
+  border-color: var(--speed-picked);
+}
+[data-fit="long"] .cm-speed-long,
+[data-fit="long"] .cm-speed-time,
+[data-fit="short"] .cm-speed-short,
+[data-fit="short"] .cm-speed-time,
+[data-fit="name"] .cm-speed-short {
+  visibility: visible;
+}
+.cm-speed-lines {
+  position: relative;
+}
+.cm-speed-lines svg {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  cursor: pointer;
+}
+.cm-speed-lines path {
+  fill: none;
+  stroke: var(--speed-line);
+  stroke-width: 1.5;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.cm-speed-lines .cm-speed-picked-line {
+  stroke: var(--speed-picked);
+  stroke-width: 2;
+}
+.cm-speed-strip .cm-speed-lines path {
+  stroke-width: 1.1;
+}
+.cm-speed-strip .cm-speed-lines .cm-speed-picked-line {
+  stroke-width: 1.4;
+}
+.cm-speed-average {
+  position: absolute;
+  border-top: 0.5px solid var(--link);
+  mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 7px);
+}
+.cm-speed-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--link);
+  pointer-events: none;
+}
+.cm-speed-tick,
+.cm-speed-unseen {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.cm-speed-tick {
+  top: calc(100% + 6px);
+}
+.cm-speed-unseen {
+  bottom: 4px;
+}
+
 /* ---------- camera panel: the feed sits in the right column above the net, its status drawn over it ---------- */
 .cm-camera {
   width: 100%;
