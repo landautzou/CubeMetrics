@@ -17,13 +17,14 @@ type Waiting =
 
 export interface Tally {
   frames: number;
+  read: number;
   seen: number;
   firstAt: number | null;
   lastAt: number | null;
   longestGapMs: number;
 }
 
-const NO_FRAMES: Tally = { frames: 0, seen: 0, firstAt: null, lastAt: null, longestGapMs: 0 };
+const NO_FRAMES: Tally = { frames: 0, read: 0, seen: 0, firstAt: null, lastAt: null, longestGapMs: 0 };
 
 const counted = (tally: Tally, at: number): Tally => ({
   ...tally,
@@ -36,6 +37,7 @@ const counted = (tally: Tally, at: number): Tally => ({
 const statsOf = (tally: Tally): ReadStats => ({
   seconds: tally.firstAt === null || tally.lastAt === null ? 0 : (tally.lastAt - tally.firstAt) / 1000,
   frames: tally.frames,
+  read: tally.read,
   seen: tally.seen,
   longestGapMs: Math.round(tally.longestGapMs),
 });
@@ -69,7 +71,7 @@ export type SessionEvent =
   | { type: "frame"; at: number; arrivedAt: number }
   | { type: "stop"; solve: StoppedSolve }
   | { type: "waited"; id: number }
-  | { type: "readings"; count: number }
+  | { type: "readings"; count: number; read: number }
   | { type: "finished" }
   | { type: "analysed"; result: Analysed }
   | { type: "saved"; id: number }
@@ -216,7 +218,7 @@ export function step(state: SessionState, event: SessionEvent): Out {
     case "readings": {
       const now = state.now;
       if (state.drains > 0 || (now.status !== "reading" && now.status !== "finishing")) return stay;
-      const tally = { ...now.tally, seen: now.tally.seen + event.count };
+      const tally = { ...now.tally, read: now.tally.read + event.read, seen: now.tally.seen + event.count };
       return { state: { ...state, now: { ...now, tally } }, effects: [{ type: "push" }] };
     }
     case "finished": {
@@ -311,7 +313,8 @@ export function createSession<F>(ports: SessionPorts<F>) {
     cancel: () => void run({ type: "cancel" }),
     stop: (solve: StoppedSolve) => void run({ type: "stop", solve }),
     frame: (frame: F, at: number, arrivedAt: number) => run({ type: "frame", at, arrivedAt }, { frame, at }),
-    readings: (readings: Reading[]) => void run({ type: "readings", count: readings.length }, { readings }),
+    readings: (readings: Reading[], read = readings.length) =>
+      void run({ type: "readings", count: readings.length, read }, { readings }),
     finished: () => void run({ type: "finished" }),
     analysed: (result: Analysed) => void run({ type: "analysed", result }),
   };

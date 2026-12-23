@@ -26,7 +26,7 @@ const full = (id: number, ms = 9_000): AnalysisRecord => ({
   colour: "D",
   hold: ["x2"],
   reason: null,
-  read: { seconds: 9.5, frames: 570, seen: 560, longestGapMs: 33 },
+  read: { seconds: 9.5, frames: 570, read: 565, seen: 560, longestGapMs: 33 },
   moves: Array.from({ length: 70 }, (_, i) => ({ move: ["R", "U", "R'", "U'"][i % 4]!, at: 100 + i * 120 })),
   steps: [
     { name: "cross", start: 0, first: 300, end: 1_500, case: null, whole: null },
@@ -157,6 +157,15 @@ describe("reading a stored analysis", () => {
   it("reads a failed record with why it failed and what the camera gave", () => {
     const failed = { ...full(3), outcome: "failed" as const, reason: "The cube was not seen.", moves: [], steps: [] };
     expect(parseAnalysis(JSON.parse(JSON.stringify(failed)))).toEqual(failed);
+  });
+
+  it("reads a failed record saved before frames read were counted as if every frame was read", () => {
+    const failed = { ...full(3), outcome: "failed" as const, reason: "The cube was not seen.", moves: [], steps: [] };
+    const { read: _read, ...older } = failed.read!;
+    expect(parseAnalysis(JSON.parse(JSON.stringify({ ...failed, read: older })))?.read).toEqual({
+      ...older,
+      read: older.frames,
+    });
   });
 
   it("refuses records that are not analyses", () => {

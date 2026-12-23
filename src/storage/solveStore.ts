@@ -26,6 +26,7 @@ export type { CaseKey, StepRecord };
 export interface ReadStats {
   seconds: number;
   frames: number;
+  read: number;
   seen: number;
   longestGapMs: number;
 }
@@ -93,9 +94,9 @@ const isRotation = (value: unknown): value is string => typeof value === "string
 function parseRead(value: unknown): ReadStats | null | undefined {
   if (value === null) return null;
   if (!isFields(value)) return undefined;
-  const { seconds, frames, seen, longestGapMs } = value;
-  if (!isTime(seconds) || !isTime(frames) || !isTime(seen) || !isTime(longestGapMs)) return undefined;
-  return { seconds, frames, seen, longestGapMs };
+  const { seconds, frames, read = frames, seen, longestGapMs } = value;
+  if (!isTime(seconds) || !isTime(frames) || !isTime(read) || !isTime(seen) || !isTime(longestGapMs)) return undefined;
+  return { seconds, frames, read, seen, longestGapMs };
 }
 
 function parseAll<T>(values: unknown, parse: (value: unknown) => T | null): T[] | null {

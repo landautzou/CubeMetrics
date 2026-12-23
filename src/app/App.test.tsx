@@ -1091,6 +1091,78 @@ describe("camera panel", () => {
     expect(habits.camera.matrix).not.toEqual(CAMERA.matrix);
   });
 
+  async function readyToCheck() {
+    const fake = fakeAnalysis();
+    const ready = await setup({ ...camera(fakeStream().stream), analysis: fake.analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(fake.posted).toContain("reader start"));
+    act(() => fake.heard.reader({ type: "ready", adapter: "test" }));
+    return { ...fake, ...ready };
+  }
+
+  function checkCamera() {
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
+    return dialog;
+  }
+
+  it("checks the camera after a solve has been analysed", async () => {
+    const { heard, popup } = await analysedSolve();
+    act(() =>
+      heard.search({
+        type: "analysed",
+        result: { ok: true, found: { outcome: "full", colour: "D", hold: [], moves: [], steps: [] } },
+      }),
+    );
+    await waitFor(() => expect(within(popup).queryByRole("status", { name: "Not analysed" })).toBeNull());
+    fireEvent.click(within(popup).getAllByRole("button", { name: "OK" }).at(-1)!);
+    expect(checkCamera()).toHaveTextContent("Looking for 2 seconds");
+  });
+
+  it("waits for a cancelled start's frames to be read before checking the camera", async () => {
+    const { heard, posted, frames, key } = await readyToCheck();
+    key("keyDown", 1_000);
+    act(() => frames.seen({ close: () => {} } as VideoFrame, 1_000, 1_000));
+    key("keyUp", 1_050);
+    expect(posted.at(-1)).toBe("reader finish");
+    const dialog = checkCamera();
+    expect(dialog).toHaveTextContent("Wait for the last solve's analysis to finish.");
+    expect(dialog).not.toHaveTextContent("Looking for 2 seconds");
+    act(() => heard.reader({ type: "finished" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
+    expect(dialog).toHaveTextContent("Looking for 2 seconds");
+  });
+
+  it("ends a camera check whose camera sends nothing, and says so", async () => {
+    const { heard, posted } = await readyToCheck();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const dialog = checkCamera();
+      act(() => void vi.advanceTimersByTime(4_000));
+      expect(posted.at(-1)).toBe("reader finish");
+      act(() => heard.reader({ type: "finished" }));
+      expect(dialog).toHaveTextContent("The camera gave no pictures.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops a camera check when the reader fails, and says a solve started during a check is not analysed", async () => {
+    const { heard, key } = await readyToCheck();
+    const dialog = checkCamera();
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    key("keyDown", 1_000);
+    expect(await screen.findByText(/camera check is still running, so this solve is not analysed/)).toBeInTheDocument();
+    key("keyUp", 1_050);
+    act(() => heard.reader({ type: "failed", reason: "The graphics card was lost." }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    expect(screen.getByRole("dialog", { name: "Solve analysis" })).not.toHaveTextContent("Looking for 2 seconds");
+  });
+
   it("keeps a failed solve's readings and offers them from its window", async () => {
     const { heard, popup, deps } = await analysedSolve();
     const clip = { name: "readings", scramble: "R U", startHold: "", moves: "", endsSolved: true, at: [1], data: "AA" };

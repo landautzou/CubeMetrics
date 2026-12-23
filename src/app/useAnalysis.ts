@@ -163,9 +163,18 @@ export function useAnalysis(options: {
     askTime.current = time;
     const look = () => {
       if (!ready) return setNote("The reader is still starting. Try again in a moment.");
-      if (current.state.now.status !== "idle") return setNote("Wait for the last solve's analysis to finish.");
-      probe.current = { frames: [], boxes: [], readings: [], size: null, finishing: false };
+      const { now, drains } = current.state;
+      if (now.status === "reading" || now.status === "finishing" || drains > 0)
+        return setNote("Wait for the last solve's analysis to finish.");
+      const looking: Probe = { frames: [], boxes: [], readings: [], size: null, finishing: false };
+      probe.current = looking;
+      setNote(null);
       setCheck("looking");
+      setTimeout(() => {
+        if (!live || probe.current !== looking || looking.finishing) return;
+        looking.finishing = true;
+        reader.post({ type: "finish" });
+      }, 2 * CHECK_MS);
     };
     startCheck.current = look;
     const toReader = (frame: VideoFrame, at: number) => {
@@ -198,7 +207,7 @@ export function useAnalysis(options: {
           if (timingRef.current) time();
         } else if (message.type === "readings") {
           const looking = probe.current;
-          if (!looking) return current.readings(message.readings);
+          if (!looking) return current.readings(message.readings, message.boxes.length);
           looking.readings.push(...message.readings);
           looking.boxes.push(...message.boxes);
           looking.size = message.size;
@@ -214,6 +223,10 @@ export function useAnalysis(options: {
           usable.files.write("timing", new Blob([JSON.stringify(timing)])).catch(() => {});
         } else {
           setTimingWanted(false);
+          if (probe.current) {
+            probe.current = null;
+            setCheck(null);
+          }
           current.broken(message.reason);
         }
       },
@@ -304,7 +317,9 @@ export function useAnalysis(options: {
   const recording = stream !== null && kitReady(kit);
   const arm = useCallback(
     (scramble: string | null) => {
-      if (!recording || probe.current) return;
+      if (!recording) return;
+      if (probe.current)
+        return notifyRef.current("Solve analysis: the camera check is still running, so this solve is not analysed.");
       armed.current = scramble ?? "";
       session.current?.arm(scramble);
     },

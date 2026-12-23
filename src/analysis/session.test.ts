@@ -180,6 +180,20 @@ describe("analysis session", () => {
     expect(ports.report).toHaveBeenCalledWith(NO_TURN);
   });
 
+  it("counts the frames the reader read apart from the frames it skipped while behind", async () => {
+    const still = solveReadings("", 2000);
+    const { session, ports, show, stop } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(still);
+    session.stop(stop(5, 1900));
+    session.readings(still.filter((r) => r.at <= 1900).slice(0, 20), 25);
+    show([{ ...still.at(-1)!, at: 1900 + READ_PAST_STOP_MS + 100 }]);
+    session.finished();
+    await settle();
+    expect(vi.mocked(ports.save).mock.calls[0]![0]).toMatchObject({ read: { read: 25, seen: 20 } });
+  });
+
   it("stops waiting for frames after the stop when the camera stalls", () => {
     const { session, show, stop, waits, finishes } = harness();
     session.ready();

@@ -24,9 +24,13 @@ function advice(read: ReadStats): string[] {
     tips.push(
       `The camera sent fewer than ${SLOW_FPS} frames a second. Close programs that use the camera or graphics card, or pick a lower resolution.`,
     );
+  if (read.read < read.frames / 2)
+    tips.push(
+      `The reader skipped ${read.frames - read.read} of the camera's frames because the computer was busy. Close games and other programs that use the graphics card.`,
+    );
   if (read.longestGapMs > STALL_MS)
     tips.push(`The camera stopped for ${(read.longestGapMs / 1000).toFixed(1)} s during the solve.`);
-  if (read.frames > 0 && read.seen < read.frames / 2)
+  if (read.read > 0 && read.seen < read.read / 2)
     tips.push("The cube was out of view or too small for most of the solve. Run the camera check in Analysis setup.");
   return tips;
 }
@@ -39,8 +43,8 @@ function Failure(props: { record: AnalysisRecord; onReadings: (() => void) | nul
       {read !== null && (
         <p>
           The camera gave {read.frames} frames in {read.seconds.toFixed(1)} s (
-          {read.seconds > 0 ? Math.round(read.frames / read.seconds) : 0} a second). The cube was seen in {read.seen} of
-          them.
+          {read.seconds > 0 ? Math.round(read.frames / read.seconds) : 0} a second). The reader read {read.read} of them
+          and saw the cube in {read.seen}.
         </p>
       )}
       {read !== null && advice(read).map((tip) => <p key={tip}>{tip}</p>)}
