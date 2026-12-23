@@ -36,6 +36,7 @@ import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
 import { useAnalysis } from "./useAnalysis";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
+import { Splits } from "../viz/Splits";
 
 interface Review {
   id: number;
@@ -80,6 +81,22 @@ function useReview(
     };
   }, [store, openVideo, id, videoId, notify, saved]);
   return review && review.id === id && review.videoId === videoId ? review : null;
+}
+
+function useLatestAnalysis(store: SolveStore, id: number | undefined, saved: number): AnalysisRecord | null {
+  const [latest, setLatest] = useState<AnalysisRecord | null>(null);
+  useEffect(() => {
+    if (id === undefined) return;
+    let live = true;
+    store.loadAnalysis(id).then(
+      (record) => live && setLatest(record),
+      () => live && setLatest(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [store, id, saved]);
+  return latest !== null && latest.id === id ? latest : null;
 }
 
 type Dialog =
@@ -267,6 +284,8 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     analysis.saved,
   );
 
+  const latest = useLatestAnalysis(store, solves.at(-1)?.id, analysis.saved);
+
   const openStats = (measure: Measure, which: "current" | "best") => {
     const round = findRound(stats, measure, which);
     if (round && claimTimer()) setDialog({ type: "stats", measure, start: round.start });
@@ -387,7 +406,11 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         }
         inspectionIcon={settings.useIns !== "n" && settings.showIns}
         onAverage={(kind) => openStats(kind, "current")}
-      />
+      >
+        {latest && timer.phase === "idle" && (
+          <Splits record={latest} algorithms={analysis.algorithms} onOpen={() => openSolve(solves.length - 1)} />
+        )}
+      </TimeDisplay>
       <div className="cm-net cm-board" style={hide}>
         {cameraPanel && (
           <CameraPanel
