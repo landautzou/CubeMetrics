@@ -390,10 +390,10 @@ describe("menu", () => {
 });
 
 describe("OPTION dialog", () => {
-  it("shows cstimer's six tabs and a video tab, and puts the app in fullscreen from its corner arrow", async () => {
+  it("shows cstimer's tabs but colour, and a video tab, and puts the app in fullscreen from its corner arrow", async () => {
     const { deps } = await setup();
     const dialog = openSettings();
-    for (const tab of ["global", "display", "color", "timer", "scramble", "statistics", "video"]) {
+    for (const tab of ["global", "display", "timer", "scramble", "statistics", "video"]) {
       expect(within(dialog).getByText(tab)).toBeInTheDocument();
     }
     fireEvent.click(within(dialog).getByRole("button", { name: "Fullscreen" }));
@@ -419,14 +419,13 @@ describe("OPTION dialog", () => {
     expect(within(dialog).getByText("Only the time stays on screen while a solve runs.")).toBeInTheDocument();
   });
 
-  it("changes the page colours with a theme, and a hand-picked colour switches to Manual", async () => {
+  it("has one look: no colour theme, colours or timer font to pick, and the page sets no colours of its own", async () => {
     await setup();
-    setOption("Select color theme:", "3");
-    expect(cssVar("--bg")).toBe("#000000");
-    setOption("Background color:", "#123456");
-    expect(cssVar("--bg")).toBe("#123456");
     const dialog = openSettings();
-    expect(within(dialog).getByLabelText("Select color theme:")).toHaveValue("manual");
+    expect(within(dialog).queryByText(/^colou?r$/i)).toBeNull();
+    expect(within(dialog).queryByLabelText("Select timer's font:")).toBeNull();
+    for (const name of ["--bg", "--font", "--board", "--button", "--link", "--pb", "--t1", "--timer-font"])
+      expect(cssVar(name)).toBe("");
   });
 
   it("steps the timer size between 1 and 100", async () => {
@@ -442,17 +441,12 @@ describe("OPTION dialog", () => {
     expect(size).toHaveValue("100");
   });
 
-  it("uses cstimer's timer fonts, smaller decimals, and the scramble settings", async () => {
+  it("draws smaller decimals and follows the scramble settings", async () => {
     await setup({}, { [SOLVES_KEY]: savedSolves(12_340) });
     await screen.findByText("R U R' U'");
-    expect(cssVar("--timer-font")).toBe("lcd");
     expect(screen.getByTestId("decimals")).toHaveTextContent("34");
-    setOption("Select timer's font:", "lcd3");
-    expect(cssVar("--timer-font")).toBe("lcd3");
     setOption("Use small font after decimal point", false);
     expect(screen.queryByTestId("decimals")).not.toBeInTheDocument();
-    setOption("Monospaced scramble", false);
-    expect(screen.getByTestId("scramble")).toHaveStyle({ fontFamily: "Arial" });
     setOption("Alignment of scramble area:", "l");
     expect(screen.getByTestId("scramble")).toHaveStyle({ textAlign: "left" });
   });
@@ -594,10 +588,14 @@ describe("solve popup", () => {
   });
 
   it("retries the solve's scramble, and a scramble the net can't read doesn't break the page", async () => {
-    await twoSolves();
+    const { deps, solve } = await twoSolves();
     await screen.findByText("R U R' U'");
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Retry scramble" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("scramble")).toHaveTextContent(/^S1$/);
+    solve(1_000, 8_000);
+    expect(listedNumbers()).toEqual(["3", "2", "1"]);
+    expect((await deps.solveStore.load()).map((s) => s.scramble)).toEqual(["S1", "S2", "S1"]);
   });
 
   it("closes with OK, Escape or a click outside", async () => {
@@ -684,18 +682,19 @@ describe("solve analysis", () => {
     return { ...app, release };
   }
 
-  it("plays a solve's saved video with its steps under it, averaged over earlier solves", async () => {
+  it("plays a solve's saved video with its costliest step under it, averaged over earlier solves", async () => {
     const { release } = await twoAnalysed();
     const popup = openRow(2);
-    expect(await within(popup).findByText("PLL T perm look: 0.80 | turn: 1.80")).toBeInTheDocument();
-    expect(within(popup).getByText("average: look: 1.00, turn 1.40 (1 solve)")).toBeInTheDocument();
+    const picked = await within(popup).findByRole("region", { name: "Picked step" });
+    expect(within(picked).getByRole("heading")).toHaveTextContent("PLL T perm 2.60");
+    expect(within(picked).getByText("average: look: 1.00, turn 1.40 (1 solve)")).toBeInTheDocument();
     await waitFor(() => expect(popup.querySelector("video")).toHaveAttribute("src", "blob:solve-2"));
     expect(within(popup).getByRole("slider", { name: "Turns per second" })).toBeInTheDocument();
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it("plays the J Perm algorithm for a step's case once the J Perm list is kept", async () => {
+  it("offers the J Perm algorithm for a step's case once the J Perm list is kept", async () => {
     const solveStore = memorySolveStore();
     const record = analysed(1, 3_000, 4_400);
     await solveStore.add(
@@ -717,22 +716,23 @@ describe("solve analysis", () => {
     };
     await setup({ solveStore, analysis });
     const popup = openRow(1);
-    expect(await within(popup).findByRole("button", { name: "Play J Perm's algorithm" })).toHaveTextContent(
-      "J Perm: R U R' U R U2 R'",
-    );
+    await waitFor(() => expect(within(popup).getByRole("button", { name: "J Perm's" })).toBeEnabled());
+    const picked = within(popup).getByRole("region", { name: "Picked step" });
+    expect(within(picked).getByText("J Perm").nextElementSibling).toHaveTextContent("R U R' U R U2 R'");
   });
 
   it("shows the steps without a video, and neither for a solve timed without the camera", async () => {
     const { solve } = await twoAnalysed();
     const first = openRow(1);
-    expect(await within(first).findByText("PLL T perm look: 1.00 | turn: 1.40")).toBeInTheDocument();
+    const picked = await within(first).findByRole("region", { name: "Picked step" });
+    expect(within(picked).getByRole("heading")).toHaveTextContent("PLL T perm 2.40");
     expect(first.querySelector("video")).toBeNull();
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     await screen.findByText("R U R' U'");
     solve(1_000, 8_000);
     const timed = openRow(3);
     await act(async () => {});
-    expect(within(timed).queryByRole("list", { name: "Steps" })).toBeNull();
+    expect(within(timed).queryByRole("region", { name: "Picked step" })).toBeNull();
     expect(within(timed).queryByRole("slider")).toBeNull();
   });
 });
@@ -1055,9 +1055,57 @@ describe("camera panel", () => {
     return { ...ready, heard, popup };
   }
 
+  it("shows the last solve's steps under the time, open on the step that cost the most", async () => {
+    const { analysis, heard, posted } = fakeAnalysis();
+    const ready = await setup({ ...camera(fakeStream().stream), analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    ready.key("keyDown", 1_000);
+    ready.key("keyUp", 1_600);
+    ready.key("keyDown", 9_600);
+    ready.key("keyUp", 9_700);
+    await act(async () => {});
+    act(() => heard.reader({ type: "finished" }));
+    expect(screen.queryByRole("region", { name: "Last solve" })).toBeNull();
+    const steps = [
+      { name: "cross" as const, start: 0, first: 300, end: 1_000, case: null, whole: null },
+      { name: "pair 1" as const, start: 1_000, first: 2_500, end: 3_000, case: null, whole: null },
+    ];
+    act(() =>
+      heard.search({
+        type: "analysed",
+        result: {
+          ok: true,
+          found: {
+            outcome: "full",
+            colour: "D",
+            hold: [],
+            moves: [
+              { move: "R", at: 1_000 },
+              { move: "U", at: 3_000 },
+            ],
+            steps,
+          },
+        },
+      }),
+    );
+    const strip = await screen.findByRole("region", { name: "Last solve" });
+    expect(within(strip).getByRole("button", { name: /^Pair 1 / })).toHaveAttribute("aria-pressed", "true");
+    ready.key("keyDown", 20_000);
+    expect(screen.queryByRole("region", { name: "Last solve" })).toBeNull();
+    ready.key("keyUp", 20_050);
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    fireEvent.click(
+      within(await screen.findByRole("region", { name: "Last solve" })).getByRole("button", { name: "Open analysis" }),
+    );
+    expect(screen.getByRole("dialog", { name: "Solves No. 1" })).toBeInTheDocument();
+  });
+
   it("fills in a solve's open window once its analysis is saved", async () => {
     const { heard, popup } = await analysedSolve();
-    expect(within(popup).queryByRole("list", { name: "Steps" })).toBeNull();
+    expect(within(popup).queryByRole("region", { name: "Picked step" })).toBeNull();
     const step = { name: "cross" as const, start: 0, first: 500, end: 2_000, case: null, whole: null };
     act(() =>
       heard.search({
@@ -1068,7 +1116,7 @@ describe("camera panel", () => {
         },
       }),
     );
-    expect(await within(popup).findByRole("list", { name: "Steps" })).toBeInTheDocument();
+    expect(await within(popup).findByRole("region", { name: "Picked step" })).toBeInTheDocument();
   });
 
   it("uses the models and habits that come with the site when none are kept, so solves are read at once", async () => {
@@ -1696,7 +1744,7 @@ describe("saved video", () => {
     const { deps } = await recordedSolve();
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Download" }));
+    fireEvent.click(await within(openRow(1)).findByRole("button", { name: "Download video" }));
     await waitFor(() => expect(deps.download).toHaveBeenCalled());
     const [name, content] = vi.mocked(deps.download).mock.calls[0]!;
     expect(name).toBe("cubemetrics_solve1_20261217_000000.webm");

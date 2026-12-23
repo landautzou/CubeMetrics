@@ -36,6 +36,7 @@ import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
 import { useAnalysis } from "./useAnalysis";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
+import { Splits } from "../viz/Splits";
 
 interface Review {
   id: number;
@@ -82,14 +83,28 @@ function useReview(
   return review && review.id === id && review.videoId === videoId ? review : null;
 }
 
+function useLatestAnalysis(store: SolveStore, id: number | undefined, saved: number): AnalysisRecord | null {
+  const [latest, setLatest] = useState<AnalysisRecord | null>(null);
+  useEffect(() => {
+    if (id === undefined) return;
+    let live = true;
+    store.loadAnalysis(id).then(
+      (record) => live && setLatest(record),
+      () => live && setLatest(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [store, id, saved]);
+  return latest !== null && latest.id === id ? latest : null;
+}
+
 type Dialog =
   | { type: "solve"; index: number }
   | { type: "stats"; measure: Measure; start: number }
   | { type: "option" }
   | { type: "analysis" }
   | null;
-
-const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
 export function App({ deps }: { deps: Platform }) {
   const library = useLibrary(deps);
@@ -114,7 +129,6 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>(null);
-  const [randomFont] = useState(() => TIMER_FONTS[Math.floor(Math.random() * TIMER_FONTS.length)]!);
 
   const scrambleRef = useRef(scramble);
   useLayoutEffect(() => {
@@ -267,6 +281,8 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     analysis.saved,
   );
 
+  const latest = useLatestAnalysis(store, solves.at(-1)?.id, analysis.saved);
+
   const openStats = (measure: Measure, which: "current" | "best") => {
     const round = findRound(stats, measure, which);
     if (round && claimTimer()) setDialog({ type: "stats", measure, start: round.start });
@@ -286,18 +302,9 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       : null;
   const hidden = settings.hideAll && timer.phase === "solving";
   const facelets = useMemo(() => netFacelets(scramble), [scramble]);
-  const font = settings.font === "random" ? randomFont : settings.font;
 
   const vars = {
-    "--font": settings.cFont,
-    "--bg": settings.cBg,
-    "--board": settings.cBoard,
-    "--button": settings.cButton,
-    "--link": settings.cLink,
-    "--pb": settings.cPb,
-    ...Object.fromEntries(settings.cTimer.map((c, i) => [`--t${i + 1}`, c])),
     "--timer-size": String(settings.timerSize),
-    "--timer-font": font === "normal" ? "Arial" : font,
   } as CSSProperties;
   const hide: CSSProperties | undefined = hidden ? { visibility: "hidden" } : undefined;
 
@@ -387,7 +394,11 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         }
         inspectionIcon={settings.useIns !== "n" && settings.showIns}
         onAverage={(kind) => openStats(kind, "current")}
-      />
+      >
+        {latest && timer.phase === "idle" && (
+          <Splits record={latest} algorithms={analysis.algorithms} onOpen={() => openSolve(solves.length - 1)} />
+        )}
+      </TimeDisplay>
       <div className="cm-net cm-board" style={hide}>
         {cameraPanel && (
           <CameraPanel

@@ -1,3 +1,4 @@
+import type { ReactNode } from "react";
 import type { Settings } from "../settings/settings";
 
 type Average = { kind: "ao5" | "ao12"; text: string };
@@ -24,6 +25,7 @@ export function TimeDisplay(props: {
   averages: Average[];
   inspectionIcon: boolean;
   onAverage: (kind: Average["kind"]) => void;
+  children?: ReactNode;
 }) {
   const { diff } = props;
   const color =
@@ -69,6 +71,7 @@ export function TimeDisplay(props: {
           </div>
         )}
       </div>
+      {props.children}
     </main>
   );
 }

@@ -249,6 +249,12 @@ describe("showCube", () => {
     expect(players[0]!.calls).toEqual(["add R cancel false", "add U cancel false"]);
   });
 
+  it("looks at the front face from straight ahead and down onto the top, as the solver sees the cube", async () => {
+    createBrowserPlatform().showCube(document.createElement("div"));
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+    expect(players[0]).toMatchObject({ cameraLongitude: 0, cameraLatitude: 35 });
+  });
+
   it("draws the cube's body solid black, leaving the stickers alone", async () => {
     createBrowserPlatform().showCube(document.createElement("div"));
     await vi.waitFor(() => expect(parts.body.opacity).toBe(1));

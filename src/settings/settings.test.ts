@@ -1,4 +1,4 @@
-import { DEFAULTS, OPTION_TABS, settingsFrom, themeColors } from "./settings";
+import { DEFAULTS, OPTION_TABS, settingsFrom } from "./settings";
 
 describe("settings", () => {
   it("starts from the user's cstimer defaults", () => {
@@ -10,7 +10,6 @@ describe("settings", () => {
       voice: "male",
       timerSize: 20,
       holdTime: "0.3",
-      font: "lcd",
       scrSize: 15,
     });
   });
@@ -21,19 +20,13 @@ describe("settings", () => {
       timerSize: 35,
       scrSize: 500,
       voice: "robot",
-      cBg: "#123456",
-      cFont: "red",
-      cTimer: ["#000000"],
       extra: 1,
     };
     const s = settingsFrom(saved);
     expect(s.useMilli).toBe(true);
     expect(s.timerSize).toBe(35);
-    expect(s.cBg).toBe("#123456");
     expect(s.scrSize).toBe(DEFAULTS.scrSize);
     expect(s.voice).toBe(DEFAULTS.voice);
-    expect(s.cFont).toBe(DEFAULTS.cFont);
-    expect(s.cTimer).toEqual(DEFAULTS.cTimer);
     expect(s).not.toHaveProperty("extra");
   });
 
@@ -54,15 +47,7 @@ describe("settings", () => {
     const keys = OPTION_TABS.flatMap((t) => t.rows.map((r) => r.key));
     expect(new Set([...keys, "camera"])).toEqual(new Set(Object.keys(DEFAULTS)));
     expect(keys).not.toContain("camera");
-    expect(OPTION_TABS.map((t) => t.tab)).toEqual([
-      "global",
-      "display",
-      "color",
-      "timer",
-      "scramble",
-      "statistics",
-      "video",
-    ]);
+    expect(OPTION_TABS.map((t) => t.tab)).toEqual(["global", "display", "timer", "scramble", "statistics", "video"]);
   });
 
   it("caps saved video at 5 GB unless set to a whole number of GB from 1 to 10,000", () => {
@@ -72,14 +57,15 @@ describe("settings", () => {
     expect(settingsFrom({ videoCapGb: 2.5 }).videoCapGb).toBe(5);
   });
 
-  it("takes theme colours from cstimer's palette table", () => {
-    expect(themeColors(0)).toEqual({
+  it("drops the cstimer colours, theme and timer font a saved settings object still holds", () => {
+    const s = settingsFrom({
+      theme: "3",
+      cBg: "#123456",
       cFont: "#000000",
-      cBg: "#eeffcc",
-      cBoard: "#ffdddd",
-      cButton: "#ffbbbb",
-      cLink: "#0000ff",
+      cTimer: ["#ff0000"],
+      font: "lcd3",
+      cPb: "#ff4400",
     });
-    expect(themeColors(3).cBg).toBe("#000000");
+    for (const key of ["theme", "cBg", "cFont", "cTimer", "font", "cPb"]) expect(s).not.toHaveProperty(key);
   });
 });
