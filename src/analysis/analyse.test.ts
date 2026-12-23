@@ -3,6 +3,7 @@ import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, parseMoves, recentre } from "../cube/moves";
 import { CAMERA, heldPose, turnsOfMove } from "../tracking/naming";
 import { simulateReadings, turnsByCentre } from "../tracking/simulate";
+import type { Ending } from "../tracking/ending";
 import { packClip, unpackClip, type Reading } from "../tracking/readings";
 
 const SUNE = "R U R' U R U2 R'";
@@ -21,10 +22,10 @@ function solveReadings(scramble: string, solution: string, until?: number): Read
   return simulateReadings({ ...options, end: until ?? (turns.at(-1)?.at ?? 0) + 1000 }).map((r) => ({ ...r, pose }));
 }
 
-function analyse(readings: readonly Reading[], start: number, scramble = SCRAMBLE) {
+function analyse(readings: readonly Reading[], start: number, scramble = SCRAMBLE, ending: Ending = "solved") {
   const analysis = startAnalysis(scramble, KIT);
   for (const reading of readings) analysis.push(reading);
-  return analysis.finish(start);
+  return analysis.finish(start, ending);
 }
 
 describe("startAnalysis", () => {
@@ -88,6 +89,27 @@ describe("startAnalysis", () => {
     expect(scrambleToFacelets(result.found.start!)).toBe(scrambleToFacelets(SCRAMBLE));
     expect(result.found.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
     expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
+  });
+
+  it("names the steps that were finished when a solve stops before the PLL, and keeps its moves", () => {
+    const made = `${SUNE} U R U R'`;
+    const result = analyse(solveReadings(SCRAMBLE, made), 800, SCRAMBLE, "DNF");
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.found.outcome).toBe("full");
+    expect(result.found.moves.map((m) => m.move).join(" ")).toBe(made);
+    expect(result.found.steps.at(-1)).toMatchObject({ name: "oll", case: "OLL 27" });
+  });
+
+  it("counts the PLL as done when only the last turn is missing", () => {
+    const scramble = `U' ${SCRAMBLE}`;
+    const result = analyse(solveReadings(scramble, SOLUTION), 800, scramble, "+2");
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.found.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
+    expect(result.found.steps.at(-1)).toMatchObject({
+      name: "pll",
+      case: "PLL T",
+      end: result.found.moves.at(-1)!.at,
+    });
   });
 
   it("says the cube was not seen when no reading came", () => {

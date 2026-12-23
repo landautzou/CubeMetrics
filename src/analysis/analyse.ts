@@ -1,12 +1,12 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { applyMoves, type Face, type Move } from "../cube/moves";
+import { FACE_ORDER, applyMoves, recentre, type Face, type Move } from "../cube/moves";
 import type { MoveEvent, StepRecord } from "../storage/solveStore";
 import { stepCases } from "../tracking/cases";
 import { followHolds, holdMoves, nameMoves } from "../tracking/naming";
 import { packClip, type PackedClip, type Reading } from "../tracking/readings";
 import { streamTurns } from "../tracking/reconstruct";
-import { cfopSteps } from "../tracking/steps";
-import { judgeEnding } from "../tracking/ending";
+import { cfopSteps, type TimedMove } from "../tracking/steps";
+import { judgeEnding, type Ending } from "../tracking/ending";
 import type { Habits } from "./habits";
 
 export interface AnalysisKit {
@@ -33,9 +33,17 @@ export const NO_TURN = "No turn was seen before the timer stopped.";
 const isRotation = (move: string) => "xyz".includes(move[0]!);
 const SOLVED = scrambleToFacelets("");
 
+const TURNS = FACE_ORDER.flatMap((face) => [face, `${face}2`, `${face}'`] as Move[]);
+
+function withLastTurn(scramble: string, hold: readonly Move[], moves: readonly TimedMove[]): readonly TimedMove[] {
+  const state = applyMoves(scrambleToFacelets(scramble), [...hold, ...moves.map((m) => m.move)]);
+  const last = TURNS.find((turn) => recentre(applyMoves(state, [turn])) === SOLVED);
+  return last === undefined ? moves : [...moves, { move: last, at: moves.at(-1)!.at }];
+}
+
 export function startAnalysis(scramble: string, kit: AnalysisKit) {
   const readings: Reading[] = [];
-  const turns = streamTurns(scramble, { expectSolved: true, anyStart: true });
+  const turns = streamTurns(scramble, { anyStart: true });
   const holds = followHolds(kit.habits.camera);
 
   return {
@@ -46,14 +54,14 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
       holds.push(reading);
     },
     ending: (stop: number) => judgeEnding(readings, stop, scramble, turns.sofar()),
-    finish(start: number): Analysed {
+    finish(start: number, ending: Ending): Analysed {
       if (readings.length === 0) return { ok: false, reason: NOT_SEEN, clip: null };
       const failed = (reason: string): Analysed => ({
         ok: false,
         reason,
         clip: packClip("readings", scramble, readings),
       });
-      const found = turns.finish();
+      const found = turns.finish({ ending });
       if (found.outcome.kind === "noFit") return failed(NO_FIT);
       const until = found.outcome.kind === "partial" ? found.outcome.until : Infinity;
       const named = nameMoves(found.turns, readings, {
@@ -68,7 +76,8 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
         .map(({ move, at }) => ({ move, at: Math.round(at - start) }));
       if (!moves.some((m) => !isRotation(m.move))) return failed(NO_TURN);
       const from = found.start ?? scramble;
-      const steps = cfopSteps(from, moves, { start: 0, startHold: hold });
+      const counted = ending === "+2" ? withLastTurn(from, hold, moves) : moves;
+      const steps = cfopSteps(from, counted, { start: 0, startHold: hold });
       return {
         ok: true,
         found: {
@@ -77,7 +86,7 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
           hold,
           ...(found.start === undefined ? {} : { start: found.start }),
           moves: moves satisfies MoveEvent[],
-          steps: steps ? stepCases(from, moves, steps, hold) : [],
+          steps: steps ? stepCases(from, counted, steps, hold) : [],
         },
       };
     },
