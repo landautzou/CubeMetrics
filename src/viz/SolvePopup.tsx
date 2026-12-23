@@ -5,6 +5,14 @@ import { Analysis, type AnalysisProps } from "./Analysis";
 
 export type PopupReview = Omit<AnalysisProps, "scramble">;
 
+const selectAll = (e: { currentTarget: HTMLInputElement }) => e.currentTarget.select();
+
+function Copyable(props: { label: string; value: string }) {
+  return (
+    <input type="text" readOnly value={props.value} aria-label={props.label} onClick={selectAll} onFocus={selectAll} />
+  );
+}
+
 export interface PopupVideo {
   size: string | null;
   canAttach: boolean;
@@ -66,9 +74,15 @@ export function SolvePopup(props: {
   const date = formatDate(solve.date);
   const algUrl = `https://alg.cubing.net/?setup=${encodeURIComponent(solve.scramble)}`;
   const { review } = props;
+  const reconstruction =
+    review?.record && review.record.moves.length > 0
+      ? [...review.record.hold, ...review.record.moves.map((m) => m.move)].join(" ")
+      : null;
   const reviewed =
     review !== null &&
-    (review.video !== null || (review.record !== null && review.record.moves.length + review.record.steps.length > 0));
+    (review.video !== null ||
+      (review.record !== null &&
+        (review.record.outcome === "failed" || review.record.moves.length + review.record.steps.length > 0)));
   return (
     <div
       className={`cm-dialog cm-dialog-solve${reviewed ? " cm-dialog-review" : ""}`}
@@ -138,13 +152,21 @@ export function SolvePopup(props: {
                 </a>
               </td>
               <td>
-                <input type="text" readOnly value={solve.scramble} aria-label="Scramble" />
+                <Copyable label="Scramble" value={solve.scramble} />
               </td>
             </tr>
+            {reconstruction !== null && (
+              <tr>
+                <td>Reconstruction</td>
+                <td>
+                  <Copyable label="Reconstruction" value={reconstruction} />
+                </td>
+              </tr>
+            )}
             <tr>
               <td>Date</td>
               <td>
-                <input type="text" readOnly value={date} aria-label="Date" />
+                <Copyable label="Date" value={date} />
               </td>
             </tr>
             <tr>

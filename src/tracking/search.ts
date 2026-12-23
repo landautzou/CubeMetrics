@@ -15,7 +15,7 @@ export interface SearchSettings {
   sameFaceCost: number;
 }
 
-export const SETTINGS: SearchSettings = { beam: 400, wrongFace: 0.4, trust: 0.4, turnCost: 6, sameFaceCost: 2 };
+export const SETTINGS: SearchSettings = { beam: 800, wrongFace: 0.4, trust: 0.4, turnCost: 6, sameFaceCost: 2 };
 
 export interface SearchStep {
   at: number;

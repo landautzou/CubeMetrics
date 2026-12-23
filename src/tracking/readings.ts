@@ -25,7 +25,7 @@ function decode(base64: string): Uint8Array {
   return bytes;
 }
 
-function isRecorded(raw: unknown): raw is {
+export interface PackedClip {
   name: string;
   scramble: string;
   startHold: string;
@@ -33,7 +33,29 @@ function isRecorded(raw: unknown): raw is {
   endsSolved: boolean;
   at: number[];
   data: string;
-} {
+}
+
+function encode(bytes: Uint8Array): string {
+  let text = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) text += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(text);
+}
+
+const byte = (v: number) => Math.min(255, Math.max(0, Math.round(v)));
+
+export function packClip(name: string, scramble: string, readings: readonly Reading[]): PackedClip {
+  const kept = readings.filter((r, i) => i === 0 || r.at > readings[i - 1]!.at);
+  const bytes = new Uint8Array(kept.length * FRAME_VALUES);
+  kept.forEach((r, i) => {
+    const frame = bytes.subarray(i * FRAME_VALUES, (i + 1) * FRAME_VALUES);
+    r.present.forEach((v, j) => (frame[j] = byte(v * 255)));
+    r.stickers.forEach((v, j) => (frame[6 + j] = byte(v * 255)));
+    r.pose.forEach((v, j) => (frame[384 + j] = byte((v + 1) * 127.5)));
+  });
+  return { name, scramble, startHold: "", moves: "", endsSolved: true, at: kept.map((r) => r.at), data: encode(bytes) };
+}
+
+function isRecorded(raw: unknown): raw is PackedClip {
   if (typeof raw !== "object" || raw === null) return false;
   const r = raw as Record<string, unknown>;
   return (

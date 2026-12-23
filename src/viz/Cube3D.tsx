@@ -8,7 +8,7 @@ export interface Demo {
   alg: string;
 }
 
-const ANIMATE_UP_TO = 3;
+const ANIMATE_UP_TO = 12;
 
 const continues = (shown: readonly string[], moves: readonly string[]) =>
   moves.length > shown.length &&

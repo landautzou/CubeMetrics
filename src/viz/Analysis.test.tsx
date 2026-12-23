@@ -28,6 +28,8 @@ const record = (
   outcome: "full",
   colour: "U",
   hold: [],
+  reason: null,
+  read: null,
   moves: options.moves ?? [],
   steps,
 });
@@ -277,15 +279,36 @@ describe("the solve's cube", () => {
     fireEvent.timeUpdate(video!);
     video!.currentTime = 0.5 + 9;
     fireEvent.timeUpdate(video!);
-    expect(calls).toEqual(["jump F2 D L' x2", "turn D", `jump F2 D L' x2 D R U' R' ${SUNE}`]);
+    expect(calls).toEqual(["jump F2 D L' x2", "turn D", ...`R U' R' ${SUNE}`.split(" ").map((m) => `turn ${m}`)]);
   });
 
-  it("makes the cube bigger in place of the video, and back", () => {
+  it("hides the video with its own button, and shows it again", () => {
     const { video } = solveCube();
-    fireEvent.click(screen.getByRole("button", { name: "Bigger cube" }));
+    expect(screen.queryByRole("button", { name: "Bigger cube" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide video" }));
     expect(video).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Smaller cube" }));
+    expect(screen.getByRole("img", { name: "Solve cube" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show video" }));
     expect(video).toBeVisible();
+  });
+
+  it("hides the cube with its own button, keeps it playing, and shows it where the solve is", () => {
+    const { calls, video } = solveCube();
+    fireEvent.click(screen.getByRole("button", { name: "Hide cube" }));
+    expect(screen.queryByRole("img", { name: "Solve cube" })).toBeNull();
+    expect(video).toBeVisible();
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+    video!.currentTime = 0.5 + 0.45;
+    fireEvent.timeUpdate(video!);
+    fireEvent.click(screen.getByRole("button", { name: "Show cube" }));
+    expect(screen.getByRole("img", { name: "Solve cube" })).toBeVisible();
+    expect(calls.at(-1)).toBe("jump F2 D L' x2 D");
+  });
+
+  it("offers no Hide video button when the solve has no video", () => {
+    show(record(4, [step("cross", 0, 400, 2000)], { moves: [{ move: "D", at: 450 }] }));
+    expect(screen.getByRole("button", { name: "Hide cube" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hide video" })).toBeNull();
   });
 
   it("plays the solve from the start of a step when its row is picked", () => {
@@ -344,5 +367,56 @@ describe("the solve's cube", () => {
   it("puts no cube in the step rows", () => {
     solveCube({ algorithms: new Map([["OLL 27", SUNE]]) });
     for (const row of rows()) expect(within(row).queryByRole("img")).toBeNull();
+  });
+});
+
+describe("a solve that could not be analysed", () => {
+  const failed = (read: AnalysisRecord["read"]): AnalysisRecord => ({
+    ...record(9, []),
+    ms: 10_000,
+    outcome: "failed",
+    reason: "The cube was not seen during the solve.",
+    read,
+  });
+
+  it("says why, and how much the camera gave", () => {
+    show(failed({ seconds: 10, frames: 300, read: 300, seen: 12, longestGapMs: 40 }), [], { onReadings: null });
+    const note = screen.getByRole("status", { name: "Not analysed" });
+    expect(note).toHaveTextContent("The cube was not seen during the solve.");
+    expect(note).toHaveTextContent(
+      "The camera gave 300 frames in 10.0 s (30 a second). The reader read 300 of them and saw the cube in 12.",
+    );
+    expect(note).toHaveTextContent("The cube was out of view or too small");
+    expect(within(note).queryByRole("button", { name: "Download readings" })).toBeNull();
+  });
+
+  it("blames a slow camera when frames were few, and a stall when frames stopped", () => {
+    show(failed({ seconds: 10, frames: 150, read: 150, seen: 150, longestGapMs: 1200 }), [], { onReadings: null });
+    const note = screen.getByRole("status", { name: "Not analysed" });
+    expect(note).toHaveTextContent("fewer than 25 frames a second");
+    expect(note).toHaveTextContent("The camera stopped for 1.2 s");
+    expect(note).not.toHaveTextContent("out of view");
+  });
+
+  it("says the reader skipped frames on a busy computer, not that the cube was out of view", () => {
+    show(failed({ seconds: 10, frames: 600, read: 290, seen: 285, longestGapMs: 30 }), [], { onReadings: null });
+    const note = screen.getByRole("status", { name: "Not analysed" });
+    expect(note).toHaveTextContent("The reader read 290 of them and saw the cube in 285.");
+    expect(note).toHaveTextContent("The reader skipped 310 of the camera's frames because the computer was busy");
+    expect(note).not.toHaveTextContent("out of view");
+  });
+
+  it("offers the readings to download", () => {
+    const onReadings = vi.fn<() => void>();
+    show(failed({ seconds: 10, frames: 600, read: 600, seen: 590, longestGapMs: 20 }), [], { onReadings });
+    fireEvent.click(screen.getByRole("button", { name: "Download readings" }));
+    expect(onReadings).toHaveBeenCalledOnce();
+  });
+
+  it("still says why for a failure saved before the counts were kept", () => {
+    show(failed(null), [], { onReadings: null });
+    expect(screen.getByRole("status", { name: "Not analysed" })).toHaveTextContent(
+      "The cube was not seen during the solve.",
+    );
   });
 });

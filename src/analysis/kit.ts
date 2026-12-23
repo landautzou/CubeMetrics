@@ -14,6 +14,7 @@ export interface KitState {
   algorithms: Algorithms | null;
   habits: Habits | null;
   timing: Timing | null;
+  site: readonly KitPart[];
 }
 
 export const KIT_PARTS: readonly { part: KitPart; label: string; accept: string }[] = [
@@ -23,9 +24,19 @@ export const KIT_PARTS: readonly { part: KitPart; label: string; accept: string 
   { part: "habits", label: "Habits file (habits.json)", accept: ".json,application/json" },
 ];
 
-export const EMPTY_KIT: KitState = { reader: false, detector: false, algorithms: null, habits: null, timing: null };
+export const EMPTY_KIT: KitState = {
+  reader: false,
+  detector: false,
+  algorithms: null,
+  habits: null,
+  timing: null,
+  site: [],
+};
 
-export const kitReady = (kit: KitState) => kit.reader && kit.detector && kit.algorithms !== null && kit.habits !== null;
+export const SITE_PARTS = ["reader", "detector", "habits"] as const;
+export type SitePart = (typeof SITE_PARTS)[number];
+
+export const kitReady = (kit: KitState) => kit.reader && kit.detector && kit.habits !== null;
 
 const WANTED = {
   habits: "a habits file. Write one with: node clips/training/labels.mjs habits clips/readings/trained",

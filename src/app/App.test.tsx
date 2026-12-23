@@ -5,6 +5,8 @@ import type { AnalysisPlatform, Platform } from "../platform/browser";
 import type { FromSearch } from "../analysis/protocol";
 import type { FromReader } from "../reading/protocol";
 import { CAMERA } from "../tracking/naming";
+import { unpackClip } from "../tracking/readings";
+import solve2at60 from "../fixtures/readings/solve-2-60.json";
 import { formatDate } from "../stats/format";
 import { memorySolveStore } from "../storage/memorySolveStore";
 
@@ -326,6 +328,8 @@ describe("menu", () => {
         stop: () => {},
       }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+
+      siteFile: async () => null,
       watchFrames: () => () => {},
     };
     await setup({ analysis });
@@ -645,6 +649,8 @@ describe("solve analysis", () => {
     outcome: "full" as const,
     colour: "U" as const,
     hold: [],
+    reason: null,
+    read: null,
     moves: [
       { move: "R", at: 400 },
       { move: "U", at: first },
@@ -705,6 +711,8 @@ describe("solve analysis", () => {
       },
       startReader: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+
+      siteFile: async () => null,
       watchFrames: () => () => {},
     };
     await setup({ solveStore, analysis });
@@ -919,6 +927,8 @@ describe("camera panel", () => {
         listen: (listener) => void (heard.search = listener),
         stop: () => {},
       }),
+
+      siteFile: async () => null,
       watchFrames: () => () => {},
     };
     const cube: string[] = [];
@@ -949,28 +959,38 @@ describe("camera panel", () => {
     await act(async () => {});
     act(() => heard.reader({ type: "finished" }));
     act(() =>
-      heard.search({ type: "analysed", result: { ok: false, reason: "The cube was not seen during the solve." } }),
+      heard.search({
+        type: "analysed",
+        result: { ok: false, reason: "The cube was not seen during the solve.", clip: null },
+      }),
     );
-    expect(live()).toBeNull();
+    await waitFor(() => expect(live()).toBeNull());
     expect(cube.at(-1)).toBe("stop");
     expect(screen.getByTestId("cube-net")).toBeInTheDocument();
   });
 
-  it("fills in a solve's open window once its analysis is saved", async () => {
-    const kept: Record<string, string> = {
-      reader: "reader bytes",
-      detector: "detector bytes",
-      habits: JSON.stringify({ uses: ["R"], camera: CAMERA }),
-      algorithms: JSON.stringify({ sets: [] }),
-    };
+  const KIT: Record<string, string> = {
+    reader: "reader bytes",
+    detector: "detector bytes",
+    habits: JSON.stringify({ uses: ["R"], camera: CAMERA }),
+    algorithms: JSON.stringify({ sets: [] }),
+  };
+
+  function fakeAnalysis(kept: Record<string, string> = KIT, site: Record<string, string> = {}) {
     const heard: { reader: (message: FromReader) => void; search: (message: FromSearch) => void } = {
       reader: () => {},
       search: () => {},
     };
     const posted: string[] = [];
+    const written = new Map<string, Blob>();
+    const frames: { seen: (frame: VideoFrame, at: number, arrivedAt: number) => void } = { seen: () => {} };
     const analysis: AnalysisPlatform = {
       problem: null,
-      files: { read: async (file) => (kept[file] ? new Blob([kept[file]]) : null), write: async () => {} },
+      files: {
+        read: async (file) => (kept[file] ? new Blob([kept[file]]) : null),
+        write: async (file, data) => void written.set(file, data),
+      },
+      siteFile: async (file) => (site[file] ? new Blob([site[file]]) : null),
       startReader: () => ({
         post: (message) => void posted.push(`reader ${message.type}`),
         listen: (listener) => void (heard.reader = listener),
@@ -981,23 +1001,36 @@ describe("camera panel", () => {
         listen: (listener) => void (heard.search = listener),
         stop: () => {},
       }),
-      watchFrames: () => () => {},
+      watchFrames: (_, seen) => {
+        frames.seen = seen;
+        return () => {};
+      },
     };
-    const { key } = await setup({ ...camera(fakeStream().stream), analysis });
+    return { analysis, heard, posted, written, frames };
+  }
+
+  async function analysedSolve() {
+    const { analysis, heard, posted } = fakeAnalysis();
+    const ready = await setup({ ...camera(fakeStream().stream), analysis });
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
     act(() => heard.reader({ type: "ready", adapter: "test" }));
-    key("keyDown", 1_000);
-    key("keyUp", 1_600);
-    key("keyDown", 9_600);
-    key("keyUp", 9_700);
+    ready.key("keyDown", 1_000);
+    ready.key("keyUp", 1_600);
+    ready.key("keyDown", 9_600);
+    ready.key("keyUp", 9_700);
     await act(async () => {});
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === "1")!);
     const popup = screen.getByRole("dialog", { name: "Solves No. 1" });
     await act(async () => {});
-    expect(within(popup).queryByRole("list", { name: "Steps" })).toBeNull();
     act(() => heard.reader({ type: "finished" }));
+    return { ...ready, heard, popup };
+  }
+
+  it("fills in a solve's open window once its analysis is saved", async () => {
+    const { heard, popup } = await analysedSolve();
+    expect(within(popup).queryByRole("list", { name: "Steps" })).toBeNull();
     const step = { name: "cross" as const, start: 0, first: 500, end: 2_000, case: null, whole: null };
     act(() =>
       heard.search({
@@ -1009,6 +1042,140 @@ describe("camera panel", () => {
       }),
     );
     expect(await within(popup).findByRole("list", { name: "Steps" })).toBeInTheDocument();
+  });
+
+  it("uses the models and habits that come with the site when none are kept, so solves are read at once", async () => {
+    const { reader, detector, habits } = KIT;
+    const { analysis, posted } = fakeAnalysis({}, { reader: reader!, detector: detector!, habits: habits! });
+    await setup({ ...camera(fakeStream().stream), analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+  });
+
+  it("checks the camera from setup and learns where it looks from two seconds of the usual hold", async () => {
+    const { analysis, heard, posted, written, frames } = fakeAnalysis();
+    await setup({ ...camera(fakeStream().stream), analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    expect(dialog).toHaveTextContent("Hold the cube white on top, green facing you");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
+    expect(dialog).toHaveTextContent("Looking for 2 seconds");
+    const times = Array.from({ length: 121 }, (_, i) => (i * 1000) / 60);
+    act(() => times.forEach((at) => frames.seen({ close: () => {} } as VideoFrame, at, at)));
+    expect(posted.filter((m) => m === "reader frame")).toHaveLength(121);
+    expect(posted.at(-1)).toBe("reader finish");
+    const held = unpackClip(solve2at60).readings.filter((r) => r.at < 2000);
+    const box = { cx: 640, cy: 400, size: 300 };
+    act(() => {
+      heard.reader({
+        type: "readings",
+        readings: held,
+        boxes: times.map(() => box),
+        size: { width: 1280, height: 720 },
+        lag: 0,
+        gpuMs: 1,
+      });
+      heard.reader({ type: "finished" });
+    });
+    expect(await within(dialog).findByText("The camera gives 60 frames a second.")).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("Camera position learned from this hold");
+    await waitFor(() => expect(written.has("habits")).toBe(true));
+    const habits = JSON.parse(await written.get("habits")!.text());
+    expect(habits.uses).toEqual(["R"]);
+    expect(habits.camera.matrix).not.toEqual(CAMERA.matrix);
+  });
+
+  async function readyToCheck() {
+    const fake = fakeAnalysis();
+    const ready = await setup({ ...camera(fakeStream().stream), analysis: fake.analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(fake.posted).toContain("reader start"));
+    act(() => fake.heard.reader({ type: "ready", adapter: "test" }));
+    return { ...fake, ...ready };
+  }
+
+  function checkCamera() {
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
+    return dialog;
+  }
+
+  it("checks the camera after a solve has been analysed", async () => {
+    const { heard, popup } = await analysedSolve();
+    act(() =>
+      heard.search({
+        type: "analysed",
+        result: { ok: true, found: { outcome: "full", colour: "D", hold: [], moves: [], steps: [] } },
+      }),
+    );
+    await waitFor(() => expect(within(popup).queryByRole("status", { name: "Not analysed" })).toBeNull());
+    fireEvent.click(within(popup).getAllByRole("button", { name: "OK" }).at(-1)!);
+    expect(checkCamera()).toHaveTextContent("Looking for 2 seconds");
+  });
+
+  it("waits for a cancelled start's frames to be read before checking the camera", async () => {
+    const { heard, posted, frames, key } = await readyToCheck();
+    key("keyDown", 1_000);
+    act(() => frames.seen({ close: () => {} } as VideoFrame, 1_000, 1_000));
+    key("keyUp", 1_050);
+    expect(posted.at(-1)).toBe("reader finish");
+    const dialog = checkCamera();
+    expect(dialog).toHaveTextContent("Wait for the last solve's analysis to finish.");
+    expect(dialog).not.toHaveTextContent("Looking for 2 seconds");
+    act(() => heard.reader({ type: "finished" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
+    expect(dialog).toHaveTextContent("Looking for 2 seconds");
+  });
+
+  it("ends a camera check whose camera sends nothing, and says so", async () => {
+    const { heard, posted } = await readyToCheck();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      const dialog = checkCamera();
+      act(() => void vi.advanceTimersByTime(4_000));
+      expect(posted.at(-1)).toBe("reader finish");
+      act(() => heard.reader({ type: "finished" }));
+      expect(dialog).toHaveTextContent("The camera gave no pictures.");
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("drops a camera check when the reader fails, and says a solve started during a check is not analysed", async () => {
+    const { heard, key } = await readyToCheck();
+    const dialog = checkCamera();
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    key("keyDown", 1_000);
+    expect(await screen.findByText(/camera check is still running, so this solve is not analysed/)).toBeInTheDocument();
+    key("keyUp", 1_050);
+    act(() => heard.reader({ type: "failed", reason: "The graphics card was lost." }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    expect(screen.getByRole("dialog", { name: "Solve analysis" })).not.toHaveTextContent("Looking for 2 seconds");
+  });
+
+  it("keeps a failed solve's readings and offers them from its window", async () => {
+    const { heard, popup, deps } = await analysedSolve();
+    const clip = { name: "readings", scramble: "R U", startHold: "", moves: "", endsSolved: true, at: [1], data: "AA" };
+    act(() =>
+      heard.search({ type: "analysed", result: { ok: false, reason: "The turns could not be worked out.", clip } }),
+    );
+    const note = await within(popup).findByRole("status", { name: "Not analysed" });
+    expect(note).toHaveTextContent("The turns could not be worked out.");
+    fireEvent.click(await within(note).findByRole("button", { name: "Download readings" }));
+    await waitFor(() => expect(deps.download).toHaveBeenCalled());
+    const [name, content] = vi.mocked(deps.download).mock.calls.at(-1)!;
+    expect(name).toBe("cubemetrics_solve1_readings.json");
+    expect(JSON.parse(await (content as Blob).text())).toEqual({ ...clip, name: "solve-1" });
   });
 
   const uploadVideo = (name: string) => {
@@ -1238,6 +1405,8 @@ describe("solve storage", () => {
       outcome: "none",
       colour: null,
       hold: [],
+      reason: null,
+      read: null,
       moves: [],
       steps: [],
     });

@@ -3,7 +3,7 @@ import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, parseMoves, recentre } from "../cube/moves";
 import { CAMERA, heldPose, turnsOfMove } from "../tracking/naming";
 import { simulateReadings, turnsByCentre } from "../tracking/simulate";
-import type { Reading } from "../tracking/readings";
+import { packClip, unpackClip, type Reading } from "../tracking/readings";
 
 const SUNE = "R U R' U R U2 R'";
 const T_PERM = "R U R' U' R' F R2 U' R' U' R U R' F'";
@@ -83,11 +83,14 @@ describe("startAnalysis", () => {
   });
 
   it("says the cube was not seen when no reading came", () => {
-    expect(analyse([], 0)).toEqual({ ok: false, reason: expect.stringMatching(/cube was not seen/) });
+    expect(analyse([], 0)).toEqual({ ok: false, reason: expect.stringMatching(/cube was not seen/), clip: null });
   });
 
   it("says no turn was seen when the timer stopped before the first turn", () => {
     const still = solveReadings(SCRAMBLE, "", 2000);
-    expect(analyse(still, 500)).toEqual({ ok: false, reason: expect.stringMatching(/No turn/) });
+    const result = analyse(still, 500);
+    expect(result).toMatchObject({ ok: false, reason: expect.stringMatching(/No turn/) });
+    if (result.ok || !result.clip) throw new Error("the readings were not handed back");
+    expect(unpackClip(result.clip).readings).toEqual(unpackClip(packClip("x", "", still)).readings);
   });
 });

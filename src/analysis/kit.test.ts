@@ -53,10 +53,12 @@ describe("kitReady", () => {
     algorithms: { byCase: new Map(), all: [] },
     habits: HABITS,
     timing: null,
+    site: [],
   };
 
-  it("is ready once both models, the list and the habits are kept", () => {
+  it("is ready once both models and the habits are in, with or without the J Perm list", () => {
     expect(kitReady(kit)).toBe(true);
+    expect(kitReady({ ...kit, algorithms: null })).toBe(true);
     expect(kitReady({ ...kit, detector: false })).toBe(false);
     expect(kitReady({ ...kit, habits: null })).toBe(false);
   });

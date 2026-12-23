@@ -1,5 +1,6 @@
 import {
   CAMERA,
+  cameraFromHold,
   firstTurn,
   followHolds,
   learnCamera,
@@ -142,6 +143,42 @@ describe("learnCamera", () => {
     const camera = learnCamera(knownReadings, knownTurns, parseMoves(known));
     const [turns, readings] = simulateMoves("y R x U", { pauseMs: 400, camera: tilted });
     expect(nameMoves(turns, readings, { camera }).map((m) => m.move)).toEqual(parseMoves("y R x U"));
+  });
+});
+
+describe("cameraFromHold", () => {
+  const degreesBetween = (a: readonly number[], b: readonly number[]) => {
+    const trace = [0, 1, 2].reduce(
+      (sum, i) => sum + [0, 1, 2].reduce((t, k) => t + a[3 * k + i]! * b[3 * k + i]!, 0),
+      0,
+    );
+    return (Math.acos(Math.min(1, Math.max(-1, (trace - 1) / 2))) * 180) / Math.PI;
+  };
+  const held = unpackClip(solve2at60).readings.filter((r) => r.at < 2000);
+
+  it("learns where the camera looks from two seconds of the cube held white on top, green facing the solver", () => {
+    const learned = cameraFromHold(held, 0);
+    const matrix = learned.ok ? learned.camera.matrix : [];
+    expect(degreesBetween(matrix, camera60.matrix)).toBeLessThan(15);
+  });
+
+  it("asks for a longer hold when too few readings show the cube's turn", () => {
+    expect(cameraFromHold(held.slice(0, 20), 0)).toEqual({ ok: false, why: "short" });
+  });
+
+  it("refuses a hold that moves", () => {
+    const [, readings] = simulateMoves("y R x U z y'", { pauseMs: 400, camera: camera60 as Camera });
+    expect(cameraFromHold(readings, 0)).toEqual({ ok: false, why: "moving" });
+  });
+
+  it("refuses the cube held with green toward the camera, which would mirror every turn", () => {
+    const [green, blue] = [2, 5];
+    const turned = held.map((r) => {
+      const present = Float32Array.from(r.present);
+      [present[green], present[blue]] = [r.present[blue]!, r.present[green]!];
+      return { ...r, present };
+    });
+    expect(cameraFromHold(turned, 0)).toEqual({ ok: false, why: "turned" });
   });
 });
 

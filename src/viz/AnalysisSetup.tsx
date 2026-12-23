@@ -1,23 +1,29 @@
+import type { Finding } from "../analysis/cameraCheck";
 import type { KitPart } from "../analysis/kit";
 
 export interface SetupPart {
   part: KitPart;
   label: string;
   accept: string;
-  kept: boolean;
+  from: "kept" | "site" | null;
 }
+
+const FROM = { kept: "kept", site: "from this site" } as const;
 
 export function AnalysisSetup(props: {
   problem: string | null;
   parts: SetupPart[];
   timing: { keepsUp: boolean; text: string } | "timing" | null;
   canTime: boolean;
+  check: Finding[] | "looking" | null;
+  canCheck: boolean;
   note: string | null;
   onPick: (part: KitPart, file: File) => void;
   onTime: () => void;
+  onCheck: () => void;
   onClose: () => void;
 }) {
-  const { problem, timing } = props;
+  const { problem, timing, check } = props;
   return (
     <div className="cm-dialog cm-dialog-option" role="dialog" aria-modal="true" aria-label="Solve analysis">
       <div className="cm-title">Solve analysis</div>
@@ -25,17 +31,18 @@ export function AnalysisSetup(props: {
         <table className="cm-opttable">
           <tbody>
             <tr>
-              <th>Files, picked once and kept in this browser</th>
+              <th>Files: this site's own are used; pick your own only to replace them</th>
             </tr>
             {problem ? (
               <tr className="cm-shade">
                 <td>Solves can't be analysed here: {problem}</td>
               </tr>
             ) : (
-              props.parts.map(({ part, label, accept, kept }, i) => (
+              props.parts.map(({ part, label, accept, from }, i) => (
                 <tr key={part} className={i % 2 ? "" : "cm-shade"}>
                   <td>
-                    <span>{label}</span>: {kept ? "kept" : "not chosen"}{" "}
+                    <span>{label}</span>:{" "}
+                    {from ? FROM[from] : part === "algorithms" ? "not chosen, optional" : "not chosen"}{" "}
                     <input
                       type="file"
                       accept={accept}
@@ -56,6 +63,34 @@ export function AnalysisSetup(props: {
               </tr>
             )}
             <tr>
+              <th>Camera</th>
+            </tr>
+            <tr className="cm-shade">
+              <td>
+                {props.canCheck
+                  ? "Hold the cube white on top, green facing you, still in front of the camera, and press Check camera. It looks for 2 seconds, says what to change, and learns where the camera is."
+                  : "Open the camera to check where it is."}
+              </td>
+            </tr>
+            {check === "looking" && (
+              <tr>
+                <td>Looking for 2 seconds…</td>
+              </tr>
+            )}
+            {Array.isArray(check) && (
+              <tr>
+                <td>
+                  <ul className="cm-check" aria-label="Camera check">
+                    {check.map(({ good, text }) => (
+                      <li key={text} className={good ? "cm-check-good" : "cm-check-fix"}>
+                        <b>{good ? "OK:" : "Fix:"}</b> <span>{text}</span>
+                      </li>
+                    ))}
+                  </ul>
+                </td>
+              </tr>
+            )}
+            <tr>
               <th>Speed</th>
             </tr>
             <tr className="cm-shade">
@@ -72,6 +107,12 @@ export function AnalysisSetup(props: {
       </div>
       <div className="cm-buttons">
         <input type="button" value="OK" onClick={props.onClose} />
+        <input
+          type="button"
+          value="Check camera"
+          disabled={!props.canCheck || check === "looking" || problem !== null}
+          onClick={props.onCheck}
+        />
         <input
           type="button"
           value="Time the reader"

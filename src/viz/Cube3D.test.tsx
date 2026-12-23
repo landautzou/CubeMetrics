@@ -14,7 +14,7 @@ function fakeCube() {
 }
 
 describe("3D cube", () => {
-  it("animates each new move, and jumps when the moves are not a continuation", () => {
+  it("animates up to 12 new moves, and jumps when there are more or the moves are not a continuation", () => {
     const { calls, show } = fakeCube();
     const cube = (moves: string[]) => <Cube3D show={show} setup="F2 D" moves={moves} demo={null} label="Cube" />;
     const { rerender, unmount } = render(cube(["x2"]));
@@ -22,6 +22,8 @@ describe("3D cube", () => {
     rerender(cube(["x2", "R", "U", "R'"]));
     rerender(cube(["x2", "L"]));
     rerender(cube(["x2", "L", "U", "R", "F", "B"]));
+    const many = Array.from({ length: 13 }, (_, i) => ["R", "U", "R'", "U'"][i % 4]!);
+    rerender(cube(["x2", "L", "U", "R", "F", "B", ...many]));
     unmount();
     expect(calls).toEqual([
       "jump F2 D x2",
@@ -29,7 +31,11 @@ describe("3D cube", () => {
       "turn U",
       "turn R'",
       "jump F2 D x2 L",
-      "jump F2 D x2 L U R F B",
+      "turn U",
+      "turn R",
+      "turn F",
+      "turn B",
+      `jump F2 D x2 L U R F B ${many.join(" ")}`,
       "stop",
     ]);
   });
