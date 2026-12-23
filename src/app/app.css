@@ -732,11 +732,11 @@ body {
 }
 .cm-dialog-review .cm-solve-player {
   grid-column: 2;
-  grid-row: 1 / span 3;
+  grid-row: 1 / span 4;
 }
 .cm-dialog-review .cm-solve-cube {
   grid-column: 3;
-  grid-row: 1 / span 3;
+  grid-row: 1 / span 4;
   align-self: center;
 }
 .cm-dialog-review .cm-analysis-big .cm-solve-cube {
