@@ -1,4 +1,6 @@
 import { createBrowserPlatform } from "./browser";
+import { scrambleToFacelets } from "../cube/cube";
+import { applyMoves, parseMoves } from "../cube/moves";
 import { MOVE_MS } from "../cube/turnQueue";
 
 type FakePlayer = HTMLElement & { calls: string[]; experimentalSetupAlg?: string; alg?: string; tempoScale?: number };
@@ -247,6 +249,32 @@ describe("showCube", () => {
     expect(players[0]!.tempoScale).toBeCloseTo(500 / MOVE_MS);
     vi.advanceTimersByTime(MOVE_MS);
     expect(players[0]!.calls).toEqual(["add R cancel false", "add U cancel false"]);
+  });
+
+  it("turns M2 upward at the front, live and played, and keeps the position it was given as written", async () => {
+    const view = createBrowserPlatform().showCube(document.createElement("div"));
+    view.play("M2 D", "M2 U M' (M2 U2) M2' M E2 S2");
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+    const [player] = players;
+    const played = "M2' U M' (M2' U2) M2' M E2 S2";
+    expect(player).toMatchObject({ experimentalSetupAlg: "M2 D", alg: played });
+    view.play("M2 D", "M2 U M' (M2 U2) M2' M E2 S2");
+    expect(player).toMatchObject({ experimentalSetupAlg: "M2 D", alg: played });
+    view.jump("M2 U");
+    expect(player).toMatchObject({ experimentalSetupAlg: "M2 U", alg: "" });
+    vi.useFakeTimers();
+    for (const move of ["M2", "M", "M'"]) {
+      player!.calls.length = 0;
+      view.turn(move);
+      vi.advanceTimersByTime(MOVE_MS);
+      expect(player!.calls).toEqual([`add ${move === "M2" ? "M2'" : move} cancel false`]);
+    }
+  });
+
+  it("leaves the cube in the same position whichever way M2 turns", () => {
+    expect(applyMoves(scrambleToFacelets("R U"), parseMoves("M2'"))).toBe(
+      applyMoves(scrambleToFacelets("R U"), parseMoves("M2")),
+    );
   });
 
   it("looks at the front face from straight ahead and down onto the top, as the solver sees the cube", async () => {
