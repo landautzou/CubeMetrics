@@ -70,6 +70,30 @@ body {
 .cm-hide {
   visibility: hidden;
 }
+/* What the timer clears away while you hold and solve. */
+.cm-top,
+.cm-stats,
+.cm-avg,
+.cm-splits,
+.cm-net,
+.cm-notices {
+  transition:
+    opacity 140ms ease-out,
+    visibility 140ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cm-top,
+  .cm-stats,
+  .cm-avg,
+  .cm-splits,
+  .cm-net,
+  .cm-notices {
+    transition: none;
+  }
+  .cm-ready-bar {
+    animation: none;
+  }
+}
 .cm-click {
   cursor: pointer;
   color: var(--link);
@@ -280,8 +304,11 @@ body {
   grid-column: 2;
   grid-row: 2 / 4;
   container-type: inline-size;
-  display: grid;
-  place-items: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 1.2rem;
   min-width: 0;
 }
 .cm-timer {
@@ -302,6 +329,27 @@ body {
 }
 .cue-ready {
   color: var(--t2);
+}
+/* One bar on each side of the time, as tall as its digits. */
+.cm-ready-bar {
+  position: absolute;
+  top: 0.13em;
+  width: 0.08em;
+  height: 0.72em;
+  background: var(--t2);
+  animation: cm-ready-bar 140ms ease-out;
+}
+.cm-ready-left {
+  left: -0.24em;
+}
+.cm-ready-right {
+  right: -0.24em;
+}
+@keyframes cm-ready-bar {
+  from {
+    transform: scaleY(0.3);
+    opacity: 0;
+  }
 }
 .cm-adp {
   font-size: 0.75em;
@@ -330,6 +378,94 @@ body {
   font-size: 0.2em;
   line-height: 1.15;
   margin-top: 0.25em;
+}
+
+/* ---------- last solve's steps under the time: boxes line up with the graph below them ---------- */
+.cm-splits {
+  width: min(100% - 2rem, 42rem);
+  display: flex;
+  flex-direction: column;
+  font-size: 0.8rem;
+}
+.cm-split-row {
+  position: relative;
+  height: 2.6rem;
+  border: 1px solid var(--line);
+}
+.cm-split {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0.1rem;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  border-left: 2px solid color-mix(in srgb, var(--font) 45%, transparent);
+  border-radius: 0;
+  background: var(--field);
+  color: var(--font);
+  font: inherit;
+  cursor: pointer;
+}
+.cm-split:first-child {
+  border-left: 0;
+}
+.cm-split[aria-pressed="true"] {
+  background: var(--font);
+  color: var(--bg);
+}
+.cm-split-name {
+  font-size: 0.85em;
+  opacity: 0.8;
+}
+.cm-split-time {
+  font-weight: bold;
+}
+.cm-split-graph {
+  display: block;
+  width: 100%;
+  height: 4rem;
+  border: 1px solid var(--line);
+  border-top: 0;
+}
+.cm-split-band {
+  fill: color-mix(in srgb, var(--font) 10%, transparent);
+}
+.cm-split-edge {
+  stroke: color-mix(in srgb, var(--font) 45%, transparent);
+  stroke-width: 2;
+  vector-effect: non-scaling-stroke;
+}
+.cm-split-average {
+  stroke: var(--link);
+  stroke-width: 1;
+  stroke-dasharray: 4 4;
+  vector-effect: non-scaling-stroke;
+}
+.cm-split-speed {
+  fill: none;
+  stroke: var(--font);
+  stroke-width: 1.75;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.cm-split-note {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: 0.4rem 0.8rem;
+  padding-top: 0.45rem;
+}
+.cm-split-note p {
+  flex: 1 1 20rem;
+  margin: 0;
+}
+.cm-split-average-text {
+  opacity: 0.75;
 }
 
 /* ---------- camera panel: the feed sits in the right column above the net, its status drawn over it ---------- */

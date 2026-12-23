@@ -36,6 +36,7 @@ import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
 import { useAnalysis } from "./useAnalysis";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
+import { Splits } from "../viz/Splits";
 
 interface Review {
   id: number;
@@ -80,6 +81,22 @@ function useReview(
     };
   }, [store, openVideo, id, videoId, notify, saved]);
   return review && review.id === id && review.videoId === videoId ? review : null;
+}
+
+function useLatestAnalysis(store: SolveStore, id: number | undefined, saved: number): AnalysisRecord | null {
+  const [latest, setLatest] = useState<AnalysisRecord | null>(null);
+  useEffect(() => {
+    if (id === undefined) return;
+    let live = true;
+    store.loadAnalysis(id).then(
+      (record) => live && setLatest(record),
+      () => live && setLatest(null),
+    );
+    return () => {
+      live = false;
+    };
+  }, [store, id, saved]);
+  return latest !== null && latest.id === id ? latest : null;
 }
 
 type Dialog =
@@ -264,6 +281,8 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     analysis.saved,
   );
 
+  const latest = useLatestAnalysis(store, solves.at(-1)?.id, analysis.saved);
+
   const openStats = (measure: Measure, which: "current" | "best") => {
     const round = findRound(stats, measure, which);
     if (round && claimTimer()) setDialog({ type: "stats", measure, start: round.start });
@@ -281,13 +300,13 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     Number.isFinite(previous.time)
       ? last.time - previous.time
       : null;
-  const hidden = settings.hideAll && timer.phase === "solving";
+  const cleared = settings.clearScreen && (timer.phase === "holding" || timer.phase === "solving");
   const facelets = useMemo(() => netFacelets(scramble), [scramble]);
 
   const vars = {
     "--timer-size": String(settings.timerSize),
   } as CSSProperties;
-  const hide: CSSProperties | undefined = hidden ? { visibility: "hidden" } : undefined;
+  const hide: CSSProperties | undefined = cleared ? { visibility: "hidden", opacity: 0 } : undefined;
 
   return (
     <div className="cm" style={vars} data-testid="app" onClick={() => setMenu(false)}>
@@ -367,7 +386,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             : { text: `(${formatDiff(diff, format)})`, sign: Math.sign(diff), mode: settings.showDiff }
         }
         averages={
-          settings.showAvg && !hidden
+          settings.showAvg
             ? (["ao5", "ao12"] as const)
                 .filter((k) => stats.current[k] !== null)
                 .map((k) => ({ kind: k, text: `${k}: ${formatAverage(stats.current[k], format)}` }))
@@ -375,7 +394,17 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         }
         inspectionIcon={settings.useIns !== "n" && settings.showIns}
         onAverage={(kind) => openStats(kind, "current")}
-      />
+        averagesStyle={hide}
+      >
+        {latest && (timer.phase === "idle" || cleared) && (
+          <Splits
+            record={latest}
+            algorithms={analysis.algorithms}
+            style={hide}
+            onOpen={() => openSolve(solves.length - 1)}
+          />
+        )}
+      </TimeDisplay>
       <div className="cm-net cm-board" style={hide}>
         {cameraPanel && (
           <CameraPanel
@@ -410,7 +439,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         )}
       </div>
 
-      <Notices notices={notices.shown} onDismiss={notices.dismiss} />
+      <Notices notices={notices.shown} style={hide} onDismiss={notices.dismiss} />
       {dialog && <div className="cm-gray" data-testid="overlay" onClick={() => setDialog(null)} />}
       {dialog?.type === "solve" && solves[dialog.index] && (
         <SolvePopup

@@ -1,7 +1,7 @@
 export type Tab = "global" | "display" | "timer" | "scramble" | "statistics" | "video";
 
 export const DEFAULTS = {
-  hideAll: false,
+  clearScreen: true,
   useMilli: false,
   timeFormat: "h" as "h" | "m" | "s",
   showAvg: true,
@@ -49,9 +49,9 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
     rows: [
       {
         kind: "check",
-        key: "hideAll",
-        label: "Hide all elements when timing",
-        help: "Only the time stays on screen while a solve runs.",
+        key: "clearScreen",
+        label: "Clear the screen while timing",
+        help: "Only the time stays, from the moment you hold to start until you stop. Turn it off to watch the live cube.",
       },
       { kind: "check", key: "useMilli", label: "Use milliseconds", help: "Show three decimals everywhere." },
       {
