@@ -44,4 +44,14 @@ describe("3D cube", () => {
     rerender(cube(null));
     expect(calls).toEqual(["jump F2 D R", "play z2 R' | R", "jump F2 D R"]);
   });
+
+  it("keeps playing an algorithm while the moves behind it change", () => {
+    const { calls, show } = fakeCube();
+    const demo = { setup: "z2 R'", alg: "R" };
+    const cube = (moves: string[]) => <Cube3D show={show} setup="F2 D" moves={moves} demo={demo} label="Cube" />;
+    const { rerender } = render(cube(["R"]));
+    rerender(cube(["R", "U"]));
+    rerender(cube(["R", "U", "F"]));
+    expect(calls).toEqual(["play z2 R' | R"]);
+  });
 });

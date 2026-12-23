@@ -27,6 +27,7 @@ export function Cube3D(props: {
   const host = useRef<HTMLDivElement>(null);
   const view = useRef<CubeView | null>(null);
   const shown = useRef<{ setup: string; moves: readonly string[] } | null>(null);
+  const played = useRef<Demo | null>(null);
 
   useEffect(() => {
     const made = show(host.current!);
@@ -35,6 +36,7 @@ export function Cube3D(props: {
       made.stop();
       view.current = null;
       shown.current = null;
+      played.current = null;
     };
   }, [show]);
 
@@ -42,10 +44,12 @@ export function Cube3D(props: {
     const cube = view.current;
     if (!cube) return;
     if (demo) {
-      cube.play(demo.setup, demo.alg);
+      if (played.current !== demo) cube.play(demo.setup, demo.alg);
+      played.current = demo;
       shown.current = null;
       return;
     }
+    played.current = null;
     const before = shown.current;
     if (before && before.setup === setup && continues(before.moves, moves)) {
       for (const move of moves.slice(before.moves.length)) cube.turn(move);

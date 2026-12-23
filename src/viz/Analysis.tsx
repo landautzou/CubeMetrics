@@ -302,6 +302,7 @@ export function Analysis(props: AnalysisProps) {
   );
   const shown = now ?? 0;
   const shownRef = useRef(shown);
+  const origin = useRef(0);
   useLayoutEffect(() => {
     shownRef.current = shown;
   });
@@ -320,21 +321,26 @@ export function Analysis(props: AnalysisProps) {
       if (!element.paused && !element.ended) frame = requestAnimationFrame(tick);
     };
     const play = () => {
+      setDemo(null);
       setPlaying(true);
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(tick);
     };
     const pause = () => setPlaying(false);
+    const seeked = () => {
+      setDemo(null);
+      sync();
+    };
     sync();
     element.addEventListener("timeupdate", sync);
-    element.addEventListener("seeked", sync);
+    element.addEventListener("seeked", seeked);
     element.addEventListener("play", play);
     element.addEventListener("pause", pause);
     element.addEventListener("ended", pause);
     return () => {
       cancelAnimationFrame(frame);
       element.removeEventListener("timeupdate", sync);
-      element.removeEventListener("seeked", sync);
+      element.removeEventListener("seeked", seeked);
       element.removeEventListener("play", play);
       element.removeEventListener("pause", pause);
       element.removeEventListener("ended", pause);
@@ -344,9 +350,9 @@ export function Analysis(props: AnalysisProps) {
   const end = record?.ms ?? 0;
   useEffect(() => {
     if (video !== null || !playing) return;
-    const from = performance.now() - shownRef.current;
+    origin.current = performance.now() - shownRef.current;
     let frame = requestAnimationFrame(function tick() {
-      const at = Math.min(end, Math.round(performance.now() - from));
+      const at = Math.min(end, Math.round(performance.now() - origin.current));
       setNow(at);
       if (at < end) frame = requestAnimationFrame(tick);
       else setPlaying(false);
@@ -365,6 +371,7 @@ export function Analysis(props: AnalysisProps) {
     setDemo(null);
     const element = player.current;
     if (element) element.currentTime = Math.max(0, (at - offset) / 1000);
+    origin.current = performance.now() - at;
     setNow(at);
   };
   const play = () => {

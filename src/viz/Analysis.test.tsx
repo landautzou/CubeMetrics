@@ -316,6 +316,31 @@ describe("the solve's cube", () => {
     }
   });
 
+  it("goes back to the solve when the video is played after J Perm's algorithm", () => {
+    const { calls, video } = solveCube({ algorithms: new Map([["OLL 27", SUNE]]) });
+    fireEvent.click(within(rowOf(/^OLL 27/)).getByRole("button", { name: "Play J Perm's algorithm" }));
+    fireEvent.play(video!);
+    video!.currentTime = 0.5 + 0.45;
+    fireEvent.timeUpdate(video!);
+    expect(calls.filter((c) => c.startsWith("play"))).toHaveLength(1);
+    expect(calls.slice(-2)).toEqual(["jump F2 D L' x2", "turn D"]);
+  });
+
+  it("keeps playing from a step picked while the solve plays without a video", () => {
+    vi.useFakeTimers();
+    try {
+      const { calls } = solveCube({ video: null });
+      fireEvent.click(screen.getByRole("button", { name: "Play" }));
+      for (let i = 0; i < 30; i++) act(() => void vi.advanceTimersByTime(16));
+      fireEvent.click(within(rowOf(/^OLL 27/)).getByRole("button", { name: /^Watch/ }));
+      for (let i = 0; i < 3; i++) act(() => void vi.advanceTimersByTime(16));
+      expect(calls.at(-1)).toBe("turn R'");
+      expect(calls.filter((c) => c.startsWith("jump"))).toEqual(["jump F2 D L' x2"]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("puts no cube in the step rows", () => {
     solveCube({ algorithms: new Map([["OLL 27", SUNE]]) });
     for (const row of rows()) expect(within(row).queryByRole("img")).toBeNull();
