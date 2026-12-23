@@ -279,7 +279,7 @@ describe("the solve's cube", () => {
     fireEvent.timeUpdate(video!);
     video!.currentTime = 0.5 + 9;
     fireEvent.timeUpdate(video!);
-    expect(calls).toEqual(["jump F2 D L' x2", "turn D", `jump F2 D L' x2 D R U' R' ${SUNE}`]);
+    expect(calls).toEqual(["jump F2 D L' x2", "turn D", ...`R U' R' ${SUNE}`.split(" ").map((m) => `turn ${m}`)]);
   });
 
   it("hides the video with its own button, and shows it again", () => {

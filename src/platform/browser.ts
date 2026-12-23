@@ -2,6 +2,7 @@ import type { SolveStore, Store } from "../storage/solveStore";
 import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
 import type { CubeView } from "../cube/view";
+import { MOVE_MS, createTurnQueue } from "../cube/turnQueue";
 
 export type { Store, AnalysisPlatform };
 
@@ -147,19 +148,61 @@ function openVideoFile(file: File) {
 type Player = HTMLElement & {
   experimentalSetupAlg: string;
   alg: string;
+  tempoScale: number;
   experimentalAddMove: (move: string, options: { cancel: boolean }) => void;
+  experimentalCurrentThreeJSPuzzleObject: () => Promise<ThreeObject>;
   play: () => void;
 };
+
+interface ThreeObject {
+  material?: { color?: { getHex: () => number }; opacity: number; transparent: boolean; needsUpdate: boolean };
+  traverse: (visit: (object: ThreeObject) => void) => void;
+}
+
+const TURN_TEMPO = 500 / MOVE_MS;
+const MAX_BEHIND = 6;
+
+function solidBody(puzzle: ThreeObject) {
+  puzzle.traverse(({ material }) => {
+    if (material?.color?.getHex() !== 0 || material.opacity >= 1) return;
+    material.opacity = 1;
+    material.transparent = false;
+    material.needsUpdate = true;
+  });
+}
 
 function showCube(host: HTMLElement): CubeView {
   let player: Player | null = null;
   let stopped = false;
-  let waiting: string[] = [];
+  let setup = "";
+  let done: string[] = [];
   let pending: { setup: string; alg: string } | null = null;
+  const state = () => [setup, ...done].filter(Boolean).join(" ");
+  const queue = createTurnQueue({
+    apply: (move) => {
+      done.push(move);
+      if (!player) return;
+      player.tempoScale = TURN_TEMPO;
+      player.experimentalAddMove(move, { cancel: false });
+    },
+    skip: (moves) => {
+      done.push(...moves);
+      setup = state();
+      done = [];
+      if (!player) return;
+      player.experimentalSetupAlg = setup;
+      player.alg = "";
+    },
+    wait: (ms, then) => {
+      const timer = setTimeout(then, ms);
+      return () => clearTimeout(timer);
+    },
+    maxBehind: MAX_BEHIND,
+  });
   void import("cubing/twisty").then(({ TwistyPlayer }) => {
     if (stopped) return;
     const made = new TwistyPlayer({
-      experimentalSetupAlg: waiting.join(" "),
+      experimentalSetupAlg: state(),
       alg: "",
       background: "none",
       controlPanel: "none",
@@ -167,7 +210,10 @@ function showCube(host: HTMLElement): CubeView {
       viewerLink: "none",
     }) as unknown as Player;
     player = made;
+    setup = state();
+    done = [];
     host.append(made);
+    made.experimentalCurrentThreeJSPuzzleObject().then(solidBody, () => {});
     if (pending) {
       made.experimentalSetupAlg = pending.setup;
       made.alg = pending.alg;
@@ -177,26 +223,27 @@ function showCube(host: HTMLElement): CubeView {
   return {
     jump: (alg) => {
       pending = null;
-      if (!player) waiting = [alg];
-      else {
-        player.experimentalSetupAlg = alg;
-        player.alg = "";
-      }
+      queue.clear();
+      setup = alg;
+      done = [];
+      if (!player) return;
+      player.experimentalSetupAlg = alg;
+      player.alg = "";
     },
-    turn: (move) => {
-      if (!player) waiting.push(move);
-      else player.experimentalAddMove(move, { cancel: false });
-    },
-    play: (setup, alg) => {
-      if (!player) pending = { setup, alg };
+    turn: (move) => queue.push(move),
+    play: (playSetup, alg) => {
+      queue.clear();
+      if (!player) pending = { setup: playSetup, alg };
       else {
-        player.experimentalSetupAlg = setup;
+        player.tempoScale = 1;
+        player.experimentalSetupAlg = playSetup;
         player.alg = alg;
         player.play();
       }
     },
     stop: () => {
       stopped = true;
+      queue.clear();
       player?.remove();
     },
   };
