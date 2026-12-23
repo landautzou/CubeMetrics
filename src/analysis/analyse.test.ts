@@ -82,6 +82,14 @@ describe("startAnalysis", () => {
     expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
   });
 
+  it("analyses a wrongly scrambled solve from the state the cube was really in", () => {
+    const result = analyse(solveReadings(SCRAMBLE, SOLUTION), 800, "R U F2 D' L B2 U' R2");
+    if (!result.ok) throw new Error(result.reason);
+    expect(scrambleToFacelets(result.found.start!)).toBe(scrambleToFacelets(SCRAMBLE));
+    expect(result.found.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
+    expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
+  });
+
   it("says the cube was not seen when no reading came", () => {
     expect(analyse([], 0)).toEqual({ ok: false, reason: expect.stringMatching(/cube was not seen/), clip: null });
   });

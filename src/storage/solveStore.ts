@@ -1,4 +1,4 @@
-import { FACE_ORDER, type Face } from "../cube/moves";
+import { FACE_ORDER, parseMoves, type Face } from "../cube/moves";
 import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
 import type { CaseKey, StepRecord } from "../tracking/cases";
 import type { StepName } from "../tracking/steps";
@@ -41,6 +41,7 @@ export interface AnalysisRecord {
   outcome: "full" | "partial" | "noFit" | "failed" | "none";
   colour: Face | null;
   hold: string[];
+  start?: string;
   reason: string | null;
   read: ReadStats | null;
   moves: MoveEvent[];
@@ -91,6 +92,15 @@ function parseMove(value: unknown): MoveEvent | null {
 
 const isRotation = (value: unknown): value is string => typeof value === "string" && /^[xyz]['2]?$/.test(value);
 
+function isAlgorithm(value: unknown): value is string {
+  if (typeof value !== "string") return false;
+  try {
+    return parseMoves(value).length > 0;
+  } catch {
+    return false;
+  }
+}
+
 function parseRead(value: unknown): ReadStats | null | undefined {
   if (value === null) return null;
   if (!isFields(value)) return undefined;
@@ -114,6 +124,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
   if (!isFields(value)) return null;
   const { id, solveStart, inspectionStart, ms, penalty } = value;
   const { videoStart = null, outcome = "none", colour = null, steps = [], hold = [], reason = null } = value;
+  const { start } = value;
   const read = parseRead(value.read ?? null);
   if (!isId(id) || !isTime(solveStart) || !isTimeOrNull(inspectionStart) || !isTime(ms) || !isTimeOrNull(videoStart))
     return null;
@@ -123,6 +134,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
   const parsedSteps = parseAll(steps, parseStep);
   if (parsedMoves === null || parsedSteps === null) return null;
   if (!Array.isArray(hold) || !hold.every(isRotation)) return null;
+  if (start !== undefined && !isAlgorithm(start)) return null;
   if (read === undefined || !(reason === null || typeof reason === "string")) return null;
   return {
     id,
@@ -134,6 +146,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
     outcome,
     colour,
     hold: [...hold],
+    ...(start === undefined ? {} : { start }),
     reason,
     read,
     moves: parsedMoves,

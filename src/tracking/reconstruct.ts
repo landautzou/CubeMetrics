@@ -20,10 +20,12 @@ export interface TurnSearch {
   turns: FaceTurn[];
   outcome: Outcome;
   fit: number;
+  start?: string;
 }
 
 export const FIT_FLOOR = 2.94;
 export const STRETCH_FLOOR = 0.5;
+export const SOLVED_FLOOR = 8;
 const STRETCH = 1000;
 const WIDER = 2;
 const EDGE = 300;
@@ -111,6 +113,7 @@ function firstPoorStretch(fits: { at: number; score: number; weight: number }[],
 
 interface TurnOptions {
   expectSolved: boolean;
+  anyStart?: boolean;
   settings?: SearchSettings;
   floor?: number;
   stretchFloor?: number;
@@ -142,11 +145,58 @@ export function streamTurns(scramble: string, options: TurnOptions): TurnStream 
     finish: () => {
       const first = settle(forward, readings, start, options, settings);
       if (first.outcome.kind === "full" || !options.expectSolved) return first;
+      if (first.outcome.kind === "noFit" && options.anyStart) {
+        const back = fromSolved(readings, start, options, settings);
+        if (back) return back;
+      }
       const widened = { ...settings, beam: settings.beam * WIDER };
       const wider = settle(search(readings, start, widened), readings, start, options, widened);
       return wider.outcome.kind === "full" ? wider : first;
     },
   };
+}
+
+const SUFFIX = { 1: "", 2: "2", 3: "'" } as const;
+
+function fromSolved(
+  readings: readonly Reading[],
+  scrambled: string,
+  options: TurnOptions,
+  settings: SearchSettings,
+): TurnSearch | null {
+  const solved = recentre(scrambleToFacelets(""));
+  if (readings.length === 0 || solvedFit(readings, solved, settings) < SOLVED_FLOOR) return null;
+  const setup = search(readings.slice().reverse(), solved, settings).best();
+  const start = tidyTurns(setup)
+    .map((turn) => `${turn.face}${SUFFIX[turn.quarters]}`)
+    .join(" ");
+  const from = recentre(scrambleToFacelets(start));
+  const turns = undo(setup, readings);
+  const { fit, poor, late } = judge(turns, readings, from, options, settings);
+  if (fit < (options.floor ?? FIT_FLOOR) || poor !== null || late !== undefined) return null;
+  return { turns, outcome: { kind: "full" }, fit, ...(from === scrambled ? {} : { start }) };
+}
+
+function solvedFit(readings: readonly Reading[], solved: string, settings: SearchSettings): number {
+  const from = readings.at(-1)!.at - EDGE;
+  return meanFit(frameFits(readings, solved, [], settings).filter((f) => f.at >= from));
+}
+
+const meanFit = (fits: readonly { score: number; weight: number }[]) =>
+  fits.reduce((sum, f) => sum + f.score, 0) / fits.reduce((sum, f) => sum + f.weight, 0);
+
+function judge(
+  turns: readonly FaceTurn[],
+  readings: readonly Reading[],
+  start: string,
+  options: TurnOptions,
+  settings: SearchSettings,
+) {
+  const fits = frameFits(readings, start, turns, settings);
+  const fit = meanFit(fits);
+  const poor = firstPoorStretch(fits, options.stretchFloor ?? STRETCH_FLOOR);
+  const late = options.expectSolved ? tidyTurns(turns).find((t) => t.at >= readings.at(-1)!.at - EDGE) : undefined;
+  return { fit, poor, late };
 }
 
 function settle(
@@ -160,13 +210,10 @@ function settle(
   if (readings.length === 0) return { turns: [], outcome: { kind: "noFit" }, fit: 0 };
   const both = options.expectSolved ? joined(forward, readings, start, settings) : null;
   const turns = both ?? forward.best();
-  const fits = frameFits(readings, start, turns, settings);
-  const fit = fits.reduce((sum, f) => sum + f.score, 0) / fits.reduce((sum, f) => sum + f.weight, 0);
+  const { fit, poor, late } = judge(turns, readings, start, options, settings);
   if (fit < floor || tidyTurns(turns).some((t) => t.at <= readings[0]!.at + EDGE))
     return { turns: [], outcome: { kind: "noFit" }, fit };
 
-  const poor = firstPoorStretch(fits, options.stretchFloor ?? STRETCH_FLOOR);
-  const late = options.expectSolved ? tidyTurns(turns).find((t) => t.at >= readings.at(-1)!.at - EDGE) : undefined;
   if (poor === null && late === undefined && (both !== null || !options.expectSolved)) {
     return { turns, outcome: { kind: "full" }, fit };
   }

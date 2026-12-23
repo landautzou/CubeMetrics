@@ -514,7 +514,8 @@ const reveal = (list: RefObject<HTMLElement | null>) =>
   list.current?.scrollIntoView({ behavior: "smooth", block: "nearest" });
 
 export function Analysis(props: AnalysisProps) {
-  const { record, history, video, scramble } = props;
+  const { record, history, video } = props;
+  const scramble = record?.start ?? props.scramble;
   const player = useRef<HTMLVideoElement>(null);
   const stillList = useRef<HTMLElement>(null);
   const undoneList = useRef<HTMLElement>(null);
@@ -685,6 +686,12 @@ export function Analysis(props: AnalysisProps) {
         </div>
       )}
       {record?.outcome === "failed" && <Failure record={record} onReadings={props.onReadings ?? null} />}
+      {record?.start !== undefined && (
+        <p role="note" className="cm-start-note">
+          The cube did not match this scramble when the solve started, so the solve is analysed from the state the
+          camera saw.
+        </p>
+      )}
       {drawn && (
         <>
           <FixFirst
