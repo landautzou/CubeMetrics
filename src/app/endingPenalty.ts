@@ -5,6 +5,7 @@ const CHANGE = "If that is wrong, click the solve to change it.";
 
 export function penaltyFor({ was, ending }: Fault, time: string): { penalty: Penalty; text: string | null } {
   if (was === "DNF") return { penalty: "DNF", text: null };
+  if (ending === "unsure") return { penalty: was, text: "Couldn't tell if this was solved" };
   if (ending === "DNF")
     return {
       penalty: "DNF",

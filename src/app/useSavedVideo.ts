@@ -158,8 +158,6 @@ export function useSavedVideo(options: {
     discardFootage: footage.discard,
     cancelFootage: footage.cancel,
     finishFootage: footage.finish,
-    forgetSolve: (id: number) => {
-      if (shown?.solveId === id) footage.discard();
-    },
+    forgetSolve: footage.forget,
   };
 }

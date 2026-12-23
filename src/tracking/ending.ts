@@ -10,6 +10,7 @@ const AFTER_STOP = 300;
 const LEAST_FRAMES = 6;
 const LEAST_FIT = 6;
 const LEAST_LEAD = 1.5;
+const LEAST_LEAD_AGREED = 0.75;
 
 const SOLVED = recentre(scrambleToFacelets(""));
 const SUFFIX = { 1: "", 2: "2", 3: "'" } as const;
@@ -34,8 +35,10 @@ export function judgeEnding(
   const [best, next] = [...new Set([SOLVED, ...ONE_TURN, tracked])]
     .map((state) => ({ state, fit: fitOf(state, seen) }))
     .sort((a, b) => b.fit - a.fit);
-  if (best!.fit < LEAST_FIT || best!.fit - next!.fit < LEAST_LEAD) return "unsure";
+  const agreed = best!.state === tracked && ONE_TURN.includes(tracked);
+  const least = agreed ? LEAST_LEAD_AGREED : LEAST_LEAD;
+  if (best!.fit < LEAST_FIT || best!.fit - next!.fit < least) return "unsure";
   if (best!.state === SOLVED) return "solved";
   if (best!.state !== tracked) return "unsure";
-  return ONE_TURN.includes(tracked) ? "+2" : "DNF";
+  return agreed ? "+2" : "DNF";
 }
