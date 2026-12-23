@@ -163,6 +163,8 @@ const TURN_TEMPO = 500 / MOVE_MS;
 const SOLVER_EYES = { cameraLongitude: 0, cameraLatitude: 35 };
 const MAX_BEHIND = 6;
 
+const turnM2Upward = (alg: string) => alg.replace(/\bM2(?!')/g, "M2'");
+
 function solidBody(puzzle: ThreeObject) {
   puzzle.traverse(({ material }) => {
     if (material?.color?.getHex() !== 0 || material.opacity >= 1) return;
@@ -184,7 +186,7 @@ function showCube(host: HTMLElement): CubeView {
       done.push(move);
       if (!player) return;
       player.tempoScale = TURN_TEMPO;
-      player.experimentalAddMove(move, { cancel: false });
+      player.experimentalAddMove(turnM2Upward(move), { cancel: false });
     },
     skip: (moves) => {
       done.push(...moves);
@@ -218,7 +220,7 @@ function showCube(host: HTMLElement): CubeView {
     made.experimentalCurrentThreeJSPuzzleObject().then(solidBody, () => {});
     if (pending) {
       made.experimentalSetupAlg = pending.setup;
-      made.alg = pending.alg;
+      made.alg = turnM2Upward(pending.alg);
       made.play();
     }
   });
@@ -239,7 +241,7 @@ function showCube(host: HTMLElement): CubeView {
       else {
         player.tempoScale = 1;
         player.experimentalSetupAlg = playSetup;
-        player.alg = alg;
+        player.alg = turnM2Upward(alg);
         player.play();
       }
     },
