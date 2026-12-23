@@ -390,10 +390,10 @@ describe("menu", () => {
 });
 
 describe("OPTION dialog", () => {
-  it("shows cstimer's six tabs and a video tab, and puts the app in fullscreen from its corner arrow", async () => {
+  it("shows cstimer's tabs but colour, and a video tab, and puts the app in fullscreen from its corner arrow", async () => {
     const { deps } = await setup();
     const dialog = openSettings();
-    for (const tab of ["global", "display", "color", "timer", "scramble", "statistics", "video"]) {
+    for (const tab of ["global", "display", "timer", "scramble", "statistics", "video"]) {
       expect(within(dialog).getByText(tab)).toBeInTheDocument();
     }
     fireEvent.click(within(dialog).getByRole("button", { name: "Fullscreen" }));
@@ -419,14 +419,13 @@ describe("OPTION dialog", () => {
     expect(within(dialog).getByText("Only the time stays on screen while a solve runs.")).toBeInTheDocument();
   });
 
-  it("changes the page colours with a theme, and a hand-picked colour switches to Manual", async () => {
+  it("has one look: no colour theme, colours or timer font to pick, and the page sets no colours of its own", async () => {
     await setup();
-    setOption("Select color theme:", "3");
-    expect(cssVar("--bg")).toBe("#000000");
-    setOption("Background color:", "#123456");
-    expect(cssVar("--bg")).toBe("#123456");
     const dialog = openSettings();
-    expect(within(dialog).getByLabelText("Select color theme:")).toHaveValue("manual");
+    expect(within(dialog).queryByText(/^colou?r$/i)).toBeNull();
+    expect(within(dialog).queryByLabelText("Select timer's font:")).toBeNull();
+    for (const name of ["--bg", "--font", "--board", "--button", "--link", "--pb", "--t1", "--timer-font"])
+      expect(cssVar(name)).toBe("");
   });
 
   it("steps the timer size between 1 and 100", async () => {
@@ -442,17 +441,12 @@ describe("OPTION dialog", () => {
     expect(size).toHaveValue("100");
   });
 
-  it("uses cstimer's timer fonts, smaller decimals, and the scramble settings", async () => {
+  it("draws smaller decimals and follows the scramble settings", async () => {
     await setup({}, { [SOLVES_KEY]: savedSolves(12_340) });
     await screen.findByText("R U R' U'");
-    expect(cssVar("--timer-font")).toBe("lcd");
     expect(screen.getByTestId("decimals")).toHaveTextContent("34");
-    setOption("Select timer's font:", "lcd3");
-    expect(cssVar("--timer-font")).toBe("lcd3");
     setOption("Use small font after decimal point", false);
     expect(screen.queryByTestId("decimals")).not.toBeInTheDocument();
-    setOption("Monospaced scramble", false);
-    expect(screen.getByTestId("scramble")).toHaveStyle({ fontFamily: "Arial" });
     setOption("Alignment of scramble area:", "l");
     expect(screen.getByTestId("scramble")).toHaveStyle({ textAlign: "left" });
   });

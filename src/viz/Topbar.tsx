@@ -36,7 +36,6 @@ export function Topbar(props: {
         data-testid="scramble"
         style={{
           fontSize: `${settings.scrSize / 7}em`,
-          fontFamily: settings.scrMono ? "Monospace" : "Arial",
           textAlign: ALIGN[settings.scrAlign],
           textWrap: settings.scrWrap === "b" ? "balance" : "wrap",
         }}

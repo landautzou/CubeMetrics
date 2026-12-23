@@ -2,6 +2,8 @@
 
 Status: built 2026-12-17. The frontend prototypes were approved with three changes (see Further Notes), and the working app now follows them.
 
+The colours, colour themes, timer fonts and monospaced scramble described here were replaced on 2026-12-23. See [one-look.md](one-look.md).
+
 ## Problem Statement
 
 The timer works, but it still doesn't look or behave like cstimer, the timer I practise on every day:
