@@ -43,6 +43,8 @@ const base = (id: number, ms: number): AnalysisRecord => ({
   outcome: "none",
   colour: null,
   hold: [],
+  reason: null,
+  read: null,
   moves: [],
   steps: [],
 });
@@ -135,22 +137,28 @@ describe("analysis session", () => {
     expect(record.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
   });
 
-  it("fails and saves nothing when the cube was not seen", async () => {
+  it("saves a solve whose cube was not seen as failed, with why and how much the camera gave", async () => {
+    const frames = solveReadings(SOLUTION);
     const { session, ports, statuses, show, stop } = harness();
     session.ready();
     session.arm(SCRAMBLE);
-    show(solveReadings(SOLUTION));
+    show(frames);
     session.stop(stop(3, 3000));
     show([{ ...solveReadings("", 10)[0]!, at: 9000 }]);
     session.finished();
     await settle();
     expect(statuses).toEqual(["idle", "reading", "finishing", "failed"]);
     expect(session.state.now).toEqual({ status: "failed", reason: NOT_SEEN });
-    expect(ports.save).not.toHaveBeenCalled();
+    expect(vi.mocked(ports.save).mock.calls[0]![0]).toMatchObject({
+      id: 3,
+      outcome: "failed",
+      reason: NOT_SEEN,
+      read: { frames: frames.length, seen: 0, seconds: (frames.at(-1)!.at - frames[0]!.at) / 1000 },
+    });
     expect(ports.report).toHaveBeenCalledWith(NOT_SEEN);
   });
 
-  it("fails and saves nothing when the timer stopped before any turn", async () => {
+  it("saves a solve stopped before any turn as failed, counting the frames that saw the cube", async () => {
     const still = solveReadings("", 2000);
     const { session, ports, show, stop } = harness();
     session.ready();
@@ -162,8 +170,28 @@ describe("analysis session", () => {
     session.finished();
     await settle();
     expect(session.state.now).toEqual({ status: "failed", reason: NO_TURN });
-    expect(ports.save).not.toHaveBeenCalled();
+    expect(vi.mocked(ports.save).mock.calls[0]![0]).toMatchObject({
+      id: 4,
+      outcome: "failed",
+      reason: NO_TURN,
+      read: { seen: still.filter((r) => r.at <= 1900).length },
+    });
+    expect(vi.mocked(ports.save).mock.calls[0]![1]?.at).toEqual(still.filter((r) => r.at <= 1900).map((r) => r.at));
     expect(ports.report).toHaveBeenCalledWith(NO_TURN);
+  });
+
+  it("counts the frames the reader read apart from the frames it skipped while behind", async () => {
+    const still = solveReadings("", 2000);
+    const { session, ports, show, stop } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(still);
+    session.stop(stop(5, 1900));
+    session.readings(still.filter((r) => r.at <= 1900).slice(0, 20), 25);
+    show([{ ...still.at(-1)!, at: 1900 + READ_PAST_STOP_MS + 100 }]);
+    session.finished();
+    await settle();
+    expect(vi.mocked(ports.save).mock.calls[0]![0]).toMatchObject({ read: { read: 25, seen: 20 } });
   });
 
   it("stops waiting for frames after the stop when the camera stalls", () => {

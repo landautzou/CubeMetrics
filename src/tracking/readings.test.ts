@@ -1,4 +1,4 @@
-import { unpackClip } from "./readings";
+import { packClip, unpackClip } from "./readings";
 import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, recentre } from "../cube/moves";
 import solve1 from "../fixtures/readings/solve-1.json";
@@ -61,5 +61,21 @@ describe("unpackClip", () => {
 
   it("refuses something that is not a recorded clip", () => {
     expect(() => unpackClip({ name: "x" })).toThrow(/not a recorded clip/);
+  });
+});
+
+describe("packClip", () => {
+  it("packs readings so they unpack to the same frames, to the nearest step", () => {
+    const { readings } = unpackClip(solve1);
+    const packed = JSON.parse(JSON.stringify(packClip("failed-7", "R U", readings)));
+    const clip = unpackClip(packed);
+    expect(clip).toMatchObject({ name: "failed-7", scramble: "R U", startHold: [], moves: [], endsSolved: true });
+    expect(clip.readings).toEqual(readings);
+  });
+
+  it("drops a frame whose time repeats, so the clip still unpacks", () => {
+    const { readings } = unpackClip(solve1);
+    const twice = [readings[0]!, readings[0]!, readings[1]!];
+    expect(unpackClip(packClip("x", "", twice)).readings.map((r) => r.at)).toEqual([readings[0]!.at, readings[1]!.at]);
   });
 });

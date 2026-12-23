@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type PointerEvent as ReactPointerEvent } from "react";
-import type { AnalysisRecord, CaseKey, StepRecord } from "../storage/solveStore";
+import type { AnalysisRecord, CaseKey, ReadStats, StepRecord } from "../storage/solveStore";
 import type { StepName } from "../tracking/steps";
 import { invertMoves, parseMoves, type Face } from "../cube/moves";
 import { Cube3D, type Demo, type ShowCube } from "./Cube3D";
@@ -11,6 +11,50 @@ export interface AnalysisProps {
   video: string | null;
   algorithms: ReadonlyMap<CaseKey, string> | null;
   showCube: ShowCube;
+  onReadings?: (() => void) | null;
+}
+
+const SLOW_FPS = 25;
+const STALL_MS = 500;
+
+function advice(read: ReadStats): string[] {
+  const fps = read.seconds > 0 ? read.frames / read.seconds : 0;
+  const tips: string[] = [];
+  if (fps < SLOW_FPS)
+    tips.push(
+      `The camera sent fewer than ${SLOW_FPS} frames a second. Close programs that use the camera or graphics card, or pick a lower resolution.`,
+    );
+  if (read.read < read.frames / 2)
+    tips.push(
+      `The reader skipped ${read.frames - read.read} of the camera's frames because the computer was busy. Close games and other programs that use the graphics card.`,
+    );
+  if (read.longestGapMs > STALL_MS)
+    tips.push(`The camera stopped for ${(read.longestGapMs / 1000).toFixed(1)} s during the solve.`);
+  if (read.read > 0 && read.seen < read.read / 2)
+    tips.push("The cube was out of view or too small for most of the solve. Run the camera check in Analysis setup.");
+  return tips;
+}
+
+function Failure(props: { record: AnalysisRecord; onReadings: (() => void) | null }) {
+  const { reason, read } = props.record;
+  return (
+    <div className="cm-failure" role="status" aria-label="Not analysed">
+      <p>{reason}</p>
+      {read !== null && (
+        <p>
+          The camera gave {read.frames} frames in {read.seconds.toFixed(1)} s (
+          {read.seconds > 0 ? Math.round(read.frames / read.seconds) : 0} a second). The reader read {read.read} of them
+          and saw the cube in {read.seen}.
+        </p>
+      )}
+      {read !== null && advice(read).map((tip) => <p key={tip}>{tip}</p>)}
+      {props.onReadings && (
+        <button type="button" onClick={props.onReadings}>
+          Download readings
+        </button>
+      )}
+    </div>
+  );
 }
 
 type Stage = "cross" | "f2l" | "oll" | "pll";
@@ -293,7 +337,8 @@ export function Analysis(props: AnalysisProps) {
   const offset = record?.videoStart ?? 0;
   const [now, setNow] = useState<number | null>(null);
   const [attached, setAttached] = useState<string | null>(null);
-  const [big, setBig] = useState(false);
+  const [videoHidden, setVideoHidden] = useState(false);
+  const [cubeHidden, setCubeHidden] = useState(false);
   const [demo, setDemo] = useState<Demo | null>(null);
   const [playing, setPlaying] = useState(false);
   const sums = useMemo(
@@ -391,13 +436,13 @@ export function Analysis(props: AnalysisProps) {
   const drawn = record !== null && (record.moves.length > 0 || record.steps.length > 0);
 
   return (
-    <div className={`cm-analysis${big ? " cm-analysis-big" : ""}`}>
+    <div className="cm-analysis">
       {video !== null && (
         <video
           ref={player}
           className="cm-solve-player"
           src={attached === video ? video : undefined}
-          hidden={big}
+          hidden={videoHidden}
           controls
           muted
           playsInline
@@ -406,17 +451,25 @@ export function Analysis(props: AnalysisProps) {
       )}
       {drawn && (
         <div className="cm-solve-cube">
-          <Cube3D show={props.showCube} setup={props.scramble} moves={moves} demo={demo} label="Solve cube" />
+          {!cubeHidden && (
+            <Cube3D show={props.showCube} setup={props.scramble} moves={moves} demo={demo} label="Solve cube" />
+          )}
           <div className="cm-solve-cube-controls">
             <button type="button" onClick={playing ? pause : play}>
               {playing ? "Pause" : "Play"}
             </button>
-            <button type="button" onClick={() => setBig((was) => !was)}>
-              {big ? "Smaller cube" : "Bigger cube"}
+            {video !== null && (
+              <button type="button" onClick={() => setVideoHidden((was) => !was)}>
+                {videoHidden ? "Show video" : "Hide video"}
+              </button>
+            )}
+            <button type="button" onClick={() => setCubeHidden((was) => !was)}>
+              {cubeHidden ? "Show cube" : "Hide cube"}
             </button>
           </div>
         </div>
       )}
+      {record?.outcome === "failed" && <Failure record={record} onReadings={props.onReadings ?? null} />}
       {drawn && <Graph record={record} now={now} onSeek={seek} />}
       {record !== null && record.steps.length > 0 && (
         <ol className="cm-steps" aria-label="Steps">

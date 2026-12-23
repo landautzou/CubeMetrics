@@ -1,7 +1,15 @@
 import { createBrowserPlatform } from "./browser";
+import { MOVE_MS } from "../cube/turnQueue";
 
-type FakePlayer = HTMLElement & { calls: string[]; experimentalSetupAlg?: string; alg?: string };
+type FakePlayer = HTMLElement & { calls: string[]; experimentalSetupAlg?: string; alg?: string; tempoScale?: number };
 const players: FakePlayer[] = [];
+const black = (opacity: number) => ({
+  color: { getHex: () => 0 },
+  opacity,
+  transparent: opacity < 1,
+  needsUpdate: false,
+});
+const parts = { body: black(0.3), sticker: { color: { getHex: () => 0xff0000 }, opacity: 0.5, transparent: true } };
 
 vi.mock("cubing/twisty", () => ({
   TwistyPlayer: function TwistyPlayer(props: object) {
@@ -13,6 +21,15 @@ vi.mock("cubing/twisty", () => ({
       play() {
         player.calls.push("play");
       },
+      async experimentalCurrentThreeJSPuzzleObject() {
+        return {
+          traverse: (visit: (object: { material?: object }) => void) => {
+            visit({});
+            visit({ material: parts.body });
+            visit({ material: parts.sticker });
+          },
+        };
+      },
     });
     players.push(player);
     return player;
@@ -20,6 +37,7 @@ vi.mock("cubing/twisty", () => ({
 }));
 
 afterEach(() => {
+  vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
@@ -183,6 +201,24 @@ describe("video file", () => {
   });
 });
 
+describe("record", () => {
+  it("records in VP8, which starts without stalling the camera the way VP9 does, when the browser has it", () => {
+    const made: { mimeType?: string }[] = [];
+    vi.stubGlobal(
+      "MediaRecorder",
+      Object.assign(
+        function MediaRecorder(_: MediaStream, options: { mimeType?: string }) {
+          made.push(options);
+          return { start: () => {}, mimeType: options.mimeType, state: "recording" };
+        },
+        { isTypeSupported: (type: string) => type.startsWith("video/webm") },
+      ),
+    );
+    createBrowserPlatform().record({} as MediaStream);
+    expect(made).toEqual([{ mimeType: "video/webm;codecs=vp8" }]);
+  });
+});
+
 describe("showCube", () => {
   beforeEach(() => void (players.length = 0));
 
@@ -194,10 +230,30 @@ describe("showCube", () => {
     await vi.waitFor(() => expect(players).toHaveLength(1));
     const [player] = players;
     expect(player).toMatchObject({ experimentalSetupAlg: "F2 D L' x2 R", alg: "" });
+    await new Promise((resolve) => setTimeout(resolve, MOVE_MS));
     view.turn("U'");
     expect(player!.calls).toEqual(["add U' cancel false"]);
     view.jump("F2 D");
     expect(player).toMatchObject({ experimentalSetupAlg: "F2 D", alg: "" });
+  });
+
+  it("turns quickly, one move after another, and lets the next wait until the last is done", async () => {
+    const view = createBrowserPlatform().showCube(document.createElement("div"));
+    await vi.waitFor(() => expect(players).toHaveLength(1));
+    vi.useFakeTimers();
+    view.turn("R");
+    view.turn("U");
+    expect(players[0]!.calls).toEqual(["add R cancel false"]);
+    expect(players[0]!.tempoScale).toBeCloseTo(500 / MOVE_MS);
+    vi.advanceTimersByTime(MOVE_MS);
+    expect(players[0]!.calls).toEqual(["add R cancel false", "add U cancel false"]);
+  });
+
+  it("draws the cube's body solid black, leaving the stickers alone", async () => {
+    createBrowserPlatform().showCube(document.createElement("div"));
+    await vi.waitFor(() => expect(parts.body.opacity).toBe(1));
+    expect(parts.body).toMatchObject({ transparent: false, needsUpdate: true });
+    expect(parts.sticker).toMatchObject({ opacity: 0.5, transparent: true });
   });
 
   it("plays an algorithm from its setup, and takes the cube out when stopped", async () => {
@@ -210,6 +266,7 @@ describe("showCube", () => {
       alg: "R U R' U R U2 R'",
     });
     expect(players[0]!.calls).toEqual(["play"]);
+    expect(players[0]!.tempoScale).toBe(1);
     view.stop();
     expect(host.children).toHaveLength(0);
   });

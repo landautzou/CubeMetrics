@@ -22,7 +22,7 @@ import { loadSettings, saveSettings } from "./savedData";
 import { useLibrary, useSolves } from "./useSolves";
 import { useNotices } from "./useNotices";
 import { useSavedVideo } from "./useSavedVideo";
-import type { Library } from "../storage/library";
+import { loadReadings, type Library } from "../storage/library";
 import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
 
 function startupNotices(library: Library, cameraOn: boolean): string[] {
@@ -43,6 +43,7 @@ interface Review {
   record: AnalysisRecord | null;
   history: AnalysisRecord[];
   video: string | null;
+  readings: Blob | null;
 }
 
 function useReview(
@@ -59,12 +60,17 @@ function useReview(
     if (id === undefined) return;
     let live = true;
     let release = () => {};
-    Promise.all([store.loadAnalysis(id), store.analyses(), videoId ? store.loadVideo(videoId) : null]).then(
-      ([record, history, blob]) => {
+    Promise.all([
+      store.loadAnalysis(id),
+      store.analyses(),
+      videoId ? store.loadVideo(videoId) : null,
+      loadReadings(store, id),
+    ]).then(
+      ([record, history, blob, readings]) => {
         if (!live) return;
         const opened = blob && videoId ? openVideo(new File([blob], videoId, { type: blob.type })) : null;
         if (opened) release = opened.release;
-        setReview({ id, videoId, record, history, video: opened?.url ?? null });
+        setReview({ id, videoId, record, history, video: opened?.url ?? null, readings });
       },
       () => live && notify("The solve's analysis could not be read."),
     );
@@ -412,7 +418,16 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           number={dialog.index + 1}
           solve={solves[dialog.index]!}
           video={video.popup(solves[dialog.index]!, dialog.index + 1, () => setDialog(null))}
-          review={review && { ...review, algorithms: analysis.algorithms, showCube: deps.showCube }}
+          review={
+            review && {
+              ...review,
+              algorithms: analysis.algorithms,
+              showCube: deps.showCube,
+              onReadings: review.readings
+                ? () => deps.download(`cubemetrics_solve${dialog.index + 1}_readings.json`, review.readings!)
+                : null,
+            }
+          }
           format={format}
           onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
           onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}

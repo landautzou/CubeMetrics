@@ -353,6 +353,24 @@ export function learnCamera(
   return best?.camera ?? CAMERA;
 }
 
+export type HeldCamera = { ok: true; camera: Camera } | { ok: false; why: "short" | "moving" | "turned" };
+
+const LEAST_HELD = 30;
+const STILL = 0.8;
+
+export function cameraFromHold(readings: readonly Reading[], side: 0 | 1): HeldCamera {
+  const posed = readings.filter((r) => observedPose(r, side) !== null);
+  const path = posed.map(() => 0);
+  const matrix = posed.length < LEAST_HELD ? null : fitCamera(posed, path, side, LEAST_HELD);
+  if (matrix === null) return { ok: false, why: "short" };
+  const predicted = multiply(matrix, HOLD_MATRIX[0]!);
+  const near = posed.filter((r) => angle(predicted, observedPose(r, side)!) < INLIER).length;
+  if (near < STILL * posed.length) return { ok: false, why: "moving" };
+  const seen = (face: Face) => posed.reduce((sum, r) => sum + r.present[FACE_ORDER.indexOf(face)]!, 0) / posed.length;
+  if (seen("U") < 0.5 || seen("F") >= seen("B")) return { ok: false, why: "turned" };
+  return { ok: true, camera: { matrix, side, role: learnedRole(posed, path) } };
+}
+
 interface Change {
   from: number;
   to: number;

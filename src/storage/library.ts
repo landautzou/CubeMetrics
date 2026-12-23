@@ -7,6 +7,7 @@ import {
   localSolveStore,
 } from "./localSolves";
 import type { AnalysisRecord, SavedSolve, SolveStore, StorageEstimate, StoredSolve, Store } from "./solveStore";
+import type { PackedClip } from "../tracking/readings";
 
 const MIGRATED_KEY = "cubemetrics.migrated";
 const PERSISTENCE_KEY = "cubemetrics.persistence";
@@ -50,6 +51,8 @@ export function analysisFor(solve: SavedSolve, finishedAt: number, inspectionMs:
     outcome: "none",
     colour: null,
     hold: [],
+    reason: null,
+    read: null,
     moves: [],
     steps: [],
   };
@@ -170,8 +173,18 @@ export async function removeVideo(store: SolveStore, solve: SavedSolve): Promise
   return kept;
 }
 
+const readingsFile = (id: number) => `readings-${id}.json`;
+
+export async function keepReadings(store: SolveStore, id: number, clip: PackedClip) {
+  const named = { ...clip, name: `solve-${id}` };
+  await store.saveVideo(readingsFile(id), new Blob([JSON.stringify(named)], { type: "application/json" }));
+}
+
+export const loadReadings = (store: SolveStore, id: number) => store.loadVideo(readingsFile(id));
+
 export async function removeSolve(store: SolveStore, solve: SavedSolve) {
   if (solve.video) await store.deleteVideo(solve.video.id);
+  await store.deleteVideo(readingsFile(solve.id));
   await store.remove(solve.id);
 }
 
