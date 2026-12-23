@@ -1,7 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
-import { OPTION_TABS, themeColors, type OptionRow, type Settings, type Tab } from "../settings/settings";
-
-const COLOR_KEYS = new Set(["cFont", "cBg", "cBoard", "cButton", "cLink", "cPb", "cTimer"]);
+import { OPTION_TABS, type OptionRow, type Settings, type Tab } from "../settings/settings";
 
 export interface StorageInfo {
   saved: string;
@@ -70,8 +68,7 @@ export function OptionDialog(props: {
     setActive(current);
   };
 
-  const set = (key: keyof Settings, value: unknown) =>
-    props.onChange({ [key]: value, ...(COLOR_KEYS.has(key) ? { theme: "manual" } : {}) } as Partial<Settings>);
+  const set = (key: keyof Settings, value: unknown) => props.onChange({ [key]: value } as Partial<Settings>);
 
   const control = (row: OptionRow): ReactNode => {
     const value = settings[row.key];
@@ -87,14 +84,7 @@ export function OptionDialog(props: {
         return (
           <label>
             {row.label}{" "}
-            <select
-              value={String(value)}
-              onChange={(e) =>
-                row.key === "theme" && e.target.value !== "manual"
-                  ? props.onChange({ theme: e.target.value, ...themeColors(Number(e.target.value)) })
-                  : set(row.key, e.target.value)
-              }
-            >
+            <select value={String(value)} onChange={(e) => set(row.key, e.target.value)}>
               {row.choices.map(([v, label]) => (
                 <option key={v} value={v}>
                   {label}
@@ -105,32 +95,6 @@ export function OptionDialog(props: {
         );
       case "stepper":
         return <Stepper row={row} value={value as number} onChange={(n) => set(row.key, n)} />;
-      case "color":
-        return (
-          <label>
-            {row.label} <input type="color" value={value as string} onChange={(e) => set(row.key, e.target.value)} />
-          </label>
-        );
-      case "colors":
-        return (
-          <>
-            {row.label}{" "}
-            {settings.cTimer.map((c, i) => (
-              <input
-                key={i}
-                type="color"
-                aria-label={`Timer colour ${i + 1}`}
-                value={c}
-                onChange={(e) =>
-                  set(
-                    "cTimer",
-                    settings.cTimer.map((x, j) => (j === i ? e.target.value : x)),
-                  )
-                }
-              />
-            ))}
-          </>
-        );
     }
   };
 
