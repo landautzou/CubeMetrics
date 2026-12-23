@@ -80,7 +80,7 @@ describe("startAnalysis", () => {
     expect(result.found.hold).toEqual(["x2"]);
     expect(result.found.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
     expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
-  }, 15_000);
+  });
 
   it("says the cube was not seen when no reading came", () => {
     expect(analyse([], 0)).toEqual({ ok: false, reason: expect.stringMatching(/cube was not seen/) });
@@ -89,5 +89,5 @@ describe("startAnalysis", () => {
   it("says no turn was seen when the timer stopped before the first turn", () => {
     const still = solveReadings(SCRAMBLE, "", 2000);
     expect(analyse(still, 500)).toEqual({ ok: false, reason: expect.stringMatching(/No turn/) });
-  }, 15_000);
+  });
 });
