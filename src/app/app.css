@@ -228,14 +228,14 @@ body {
 .cm-times th,
 .cm-times td {
   border: 0 solid var(--line);
-  border-width: 0 0.1rem 0.1rem 0;
+  border-width: 0 1px 1px 0;
   padding: 0.3rem 0.15rem;
 }
 .cm-times tr > :first-child {
-  border-left-width: 0.1rem;
+  border-left-width: 1px;
 }
 .cm-times thead tr:first-child th {
-  border-top-width: 0.1rem;
+  border-top-width: 1px;
 }
 .cm-times thead th {
   position: sticky;
@@ -504,7 +504,6 @@ body {
   border: 0.15rem solid var(--line);
   border-right: 0;
   border-bottom: 0;
-  border-top-left-radius: 0.35rem;
 }
 .cube-net {
   display: block;
