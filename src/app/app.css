@@ -338,9 +338,7 @@ body {
   width: min(100% - 2rem, 42rem);
   display: flex;
   flex-direction: column;
-  font:
-    0.8rem Arial,
-    sans-serif;
+  font-size: 0.8rem;
 }
 .cm-split-row {
   position: relative;
