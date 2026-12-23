@@ -14,13 +14,13 @@ export interface StoppedSolve {
 type Waiting =
   | { for: "frames" }
   | { for: "reader" }
-  | { for: "search" }
+  | { for: "search"; ending: Ending | null }
   | { for: "save"; record: AnalysisRecord; failure: string | null };
 
 export interface Fault {
   id: number;
   was: Penalty;
-  ending: "+2" | "DNF";
+  ending: Exclude<Ending, "solved">;
 }
 
 export interface Tally {
@@ -168,8 +168,10 @@ function frame(state: SessionState, at: number, arrivedAt: number): Out {
 function analysed(state: SessionState, result: Analysed): Out {
   const now = finishing(state, "search");
   if (!now) return { state, effects: [] };
+  const { ending } = now.waiting;
   const read = {
     ...now.solve.base,
+    ...(ending === null ? {} : { ending }),
     videoStart: now.tally.firstAt === null ? null : Math.round(now.tally.firstAt - now.start),
     read: statsOf(now.tally),
   };
@@ -236,16 +238,18 @@ export function step(state: SessionState, event: SessionEvent): Out {
       const now = finishing(state, "reader");
       if (!now) return stay;
       return {
-        state: { ...state, now: { ...now, waiting: { for: "search" } } },
+        state: { ...state, now: { ...now, waiting: { for: "search", ending: null } } },
         effects: [{ type: "finish search", start: now.start, stop: now.start + now.solve.base.ms }],
       };
     }
     case "judged": {
       const now = finishing(state, "search");
       const { ending } = event;
-      if (!now || (ending !== "+2" && ending !== "DNF")) return stay;
+      if (!now) return stay;
+      const kept: SessionState = { ...state, now: { ...now, waiting: { for: "search", ending } } };
+      if (ending === "solved" || (ending === "unsure" && now.tally.seen === 0)) return { state: kept, effects: [] };
       const { id, penalty: was } = now.solve.base;
-      return { state, effects: [{ type: "penalise", fault: { id, was, ending } }] };
+      return { state: kept, effects: [{ type: "penalise", fault: { id, was, ending } }] };
     }
     case "analysed":
       return analysed(state, event.result);

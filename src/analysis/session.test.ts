@@ -115,7 +115,7 @@ describe("analysis session", () => {
     await settle();
     expect(statuses).toEqual(["idle", "reading", "finishing", "done"]);
     const record = vi.mocked(ports.save).mock.calls[0]![0];
-    expect(record).toMatchObject({ id: 7, outcome: "full", colour: "D", videoStart: -START });
+    expect(record).toMatchObject({ id: 7, outcome: "full", colour: "D", videoStart: -START, ending: "solved" });
     expect(record.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
     expect(record.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
     expect(ports.penalise).not.toHaveBeenCalled();
@@ -171,8 +171,26 @@ describe("analysis session", () => {
       session.finished();
       await settle();
       expect(ports.penalise).toHaveBeenCalledExactlyOnceWith({ id: 9, was: "OK", ending });
+      expect(vi.mocked(ports.save).mock.calls[0]![0].ending).toBe(ending);
     },
   );
+
+  it("reports an ending the camera could not tell, and keeps that with the solve", async () => {
+    const readings = solveReadings(SOLUTION);
+    const stoppedAt = readings.at(-1)!.at - READ_PAST_STOP_MS - 50;
+    const seen = readings.filter((r) => r.at <= stoppedAt - 100);
+    const { session, ports, show, stop } = harness();
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(readings.filter((r) => r.at <= stoppedAt));
+    session.stop(stop(9, stoppedAt));
+    show(readings.filter((r) => r.at > stoppedAt));
+    session.readings(seen);
+    session.finished();
+    await settle();
+    expect(ports.penalise).toHaveBeenCalledExactlyOnceWith({ id: 9, was: "OK", ending: "unsure" });
+    expect(vi.mocked(ports.save).mock.calls[0]![0].ending).toBe("unsure");
+  });
 
   it("saves a solve whose cube was not seen as failed, with why and how much the camera gave", async () => {
     const frames = solveReadings(SOLUTION);
@@ -192,7 +210,8 @@ describe("analysis session", () => {
       reason: NOT_SEEN,
       read: { frames: frames.length, seen: 0, seconds: (frames.at(-1)!.at - frames[0]!.at) / 1000 },
     });
-    expect(ports.report).toHaveBeenCalledWith(NOT_SEEN);
+    expect(ports.report).toHaveBeenCalledExactlyOnceWith(NOT_SEEN);
+    expect(ports.penalise).not.toHaveBeenCalled();
   });
 
   it("saves a solve stopped before any turn as failed, counting the frames that saw the cube", async () => {

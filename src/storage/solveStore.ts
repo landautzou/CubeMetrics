@@ -1,6 +1,7 @@
 import { FACE_ORDER, parseMoves, type Face } from "../cube/moves";
 import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
 import type { CaseKey, StepRecord } from "../tracking/cases";
+import type { Ending } from "../tracking/ending";
 import type { StepName } from "../tracking/steps";
 
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -42,6 +43,7 @@ export interface AnalysisRecord {
   colour: Face | null;
   hold: string[];
   start?: string;
+  ending?: Ending;
   reason: string | null;
   read: ReadStats | null;
   moves: MoveEvent[];
@@ -66,6 +68,8 @@ const OUTCOMES: Record<AnalysisRecord["outcome"], true> = {
   failed: true,
   none: true,
 };
+
+const ENDINGS: Record<Ending, true> = { solved: true, "+2": true, DNF: true, unsure: true };
 
 type Fields = Record<string, unknown>;
 export const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
@@ -124,7 +128,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
   if (!isFields(value)) return null;
   const { id, solveStart, inspectionStart, ms, penalty } = value;
   const { videoStart = null, outcome = "none", colour = null, steps = [], hold = [], reason = null } = value;
-  const { start } = value;
+  const { start, ending } = value;
   const read = parseRead(value.read ?? null);
   if (!isId(id) || !isTime(solveStart) || !isTimeOrNull(inspectionStart) || !isTime(ms) || !isTimeOrNull(videoStart))
     return null;
@@ -135,6 +139,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
   if (parsedMoves === null || parsedSteps === null) return null;
   if (!Array.isArray(hold) || !hold.every(isRotation)) return null;
   if (start !== undefined && !isAlgorithm(start)) return null;
+  if (ending !== undefined && !isKey(ENDINGS, ending)) return null;
   if (read === undefined || !(reason === null || typeof reason === "string")) return null;
   return {
     id,
@@ -147,6 +152,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
     colour,
     hold: [...hold],
     ...(start === undefined ? {} : { start }),
+    ...(ending === undefined ? {} : { ending }),
     reason,
     read,
     moves: parsedMoves,
