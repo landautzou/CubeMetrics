@@ -1,8 +1,18 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { recentre, type Move } from "../cube/moves";
+import { recentre } from "../cube/moves";
 import { nameMoves, type NamedMove } from "./naming";
 import type { Reading } from "./readings";
-import { SETTINGS, frameFits, search, stateKey, tidyTurns, type FaceTurn, type SearchSettings } from "./search";
+import {
+  SETTINGS,
+  frameFits,
+  search,
+  startSearch,
+  stateKey,
+  tidyTurns,
+  type FaceTurn,
+  type SearchRun,
+  type SearchSettings,
+} from "./search";
 
 export type Outcome = { kind: "full" } | { kind: "partial"; until: number } | { kind: "noFit" };
 
@@ -17,6 +27,7 @@ export const STRETCH_FLOOR = 0.5;
 const STRETCH = 1000;
 const WIDER = 2;
 const EDGE = 300;
+const TAIL = 10_000;
 
 export function turnErrors(found: readonly FaceTurn[], truth: readonly FaceTurn[]): number {
   const a = tidyTurns(found).map((t) => `${t.face}${t.quarters}`);
@@ -30,10 +41,16 @@ export function turnErrors(found: readonly FaceTurn[], truth: readonly FaceTurn[
   return row[b.length]!;
 }
 
-function joined(readings: readonly Reading[], start: string, settings: SearchSettings): FaceTurn[] | null {
+function joined(
+  forward: SearchRun,
+  readings: readonly Reading[],
+  start: string,
+  settings: SearchSettings,
+): FaceTurn[] | null {
   const n = readings.length;
-  const forward = search(readings, start, settings);
-  const backward = search([...readings].reverse(), recentre(scrambleToFacelets("")), settings);
+  const from = readings.findIndex((r) => r.at >= readings[n - 1]!.at - TAIL);
+  const tail = readings.slice(from);
+  const backward = search(tail.slice().reverse(), recentre(scrambleToFacelets("")), settings);
   let best: { score: number; join: () => FaceTurn[] } | null = null;
   const consider = (score: number, join: () => FaceTurn[]) => {
     if (best === null || score > best.score) best = { score, join };
@@ -41,10 +58,10 @@ function joined(readings: readonly Reading[], start: string, settings: SearchSet
 
   const solved = forward.steps[n - 1]!.states.get(stateKey(recentre(scrambleToFacelets(""))));
   if (solved) consider(solved.score, () => forward.turnsTo(n - 1, solved.index));
-  const begun = backward.steps[n - 1]!.states.get(stateKey(start));
-  if (begun) consider(begun.score, () => undo(backward.turnsTo(n - 1, begun.index), readings));
+  const begun = from === 0 ? backward.steps[n - 1]!.states.get(stateKey(start)) : undefined;
+  if (begun) consider(begun.score, () => undo(backward.turnsTo(n - 1, begun.index), tail));
 
-  for (let i = 0; i < n - 1; i++) {
+  for (let i = Math.max(from - 1, 0); i < n - 1; i++) {
     const ahead = forward.steps[i]!.states;
     const behind = backward.steps[n - 2 - i]!.states;
     const [small, large] = ahead.size <= behind.size ? [ahead, behind] : [behind, ahead];
@@ -54,7 +71,7 @@ function joined(readings: readonly Reading[], start: string, settings: SearchSet
       const [f, b] = small === ahead ? [one, other] : [other, one];
       consider(f.score + b.score, () => [
         ...forward.turnsTo(i, f.index),
-        ...undo(backward.turnsTo(n - 2 - i, b.index), readings),
+        ...undo(backward.turnsTo(n - 2 - i, b.index), tail),
       ]);
     }
   }
@@ -99,25 +116,50 @@ interface TurnOptions {
   stretchFloor?: number;
 }
 
-export function findTurns(readings: readonly Reading[], scramble: string, options: TurnOptions): TurnSearch {
-  const settings = options.settings ?? SETTINGS;
-  const first = searchOnce(readings, scramble, options, settings);
-  if (first.outcome.kind === "full" || !options.expectSolved) return first;
-  const wider = searchOnce(readings, scramble, options, { ...settings, beam: settings.beam * WIDER });
-  return wider.outcome.kind === "full" ? wider : first;
+export interface TurnStream {
+  push: (reading: Reading) => void;
+  sofar: () => FaceTurn[];
+  finish: () => TurnSearch;
 }
 
-function searchOnce(
+export function findTurns(readings: readonly Reading[], scramble: string, options: TurnOptions): TurnSearch {
+  const stream = streamTurns(scramble, options);
+  for (const reading of readings) stream.push(reading);
+  return stream.finish();
+}
+
+export function streamTurns(scramble: string, options: TurnOptions): TurnStream {
+  const settings = options.settings ?? SETTINGS;
+  const start = recentre(scrambleToFacelets(scramble));
+  const forward = startSearch(start, settings);
+  const readings: Reading[] = [];
+  return {
+    push: (reading) => {
+      readings.push(reading);
+      forward.push(reading);
+    },
+    sofar: () => forward.best(),
+    finish: () => {
+      const first = settle(forward, readings, start, options, settings);
+      if (first.outcome.kind === "full" || !options.expectSolved) return first;
+      const widened = { ...settings, beam: settings.beam * WIDER };
+      const wider = settle(search(readings, start, widened), readings, start, options, widened);
+      return wider.outcome.kind === "full" ? wider : first;
+    },
+  };
+}
+
+function settle(
+  forward: SearchRun,
   readings: readonly Reading[],
-  scramble: string,
+  start: string,
   options: TurnOptions,
   settings: SearchSettings,
 ): TurnSearch {
   const floor = options.floor ?? FIT_FLOOR;
   if (readings.length === 0) return { turns: [], outcome: { kind: "noFit" }, fit: 0 };
-  const start = recentre(scrambleToFacelets(scramble));
-  const both = options.expectSolved ? joined(readings, start, settings) : null;
-  const turns = both ?? search(readings, start, settings).best();
+  const both = options.expectSolved ? joined(forward, readings, start, settings) : null;
+  const turns = both ?? forward.best();
   const fits = frameFits(readings, start, turns, settings);
   const fit = fits.reduce((sum, f) => sum + f.score, 0) / fits.reduce((sum, f) => sum + f.weight, 0);
   if (fit < floor || tidyTurns(turns).some((t) => t.at <= readings[0]!.at + EDGE))
@@ -145,13 +187,11 @@ export interface Reconstruction {
 export function reconstructSolve(
   readings: readonly Reading[],
   scramble: string,
-  options: { expectSolved?: boolean; startHold?: readonly Move[]; algorithms?: readonly string[] } = {},
+  options: { expectSolved?: boolean } & NonNullable<Parameters<typeof nameMoves>[2]> = {},
 ): Reconstruction {
-  const found = findTurns(readings, scramble, { expectSolved: options.expectSolved ?? true });
-  const named = nameMoves(found.turns, readings, {
-    ...(options.startHold ? { startHold: options.startHold } : {}),
-    ...(options.algorithms ? { algorithms: options.algorithms } : {}),
-  });
+  const { expectSolved, ...naming } = options;
+  const found = findTurns(readings, scramble, { expectSolved: expectSolved ?? true });
+  const named = nameMoves(found.turns, readings, naming);
   const until = found.outcome.kind === "partial" ? found.outcome.until : Infinity;
   const moves = found.outcome.kind === "noFit" ? [] : named.filter((m) => m.at <= until);
   return { moves, turns: found.turns, outcome: found.outcome, fit: found.fit };

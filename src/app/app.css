@@ -710,3 +710,227 @@ body {
   opacity: 0.8;
   padding: 0.1em 0 0.2em 1.4em;
 }
+
+/* ---------- solve analysis ---------- */
+.cm-dialog-review {
+  inset: 3% 12%;
+}
+.cm-dialog-review .cm-solve-body {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(0, 3fr) auto;
+  align-content: start;
+  justify-items: center;
+  column-gap: 1rem;
+  overflow-y: auto;
+  min-height: 0;
+}
+.cm-dialog-review .cm-solve-body > * {
+  grid-column: 1;
+}
+.cm-dialog-review .cm-solve-body > .cm-analysis {
+  display: contents;
+}
+.cm-dialog-review .cm-solve-player {
+  grid-column: 2;
+  grid-row: 1 / span 4;
+}
+.cm-dialog-review .cm-solve-cube {
+  grid-column: 3;
+  grid-row: 1 / span 4;
+  align-self: center;
+}
+.cm-dialog-review .cm-analysis-big .cm-solve-cube {
+  grid-column: 2 / span 2;
+}
+.cm-solve-cube {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 0.3rem;
+}
+.cm-solve-cube .cm-cube3d {
+  width: 15rem;
+  height: 15rem;
+}
+.cm-analysis-big .cm-solve-cube .cm-cube3d {
+  width: min(32rem, 60vh);
+  height: min(32rem, 60vh);
+}
+.cm-solve-cube-controls {
+  display: flex;
+  gap: 0.5rem;
+}
+.cm-net .cm-cube3d {
+  width: 100%;
+  height: 100%;
+  min-height: 12rem;
+}
+.cm-cube3d > * {
+  width: 100%;
+  height: 100%;
+}
+.cm-dialog-review .cm-graph,
+.cm-dialog-review .cm-steps {
+  grid-column: 1 / -1;
+  width: 100%;
+}
+.cm-analysis {
+  --stage-cross: #257de0;
+  --stage-f2l: #f47230;
+  --stage-oll: #00b894;
+  --stage-pll: #f2a600;
+  --ink-2: color-mix(in srgb, var(--font) 62%, transparent);
+  width: 100%;
+  text-align: left;
+}
+.cm-stage-cross {
+  --stage: var(--stage-cross);
+}
+.cm-stage-f2l {
+  --stage: var(--stage-f2l);
+}
+.cm-stage-oll {
+  --stage: var(--stage-oll);
+}
+.cm-stage-pll {
+  --stage: var(--stage-pll);
+}
+.cm-solve-player[hidden] {
+  display: none;
+}
+.cm-solve-player {
+  display: block;
+  width: 100%;
+  max-height: 40vh;
+  background: #000;
+}
+.cm-graph {
+  position: relative;
+  margin-top: 0.4rem;
+}
+.cm-graph svg {
+  display: block;
+  width: 100%;
+  height: auto;
+  cursor: pointer;
+}
+.cm-graph svg:focus {
+  outline: none;
+}
+.cm-graph svg:focus-visible {
+  outline: 0.1rem dotted var(--link);
+}
+.cm-graph line,
+.cm-graph path {
+  vector-effect: non-scaling-stroke;
+}
+.cm-graph text {
+  font:
+    11px Arial,
+    sans-serif;
+  fill: var(--ink-2);
+}
+.cm-band rect {
+  fill: var(--stage);
+  fill-opacity: 0.18;
+}
+.cm-band .cm-band-edge {
+  fill-opacity: 1;
+}
+.cm-grid line {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.cm-speed {
+  fill: none;
+  stroke: var(--font);
+  stroke-width: 2;
+  stroke-linejoin: round;
+  stroke-linecap: round;
+}
+.cm-move {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+}
+.cm-rotation {
+  stroke-opacity: 0.4;
+}
+.cm-crosshair {
+  stroke: var(--ink-2);
+  stroke-width: 1;
+}
+.cm-playhead {
+  stroke: var(--link);
+  stroke-width: 2;
+}
+.cm-graph-tip {
+  position: absolute;
+  top: 0;
+  transform: translateX(-50%);
+  padding: 0.15rem 0.4rem;
+  font:
+    0.8rem Arial,
+    sans-serif;
+  white-space: nowrap;
+  pointer-events: none;
+  background: var(--field);
+  border: 0.1rem solid var(--line);
+  border-radius: 0.2rem;
+}
+.cm-graph-legend {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0.9rem;
+  font:
+    0.75rem Arial,
+    sans-serif;
+  color: var(--ink-2);
+}
+.cm-swatch {
+  display: inline-block;
+  width: 0.7rem;
+  height: 0.7rem;
+  vertical-align: -0.05rem;
+  border-radius: 0.15rem;
+  background: var(--stage);
+}
+.cm-graph-note {
+  margin-left: auto;
+}
+.cm-steps {
+  list-style: none;
+  margin: 0.5rem 0 0;
+  padding: 0;
+}
+.cm-step {
+  margin-bottom: 0.3rem;
+  padding: 0.15rem 0.5rem;
+  border-left: 0.25rem solid var(--stage);
+}
+.cm-step-average {
+  padding-left: 1em;
+  font-size: 0.85em;
+  color: var(--ink-2);
+}
+.cm-step-watch,
+.cm-step-alg {
+  display: block;
+  width: 100%;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+.cm-step-watch:hover,
+.cm-step-alg:hover {
+  text-decoration: underline;
+}
+.cm-step-alg {
+  padding-left: 1em;
+  font-size: 0.85em;
+  color: var(--ink-2);
+}

@@ -1,0 +1,258 @@
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import type { AnalysisPlatform } from "../platform/browser";
+import {
+  EMPTY_KIT,
+  KIT_PARTS,
+  checkJson,
+  kitReady,
+  parseTiming,
+  timingVerdict,
+  type KitPart,
+  type KitState,
+} from "../analysis/kit";
+import { createSession, type Session } from "../analysis/session";
+import { analysisFor } from "../storage/library";
+import type { SavedSolve, SolveStore } from "../storage/solveStore";
+import type { Reading } from "../tracking/readings";
+
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+
+async function readJson(files: AnalysisPlatform["files"], file: "algorithms" | "habits" | "timing") {
+  const blob = await files.read(file);
+  return blob ? blob.text() : null;
+}
+
+async function loadKit(files: AnalysisPlatform["files"]): Promise<KitState> {
+  const [reader, detector, algorithms, habits, timing] = await Promise.all([
+    files.read("reader"),
+    files.read("detector"),
+    readJson(files, "algorithms"),
+    readJson(files, "habits"),
+    readJson(files, "timing"),
+  ]);
+  const parsedTiming = (() => {
+    try {
+      return timing === null ? null : parseTiming(JSON.parse(timing));
+    } catch {
+      return null;
+    }
+  })();
+  const list = algorithms === null ? null : checkJson("algorithms", algorithms);
+  const kept = habits === null ? null : checkJson("habits", habits);
+  return {
+    reader: (reader?.size ?? 0) > 0,
+    detector: (detector?.size ?? 0) > 0,
+    algorithms: list?.ok ? list.value : null,
+    habits: kept?.ok ? kept.value : null,
+    timing: parsedTiming,
+  };
+}
+
+const buffersOf = (readings: readonly Reading[]) =>
+  readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer] as ArrayBuffer[]);
+
+export interface StopTiming {
+  finishedAt: number;
+  inspectionMs: number | null;
+  stoppedAt: number;
+}
+
+export function useAnalysis(options: {
+  analysis: AnalysisPlatform | undefined;
+  store: SolveStore;
+  stream: MediaStream | null;
+  setupOpen: boolean;
+  notify: (text: string) => void;
+}) {
+  const { analysis, store, stream, setupOpen, notify } = options;
+  const usable = analysis && !analysis.problem ? analysis : null;
+  const [kit, setKit] = useState<KitState>(EMPTY_KIT);
+  const [models, setModels] = useState(0);
+  const [note, setNote] = useState<string | null>(null);
+  const [timingWanted, setTimingWanted] = useState(false);
+  const [live, setLive] = useState<{ scramble: string; moves: string[] } | null>(null);
+  const [saved, setSaved] = useState(0);
+  const armed = useRef("");
+  const kitRef = useRef(kit);
+  const timingRef = useRef(timingWanted);
+  const notifyRef = useRef(notify);
+  useLayoutEffect(() => {
+    kitRef.current = kit;
+    timingRef.current = timingWanted;
+    notifyRef.current = notify;
+  });
+  const session = useRef<Session<VideoFrame> | null>(null);
+  const askTime = useRef<(() => void) | null>(null);
+
+  useEffect(() => {
+    if (!usable) return;
+    let live = true;
+    loadKit(usable.files).then(
+      (loaded) => live && setKit(loaded),
+      (error: unknown) => live && setNote(`The kept files could not be read: ${reason(error)}`),
+    );
+    return () => {
+      live = false;
+    };
+  }, [usable]);
+
+  const wantReader = usable !== null && kit.reader && kit.detector && (stream !== null || setupOpen);
+  useEffect(() => {
+    if (!wantReader || !usable) return;
+    let live = true;
+    let ready = false;
+    let was = "idle";
+    const reader = usable.startReader();
+    const search = usable.startSearch();
+    const current = createSession<VideoFrame>({
+      read: (frame, at) => reader.post({ type: "frame", frame, at }, [frame]),
+      finishReading: () => reader.post({ type: "finish" }),
+      startSearch: (scramble) => {
+        const { habits, algorithms } = kitRef.current;
+        search.post({ type: "start", scramble, kit: { habits: habits!, algorithms: algorithms?.all ?? [] } });
+      },
+      push: (readings) => search.post({ type: "readings", readings }, buffersOf(readings)),
+      finishSearch: (start) => search.post({ type: "finish", start }),
+      save: (record) => store.saveAnalysis(record),
+      wait: (ms, then) => void setTimeout(then, ms),
+      report: (why) => notifyRef.current(`Solve analysis: ${why}`),
+      changed: (state) => {
+        const status = state.now.status;
+        if (status === "done" && was !== "done") setSaved((n) => n + 1);
+        was = status;
+        if (status === "reading") setLive((was) => was ?? { scramble: armed.current, moves: [] });
+        else if (status !== "finishing") setLive(null);
+      },
+    });
+    session.current = current;
+    const time = () => {
+      if (ready) reader.post({ type: "time" });
+    };
+    askTime.current = time;
+    reader.listen(
+      (message) => {
+        if (message.type === "ready") {
+          ready = true;
+          current.ready();
+          if (timingRef.current) time();
+        } else if (message.type === "readings") current.readings(message.readings);
+        else if (message.type === "finished") current.finished();
+        else if (message.type === "timed") {
+          const timing = { ms: message.ms, frames: message.frames };
+          setTimingWanted(false);
+          setKit((k) => ({ ...k, timing }));
+          usable.files.write("timing", new Blob([JSON.stringify(timing)])).catch(() => {});
+        } else {
+          setTimingWanted(false);
+          current.broken(message.reason);
+        }
+      },
+      (why) => current.broken(why),
+    );
+    search.listen(
+      (message) => {
+        const status = current.state.now.status;
+        if (message.type === "cube") {
+          if (status === "reading" || status === "finishing")
+            setLive((was) => was && { scramble: was.scramble, moves: message.moves });
+        } else current.analysed(message.type === "analysed" ? message.result : { ok: false, reason: message.reason });
+      },
+      (why) => current.broken(why),
+    );
+    Promise.all([usable.files.read("reader"), usable.files.read("detector")])
+      .then(async ([readerFile, detectorFile]) => {
+        if (!readerFile || !detectorFile) throw new Error("the kept models could not be read");
+        const [readerModel, detectorModel] = await Promise.all([readerFile.arrayBuffer(), detectorFile.arrayBuffer()]);
+        if (live)
+          reader.post({ type: "start", reader: readerModel, detector: detectorModel }, [readerModel, detectorModel]);
+      })
+      .catch((error: unknown) => live && current.broken(reason(error)));
+    return () => {
+      live = false;
+      setLive(null);
+      reader.stop();
+      search.stop();
+      if (session.current === current) session.current = null;
+      if (askTime.current === time) askTime.current = null;
+    };
+  }, [wantReader, usable, store, models]);
+
+  useEffect(() => {
+    if (!stream || !wantReader || !usable) return;
+    return usable.watchFrames(stream, (frame, at, arrivedAt) => {
+      if (!session.current?.frame(frame, at, arrivedAt)) frame.close();
+    });
+  }, [stream, wantReader, usable]);
+
+  const pick = useCallback(
+    async (part: KitPart, file: File) => {
+      if (!usable) return;
+      const label = KIT_PARTS.find((p) => p.part === part)!.label;
+      try {
+        if (part === "reader" || part === "detector") {
+          if (file.size === 0) return setNote(`${file.name} is empty.`);
+          await usable.files.write(part, file);
+          await usable.files.write("timing", new Blob(["null"]));
+          setKit((k) => ({ ...k, [part]: true, timing: null }));
+          setModels((n) => n + 1);
+          setTimingWanted(true);
+        } else if (part === "habits") {
+          const checked = checkJson(part, await file.text());
+          if (!checked.ok) return setNote(checked.problem);
+          await usable.files.write(part, file);
+          setKit((k) => ({ ...k, habits: checked.value }));
+        } else {
+          const checked = checkJson(part, await file.text());
+          if (!checked.ok) return setNote(checked.problem);
+          await usable.files.write(part, file);
+          setKit((k) => ({ ...k, algorithms: checked.value }));
+        }
+        setNote(`${label}: ${file.name} kept.`);
+      } catch (error) {
+        setNote(`${file.name} could not be kept: ${reason(error)}`);
+      }
+    },
+    [usable],
+  );
+  const onTime = useCallback(() => {
+    setTimingWanted(true);
+    askTime.current?.();
+  }, []);
+
+  const recording = stream !== null && kitReady(kit);
+  const arm = useCallback(
+    (scramble: string | null) => {
+      if (!recording) return;
+      armed.current = scramble ?? "";
+      session.current?.arm(scramble);
+    },
+    [recording],
+  );
+  const cancel = useCallback(() => session.current?.cancel(), []);
+  const stop = useCallback(
+    (solve: SavedSolve, { finishedAt, inspectionMs, stoppedAt }: StopTiming) =>
+      session.current?.stop({ base: analysisFor(solve, finishedAt, inspectionMs), stoppedAt }),
+    [],
+  );
+
+  return {
+    live,
+    saved,
+    algorithms: kit.algorithms?.byCase ?? null,
+    arm,
+    cancel,
+    stop,
+    setup: {
+      problem: analysis ? analysis.problem : "this app was started without the browser's camera tools.",
+      parts: KIT_PARTS.map((p) => ({
+        ...p,
+        kept: p.part === "reader" || p.part === "detector" ? kit[p.part] : kit[p.part] !== null,
+      })),
+      timing: timingWanted ? ("timing" as const) : kit.timing && timingVerdict(kit.timing),
+      canTime: kit.reader && kit.detector,
+      note,
+      onPick: (part: KitPart, file: File) => void pick(part, file),
+      onTime,
+    },
+  };
+}

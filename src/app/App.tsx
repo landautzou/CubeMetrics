@@ -7,6 +7,7 @@ import { exportCstimer } from "../formats/cstimer";
 import { cstimerFilename } from "../formats/filenames";
 import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
+import { Cube3D } from "../viz/Cube3D";
 import { Menu, Topbar } from "../viz/Topbar";
 import { StatsPanel } from "../viz/StatsPanel";
 import { SolveList } from "../viz/SolveList";
@@ -22,6 +23,7 @@ import { useLibrary, useSolves } from "./useSolves";
 import { useNotices } from "./useNotices";
 import { useSavedVideo } from "./useSavedVideo";
 import type { Library } from "../storage/library";
+import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
 
 function startupNotices(library: Library, cameraOn: boolean): string[] {
   if (library.notices.length || !cameraOn || !library.store.videoProblem) return library.notices;
@@ -32,9 +34,54 @@ import { useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
 import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
+import { useAnalysis } from "./useAnalysis";
+import { AnalysisSetup } from "../viz/AnalysisSetup";
+
+interface Review {
+  id: number;
+  videoId: string | undefined;
+  record: AnalysisRecord | null;
+  history: AnalysisRecord[];
+  video: string | null;
+}
+
+function useReview(
+  store: SolveStore,
+  openVideo: Platform["openVideoFile"],
+  solve: SavedSolve | undefined,
+  notify: (text: string) => void,
+  saved: number,
+): Review | null {
+  const [review, setReview] = useState<Review | null>(null);
+  const id = solve?.id;
+  const videoId = solve?.video?.id;
+  useEffect(() => {
+    if (id === undefined) return;
+    let live = true;
+    let release = () => {};
+    Promise.all([store.loadAnalysis(id), store.analyses(), videoId ? store.loadVideo(videoId) : null]).then(
+      ([record, history, blob]) => {
+        if (!live) return;
+        const opened = blob && videoId ? openVideo(new File([blob], videoId, { type: blob.type })) : null;
+        if (opened) release = opened.release;
+        setReview({ id, videoId, record, history, video: opened?.url ?? null });
+      },
+      () => live && notify("The solve's analysis could not be read."),
+    );
+    return () => {
+      live = false;
+      release();
+    };
+  }, [store, openVideo, id, videoId, notify, saved]);
+  return review && review.id === id && review.videoId === videoId ? review : null;
+}
 
 type Dialog =
-  { type: "solve"; index: number } | { type: "stats"; measure: Measure; start: number } | { type: "option" } | null;
+  | { type: "solve"; index: number }
+  | { type: "stats"; measure: Measure; start: number }
+  | { type: "option" }
+  | { type: "analysis" }
+  | null;
 
 const TIMER_FONTS = ["lcd", "lcd2", "lcd3", "lcd4", "lcd5"];
 
@@ -104,9 +151,20 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     changeSolve,
     notify,
   });
+  const analysis = useAnalysis({
+    analysis: deps.analysis,
+    store,
+    stream:
+      camera.capture.status === "accepted" && camera.capture.source.kind === "camera"
+        ? camera.capture.source.stream
+        : null,
+    setupOpen: dialog?.type === "analysis",
+    notify,
+  });
   const { finishFootage } = video;
+  const { stop: stopAnalysis } = analysis;
   const onFinish = useCallback(
-    (ms: number, penalty: Penalty, inspectionMs: number | null) => {
+    (ms: number, penalty: Penalty, inspectionMs: number | null, stoppedAt: number) => {
       const finishedAt = deps.today().getTime();
       const scramble = scrambleRef.current ?? "";
       const solve = addSolve(
@@ -114,9 +172,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         { finishedAt, inspectionMs },
       );
       finishFootage(solve.id);
+      stopAnalysis(solve, { finishedAt, inspectionMs, stoppedAt });
       newScramble();
     },
-    [addSolve, finishFootage, newScramble, deps],
+    [addSolve, finishFootage, stopAnalysis, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
   const { startFootage, cancelFootage, discardFootage } = video;
@@ -125,6 +184,11 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     if (leftIdle) startFootage();
     else cancelFootage();
   }, [leftIdle, startFootage, cancelFootage]);
+  const { arm: armAnalysis, cancel: cancelAnalysis } = analysis;
+  useEffect(() => {
+    if (leftIdle) armAnalysis(scrambleRef.current);
+    else cancelAnalysis();
+  }, [leftIdle, armAnalysis, cancelAnalysis]);
   const solving = timer.phase === "solving";
   useEffect(() => {
     if (solving) discardFootage();
@@ -189,6 +253,13 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     [solves, stats, search, sort, format],
   );
   const pbs = useMemo(() => personalBests(stats), [stats]);
+  const review = useReview(
+    store,
+    deps.openVideoFile,
+    dialog?.type === "solve" ? solves[dialog.index] : undefined,
+    notify,
+    analysis.saved,
+  );
 
   const openStats = (measure: Measure, which: "current" | "best") => {
     const round = findRound(stats, measure, which);
@@ -245,6 +316,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           onUpload={() => {
             setMenu(false);
             upload.current?.click();
+          }}
+          onAnalysis={() => {
+            setMenu(false);
+            setDialog({ type: "analysis" });
           }}
           onExport={() => {
             setMenu(false);
@@ -317,7 +392,17 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             onUnplayable={camera.unplayable}
           />
         )}
-        {facelets && <CubeNet facelets={facelets} />}
+        {analysis.live ? (
+          <Cube3D
+            show={deps.showCube}
+            setup={analysis.live.scramble}
+            moves={analysis.live.moves}
+            demo={null}
+            label="Live cube"
+          />
+        ) : (
+          facelets && <CubeNet facelets={facelets} />
+        )}
       </div>
 
       <Notices notices={notices.shown} onDismiss={notices.dismiss} />
@@ -327,6 +412,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           number={dialog.index + 1}
           solve={solves[dialog.index]!}
           video={video.popup(solves[dialog.index]!, dialog.index + 1, () => setDialog(null))}
+          review={review && { ...review, algorithms: analysis.algorithms, showCube: deps.showCube }}
           format={format}
           onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
           onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}
@@ -351,6 +437,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           onClose={() => setDialog(null)}
         />
       )}
+      {dialog?.type === "analysis" && <AnalysisSetup {...analysis.setup} onClose={() => setDialog(null)} />}
       {dialog?.type === "option" && (
         <OptionDialog
           settings={settings}

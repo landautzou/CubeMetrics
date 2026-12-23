@@ -8,7 +8,11 @@ tools/training/crops.py (clips/training/crops/<clip>.npz), so no video is needed
 is a training target only where the original reader called it visible, on a face it
 called present; the rest are ignored. The held-out clips are never trained on, nor is the checking clip, which
 chooses the round to keep. Writes clips/models/reader-<date>.onnx after each better round,
-which takes exactly the recorder's three tilted views per call (its shapes are fixed).
+which takes any number of views per call (its first dimension is named batch).
+
+    clips/training/venv/Scripts/python -I tools/training/train.py reexport clips/models/reader-acer-60.onnx clips/models/reader-acer-60-any.onnx
+
+converts a reader written when the shapes were fixed at three views into one that takes any number.
 """
 
 import argparse
@@ -167,7 +171,8 @@ def main():
     colours = torch.tensor(np.array(colours), dtype=torch.long)
     masks = torch.tensor(np.array(masks), dtype=torch.bool)
 
-    model = convert(prepare(onnx.load(os.path.join(models, "cube-reader.fp32.onnx")))).to(device)
+    model, names = reader(models)
+    model.to(device)
     teacher = copy.deepcopy(model).eval().requires_grad_(False)
 
     if not checking:
@@ -229,24 +234,79 @@ def main():
         )
         if now > best:
             best = now
-            save(model, out)
+            save(model, names, models, out)
             print(f"wrote {out}", flush=True)
-            model.to(device)
         model.train()
 
 
-def save(model, out):
-    model.eval().to("cpu")
-    torch.onnx.export(
-        model,
-        (torch.zeros(len(record.TILTS), 3, record.CROP, record.CROP),),
-        out,
-        input_names=["image"],
-        output_names=["present", "stickers", "turning", "orientation"],
-        opset_version=17,
-        dynamo=False,
-    )
+def reader(models):
+    """The original reader as a torch model, and the name in its graph of each of its weights.
+
+    Each weight is found by its value, before any training, so a weight that matches
+    no initializer, or more than one, stops the run rather than being written to the wrong place.
+    """
+    path = os.path.join(models, "cube-reader.fp32.onnx")
+    model = convert(prepare(onnx.load(path)))
+    by_shape = {}
+    for init in onnx.load(path).graph.initializer:
+        by_shape.setdefault(tuple(init.dims), []).append((init.name, onnx.numpy_helper.to_array(init)))
+    names = {}
+    for name, param in model.named_parameters():
+        value = param.detach().numpy()
+        found = [init for init, array in by_shape.get(value.shape, []) if np.array_equal(array, value)]
+        if len(found) != 1:
+            sys.exit(f"the reader's weight {name} matches {len(found)} initializers in {path}, not one")
+        names[name] = found[0]
+    return model, names
+
+
+def save(model, names, models, out):
+    """Writes the original reader's graph with the model's weights.
+
+    A torch export would write the batch size it was traced with into the decoder's
+    shapes, so the reader would take only that many views per call. The original graph
+    takes any number, with its first dimension named batch on the input and every output.
+    """
+    graph = onnx.load(os.path.join(models, "cube-reader.fp32.onnx"))
+    params = dict(model.named_parameters())
+    values = {names[name]: param.detach().cpu().numpy().astype(np.float32) for name, param in params.items()}
+    for init in graph.graph.initializer:
+        if init.name in values:
+            init.CopyFrom(onnx.numpy_helper.from_array(values[init.name], init.name))
+    onnx.save(graph, out)
+
+
+def reexport():
+    """Writes a trained reader again so it takes any number of views per call.
+
+    Readers written before this took exactly three views, as the torch export fixed the
+    batch size in their shapes. Their weights keep the torch model's names, so each is
+    loaded by name into the original reader converted as for training, then saved.
+    """
+    ap = argparse.ArgumentParser(description=reexport.__doc__)
+    ap.add_argument("job", choices=["reexport"])
+    ap.add_argument("trained", help="a reader written by train.py")
+    ap.add_argument("out", help="where to write the reader that takes any batch size")
+    ap.add_argument("--models", default=None, help="cubevision v7 folder (default: cubevision-v7 beside TRAINED)")
+    args = ap.parse_args()
+    models = args.models or os.path.join(os.path.dirname(os.path.abspath(args.trained)), "cubevision-v7")
+    model, names = reader(models)
+    weights = {init.name: init for init in onnx.load(args.trained).graph.initializer}
+    with torch.no_grad():
+        for name, param in model.named_parameters():
+            weight = weights.get(name, weights.get(names[name]))
+            if weight is None:
+                sys.exit(f"{args.trained} has no weight {name}")
+            value = torch.from_numpy(onnx.numpy_helper.to_array(weight).copy())
+            if value.shape != param.shape:
+                sys.exit(f"{name} is {tuple(value.shape)} in {args.trained}, not {tuple(param.shape)}")
+            param.copy_(value)
+    save(model, names, models, args.out)
+    print(f"wrote {args.out}")
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:2] == ["reexport"]:
+        reexport()
+    else:
+        main()

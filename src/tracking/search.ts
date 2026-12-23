@@ -24,6 +24,7 @@ export interface SearchStep {
 
 export interface SearchRun {
   steps: SearchStep[];
+  push: (reading: Reading) => void;
   best: () => FaceTurn[];
   turnsTo: (step: number, index: number) => FaceTurn[];
 }
@@ -164,15 +165,14 @@ export function stateKey(facelets: string): string {
   return `${hi}:${lo}`;
 }
 
-function stillWeights(readings: readonly Reading[]): Float64Array {
-  const weights = new Float64Array(readings.length);
+function stillness(): (reading: Reading) => number {
   let reference: Reading | null = null;
-  readings.forEach((reading, r) => {
+  return (reading) => {
     const change = reference === null ? 1 : difference(reading, reference);
-    weights[r] = Math.min(1, STILL + ((1 - STILL) * change) / MOVED);
-    if (weights[r] >= 1) reference = reading;
-  });
-  return weights;
+    const weight = Math.min(1, STILL + ((1 - STILL) * change) / MOVED);
+    if (weight >= 1) reference = reading;
+    return weight;
+  };
 }
 
 export function frameFits(
@@ -181,21 +181,63 @@ export function frameFits(
   turns: readonly FaceTurn[],
   settings: SearchSettings = SETTINGS,
 ): { at: number; score: number; weight: number }[] {
-  const weights = stillWeights(readings);
+  const still = stillness();
   let state = colours(start);
   let next = 0;
-  return readings.map((reading, r) => {
+  return readings.map((reading) => {
     while (next < turns.length && turns[next]!.at <= reading.at) {
       const turn = turns[next++]!;
       const sources = TURNS[FACE_ORDER.indexOf(turn.face) * 3 + turn.quarters - 1]!.sources;
       state = state.map((_, i) => state[sources[i]!]!);
     }
-    const score = scoreState(state, 0, SAME, frameScore(reading, settings, weights[r]!));
-    return { at: reading.at, score, weight: weights[r]! };
+    const weight = still(reading);
+    const score = scoreState(state, 0, SAME, frameScore(reading, settings, weight));
+    return { at: reading.at, score, weight };
   });
 }
 
 export function search(readings: readonly Reading[], start: string, settings: SearchSettings = SETTINGS): SearchRun {
+  const run = startSearch(start, settings);
+  for (const reading of readings) run.push(reading);
+  return run;
+}
+
+export function topOf(close: number[], scores: Float64Array, beam: number): number[] {
+  if (close.length > beam) {
+    const cut = nthLargest(
+      Float64Array.from(close, (k) => scores[k]!),
+      beam - 1,
+    );
+    let ties = beam - close.filter((k) => scores[k]! > cut).length;
+    close = close.filter((k) => scores[k]! > cut || (scores[k] === cut && ties-- > 0));
+  }
+  return close.sort((a, b) => scores[b]! - scores[a]!);
+}
+
+function nthLargest(values: Float64Array, n: number): number {
+  let low = 0;
+  let high = values.length - 1;
+  while (low < high) {
+    const pivot = values[(low + high) >> 1]!;
+    let i = low;
+    let j = high;
+    while (i <= j) {
+      while (values[i]! > pivot) i++;
+      while (values[j]! < pivot) j--;
+      if (i <= j) {
+        const swap = values[i]!;
+        values[i++] = values[j]!;
+        values[j--] = swap;
+      }
+    }
+    if (n <= j) high = j;
+    else if (n >= i) low = i;
+    else return values[n]!;
+  }
+  return values[n]!;
+}
+
+export function startSearch(start: string, settings: SearchSettings = SETTINGS): SearchRun {
   const beam = settings.beam;
   const room = beam * (TURNS.length + 1);
   let kept = new Uint8Array(beam * 54);
@@ -224,15 +266,15 @@ export function search(readings: readonly Reading[], start: string, settings: Se
   const steps: SearchStep[] = [];
   const parents: Int32Array[] = [];
   const moves: Int8Array[] = [];
-  const weights = stillWeights(readings);
+  const still = stillness();
 
-  for (const [r, reading] of readings.entries()) {
-    const frame = frameScore(reading, settings, weights[r]!);
+  const push = (reading: Reading) => {
+    const frame = frameScore(reading, settings, still(reading));
 
     slots.fill(-1);
     let made = 0;
     for (let j = 0; j < count; j++) {
-      for (let m = -1; m < (r === 0 ? 0 : TURNS.length); m++) {
+      for (let m = -1; m < (steps.length === 0 ? 0 : TURNS.length); m++) {
         const from = j * 54;
         let score = keptScore[j]!;
         let hi = keptHi[j]!;
@@ -283,7 +325,7 @@ export function search(readings: readonly Reading[], start: string, settings: Se
     const floor = childScore[top]! - KEEP_WITHIN;
     const close: number[] = [top];
     for (let k = 0; k < made; k++) if (k !== top && childScore[k]! > floor) close.push(k);
-    const chosen = close.sort((a, b) => childScore[b]! - childScore[a]!).slice(0, beam);
+    const chosen = topOf(close, childScore, beam);
 
     const stepParents = new Int32Array(chosen.length);
     const stepMoves = new Int8Array(chosen.length);
@@ -309,7 +351,7 @@ export function search(readings: readonly Reading[], start: string, settings: Se
     steps.push({ at: reading.at, states });
     parents.push(stepParents);
     moves.push(stepMoves);
-  }
+  };
 
   const turnsTo = (step: number, index: number): FaceTurn[] => {
     const out: FaceTurn[] = [];
@@ -322,7 +364,7 @@ export function search(readings: readonly Reading[], start: string, settings: Se
     return out.reverse();
   };
 
-  return { steps, best: () => (steps.length === 0 ? [] : turnsTo(steps.length - 1, 0)), turnsTo };
+  return { steps, push, best: () => (steps.length === 0 ? [] : turnsTo(steps.length - 1, 0)), turnsTo };
 }
 
 const OPPOSITE: Record<Face, Face> = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };

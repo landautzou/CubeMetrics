@@ -51,12 +51,14 @@ export function Menu({
   cameraOn,
   onCamera,
   onUpload,
+  onAnalysis,
   onExport,
   onSettings,
 }: {
   cameraOn: boolean;
   onCamera: () => void;
   onUpload: () => void;
+  onAnalysis: () => void;
   onExport: () => void;
   onSettings: () => void;
 }) {
@@ -73,6 +75,12 @@ export function Menu({
           {"\ue913"}
         </span>{" "}
         Upload video
+      </button>
+      <button type="button" className="cm-menu-item" onClick={onAnalysis}>
+        <span className="icon" aria-hidden="true">
+          {"\ue90f"}
+        </span>{" "}
+        Solve analysis
       </button>
       <button type="button" className="cm-menu-item" onClick={onExport}>
         <span className="icon" aria-hidden="true">

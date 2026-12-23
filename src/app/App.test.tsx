@@ -1,7 +1,10 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
-import type { Platform } from "../platform/browser";
+import type { AnalysisPlatform, Platform } from "../platform/browser";
+import type { FromSearch } from "../analysis/protocol";
+import type { FromReader } from "../reading/protocol";
+import { CAMERA } from "../tracking/naming";
 import { formatDate } from "../stats/format";
 import { memorySolveStore } from "../storage/memorySolveStore";
 
@@ -28,6 +31,7 @@ async function setup(overrides: Partial<Platform> = {}, saved: Record<string, st
     toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
     openCamera: vi.fn<Platform["openCamera"]>(() => new Promise<MediaStream>(() => {})),
     openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release: () => {} })),
+    showCube: vi.fn<Platform["showCube"]>(() => ({ jump: () => {}, turn: () => {}, play: () => {}, stop: () => {} })),
     solveStore: memorySolveStore(),
     record: vi.fn<Platform["record"]>(() => ({
       stop: async () => new Blob([new Uint8Array(2_400_000)], { type: "video/webm" }),
@@ -295,6 +299,59 @@ describe("menu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByTestId("time"));
     expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+  });
+
+  it("opens the solve analysis setup, which says why it can't analyse without the browser's camera tools", async () => {
+    await setup();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    expect(dialog).toHaveTextContent("Solves can't be analysed here");
+    fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+    expect(screen.queryByRole("dialog", { name: "Solve analysis" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the four analysis files, times the reader once both models are in, and names the setting when slow", async () => {
+    const kept = new Map<string, Blob>();
+    const reader: { posted: { type: string }[]; heard: (message: FromReader) => void } = {
+      posted: [],
+      heard: () => {},
+    };
+    const analysis: AnalysisPlatform = {
+      problem: null,
+      files: { read: async (file) => kept.get(file) ?? null, write: async (file, data) => void kept.set(file, data) },
+      startReader: () => ({
+        post: (message) => void reader.posted.push(message),
+        listen: (heard) => void (reader.heard = heard),
+        stop: () => {},
+      }),
+      startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      watchFrames: () => () => {},
+    };
+    await setup({ analysis });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    const pick = async (label: string, name: string, content: string) => {
+      fireEvent.change(within(dialog).getByLabelText(`Choose ${label}`), {
+        target: { files: [new File([content], name)] },
+      });
+      await within(dialog).findByText(new RegExp(`${name} kept`));
+    };
+    await pick("Habits file (habits.json)", "habits.json", JSON.stringify({ uses: ["R"], camera: CAMERA }));
+    await pick("J Perm list (jperm.json)", "jperm.json", JSON.stringify({ sets: [] }));
+    await pick("Reader model (.onnx)", "reader.onnx", "reader bytes");
+    await pick("Detector model (.onnx)", "detector.onnx", "detector bytes");
+    expect(within(dialog).getAllByText(/: kept/)).toHaveLength(4);
+    await waitFor(() => expect(reader.posted.map((m) => m.type)).toEqual(["start"]));
+    act(() => reader.heard({ type: "ready", adapter: "test" }));
+    expect(reader.posted.map((m) => m.type)).toEqual(["start", "time"]);
+    act(() => reader.heard({ type: "timed", ms: 260, frames: 8 }));
+    expect(dialog).toHaveTextContent("cannot keep up");
+    expect(dialog).toHaveTextContent(
+      "Windows Settings, System, Display, Graphics, set this browser to High performance",
+    );
+    await waitFor(() => expect(kept.has("timing")).toBe(true));
   });
 
   it("exports every solve as a cstimer file, from the menu or the OPTION dialog", async () => {
@@ -573,6 +630,105 @@ describe("solve popup", () => {
   });
 });
 
+describe("solve analysis", () => {
+  const openRow = (n: number) => {
+    fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
+    return screen.getByRole("dialog", { name: `Solves No. ${n}` });
+  };
+  const analysed = (id: number, first: number, end: number) => ({
+    id,
+    solveStart: id * 60_000,
+    inspectionStart: null,
+    ms: end,
+    penalty: "OK" as const,
+    videoStart: null,
+    outcome: "full" as const,
+    colour: "U" as const,
+    hold: [],
+    moves: [
+      { move: "R", at: 400 },
+      { move: "U", at: first },
+    ],
+    steps: [
+      { name: "cross" as const, start: 0, first: 400, end: 2000, case: null, whole: null },
+      { name: "pll" as const, start: 2000, first, end, case: "PLL T", whole: null },
+    ],
+  });
+
+  async function twoAnalysed() {
+    const solveStore = memorySolveStore();
+    const solve = (id: number) => ({
+      id,
+      ms: 9_000,
+      penalty: "OK" as const,
+      scramble: `S${id}`,
+      date: 1_797_484_800 + id,
+    });
+    await solveStore.add(solve(1), analysed(1, 3_000, 4_400));
+    await solveStore.add(
+      { ...solve(2), video: { id: "solve-2", bytes: 3, type: "video/webm" } },
+      analysed(2, 2_800, 4_600),
+    );
+    await solveStore.saveVideo("solve-2", new Blob(["abc"], { type: "video/webm" }));
+    const release = vi.fn<() => void>();
+    const app = await setup({
+      solveStore,
+      openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release })),
+    });
+    return { ...app, release };
+  }
+
+  it("plays a solve's saved video with its steps under it, averaged over earlier solves", async () => {
+    const { release } = await twoAnalysed();
+    const popup = openRow(2);
+    expect(await within(popup).findByText("PLL T perm look: 0.80 | turn: 1.80")).toBeInTheDocument();
+    expect(within(popup).getByText("average: look: 1.00, turn 1.40 (1 solve)")).toBeInTheDocument();
+    await waitFor(() => expect(popup.querySelector("video")).toHaveAttribute("src", "blob:solve-2"));
+    expect(within(popup).getByRole("slider", { name: "Turns per second" })).toBeInTheDocument();
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(release).toHaveBeenCalledTimes(1);
+  });
+
+  it("plays the J Perm algorithm for a step's case once the J Perm list is kept", async () => {
+    const solveStore = memorySolveStore();
+    const record = analysed(1, 3_000, 4_400);
+    await solveStore.add(
+      { id: 1, ms: 9_000, penalty: "OK", scramble: "S1", date: 1_797_484_801 },
+      { ...record, steps: [record.steps[0]!, { ...record.steps[1]!, name: "oll", case: "OLL 27" }] },
+    );
+    const list = { sets: [{ name: "OLL", cases: [{ name: "27", alg: "R U R' U R U2 R'" }] }] };
+    const analysis: AnalysisPlatform = {
+      problem: null,
+      files: {
+        read: async (file) => (file === "algorithms" ? new Blob([JSON.stringify(list)]) : null),
+        write: async () => {},
+      },
+      startReader: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      watchFrames: () => () => {},
+    };
+    await setup({ solveStore, analysis });
+    const popup = openRow(1);
+    expect(await within(popup).findByRole("button", { name: "Play J Perm's algorithm" })).toHaveTextContent(
+      "J Perm: R U R' U R U2 R'",
+    );
+  });
+
+  it("shows the steps without a video, and neither for a solve timed without the camera", async () => {
+    const { solve } = await twoAnalysed();
+    const first = openRow(1);
+    expect(await within(first).findByText("PLL T perm look: 1.00 | turn: 1.40")).toBeInTheDocument();
+    expect(first.querySelector("video")).toBeNull();
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    await screen.findByText("R U R' U'");
+    solve(1_000, 8_000);
+    const timed = openRow(3);
+    await act(async () => {});
+    expect(within(timed).queryByRole("list", { name: "Steps" })).toBeNull();
+    expect(within(timed).queryByRole("slider")).toBeNull();
+  });
+});
+
 describe("Current Round Statistics", () => {
   const fiveSolves = () => setup({}, { [SOLVES_KEY]: savedSolves(10_000, 11_000, 12_000, 13_000, 9_000, 20_000) });
 
@@ -738,6 +894,123 @@ const frame = (metadata: Partial<VideoFrameCallbackMetadata>, now: number) => {
 describe("camera panel", () => {
   watchVideoFrames();
 
+  it("turns the 3D cube with each move read during the solve, then shows the next scramble's net once it is done", async () => {
+    const kept: Record<string, string> = {
+      reader: "reader bytes",
+      detector: "detector bytes",
+      habits: JSON.stringify({ uses: ["R"], camera: CAMERA }),
+      algorithms: JSON.stringify({ sets: [] }),
+    };
+    const heard: { reader: (message: FromReader) => void; search: (message: FromSearch) => void } = {
+      reader: () => {},
+      search: () => {},
+    };
+    const posted: string[] = [];
+    const analysis: AnalysisPlatform = {
+      problem: null,
+      files: { read: async (file) => (kept[file] ? new Blob([kept[file]]) : null), write: async () => {} },
+      startReader: () => ({
+        post: (message) => void posted.push(`reader ${message.type}`),
+        listen: (listener) => void (heard.reader = listener),
+        stop: () => {},
+      }),
+      startSearch: () => ({
+        post: (message) => void posted.push(`search ${message.type}`),
+        listen: (listener) => void (heard.search = listener),
+        stop: () => {},
+      }),
+      watchFrames: () => () => {},
+    };
+    const cube: string[] = [];
+    const showCube = vi.fn<Platform["showCube"]>(() => ({
+      jump: (alg) => void cube.push(`jump ${alg}`),
+      turn: (move) => void cube.push(`turn ${move}`),
+      play: () => {},
+      stop: () => void cube.push("stop"),
+    }));
+    const { key } = await setup({ ...camera(fakeStream().stream), analysis, showCube });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    const live = () => screen.queryByRole("img", { name: "Live cube" });
+    expect(live()).toBeNull();
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    expect(posted).toContain("search start");
+    expect(live()).toBeInTheDocument();
+    expect(screen.queryByTestId("cube-net")).toBeNull();
+    act(() => heard.search({ type: "cube", moves: ["x2", "R"] }));
+    act(() => heard.search({ type: "cube", moves: ["x2", "R", "U"] }));
+    key("keyDown", 9_600);
+    key("keyUp", 9_700);
+    act(() => heard.search({ type: "cube", moves: ["x2", "R", "U", "R'"] }));
+    expect(cube).toEqual(["jump R U R' U'", "turn x2", "turn R", "turn U", "turn R'"]);
+    await act(async () => {});
+    act(() => heard.reader({ type: "finished" }));
+    act(() =>
+      heard.search({ type: "analysed", result: { ok: false, reason: "The cube was not seen during the solve." } }),
+    );
+    expect(live()).toBeNull();
+    expect(cube.at(-1)).toBe("stop");
+    expect(screen.getByTestId("cube-net")).toBeInTheDocument();
+  });
+
+  it("fills in a solve's open window once its analysis is saved", async () => {
+    const kept: Record<string, string> = {
+      reader: "reader bytes",
+      detector: "detector bytes",
+      habits: JSON.stringify({ uses: ["R"], camera: CAMERA }),
+      algorithms: JSON.stringify({ sets: [] }),
+    };
+    const heard: { reader: (message: FromReader) => void; search: (message: FromSearch) => void } = {
+      reader: () => {},
+      search: () => {},
+    };
+    const posted: string[] = [];
+    const analysis: AnalysisPlatform = {
+      problem: null,
+      files: { read: async (file) => (kept[file] ? new Blob([kept[file]]) : null), write: async () => {} },
+      startReader: () => ({
+        post: (message) => void posted.push(`reader ${message.type}`),
+        listen: (listener) => void (heard.reader = listener),
+        stop: () => {},
+      }),
+      startSearch: () => ({
+        post: (message) => void posted.push(`search ${message.type}`),
+        listen: (listener) => void (heard.search = listener),
+        stop: () => {},
+      }),
+      watchFrames: () => () => {},
+    };
+    const { key } = await setup({ ...camera(fakeStream().stream), analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    key("keyDown", 9_600);
+    key("keyUp", 9_700);
+    await act(async () => {});
+    fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === "1")!);
+    const popup = screen.getByRole("dialog", { name: "Solves No. 1" });
+    await act(async () => {});
+    expect(within(popup).queryByRole("list", { name: "Steps" })).toBeNull();
+    act(() => heard.reader({ type: "finished" }));
+    const step = { name: "cross" as const, start: 0, first: 500, end: 2_000, case: null, whole: null };
+    act(() =>
+      heard.search({
+        type: "analysed",
+        result: {
+          ok: true,
+          found: { outcome: "full", colour: "D", hold: [], moves: [{ move: "R", at: 900 }], steps: [step] },
+        },
+      }),
+    );
+    expect(await within(popup).findByRole("list", { name: "Steps" })).toBeInTheDocument();
+  });
+
   const uploadVideo = (name: string) => {
     const input = screen.getByTestId("app").querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(input).toHaveAttribute("accept", "video/*");
@@ -755,14 +1028,14 @@ describe("camera panel", () => {
     expect(panel()).toHaveTextContent("Webcam");
     expect(panel().closest(".cm-net")).not.toBeNull();
     expect(screen.getByTestId("time")).toBeVisible();
-    expect(menuItems()).toEqual(["Camera off", "Upload video", "Export", "Settings"]);
+    expect(menuItems()).toEqual(["Camera off", "Upload video", "Solve analysis", "Export", "Settings"]);
   });
 
   it("stays off at load once it was turned off", async () => {
     const { deps } = await setup({}, { [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
-    expect(menuItems()).toEqual(["Camera on", "Upload video", "Export", "Settings"]);
+    expect(menuItems()).toEqual(["Camera on", "Upload video", "Solve analysis", "Export", "Settings"]);
   });
 
   it("turns off from the menu, stopping the webcam, stays off after a reload, and turns back on", async () => {
@@ -961,8 +1234,12 @@ describe("solve storage", () => {
       inspectionStart: finishedAt - 10_000 - 3_500,
       ms: 10_000,
       penalty: "OK",
-      phases: [],
+      videoStart: null,
+      outcome: "none",
+      colour: null,
+      hold: [],
       moves: [],
+      steps: [],
     });
   });
 

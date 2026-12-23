@@ -1,4 +1,4 @@
-import type { AnalysisRecord, SavedSolve, SolveStore, StorageEstimate } from "../storage/solveStore";
+import { parseAnalysis, type SavedSolve, type SolveStore, type StorageEstimate } from "../storage/solveStore";
 import { opfsVideoFiles, videoFilesProblem } from "./videoFiles";
 
 const DATABASE = "cubemetrics";
@@ -76,8 +76,19 @@ export function browserSolveStore(): SolveStore {
       });
     },
     loadAnalysis: async (id) =>
-      ((await run([ANALYSIS], "readonly", (t) => t.objectStore(ANALYSIS).get(id))) as AnalysisRecord | undefined) ??
-      null,
+      parseAnalysis(await run([ANALYSIS], "readonly", (t) => t.objectStore(ANALYSIS).get(id))),
+    saveAnalysis: async (record) => {
+      await run([SOLVES, ANALYSIS], "readwrite", (t) => {
+        const solve = t.objectStore(SOLVES).getKey(record.id);
+        solve.onsuccess = () => {
+          if (solve.result !== undefined) t.objectStore(ANALYSIS).put(record);
+        };
+      });
+    },
+    analyses: async () => {
+      const saved = await run([ANALYSIS], "readonly", (t) => t.objectStore(ANALYSIS).getAll());
+      return (saved ?? []).flatMap((r) => parseAnalysis(r) ?? []);
+    },
     saveVideo: videos.save,
     loadVideo: videos.load,
     deleteVideo: videos.remove,

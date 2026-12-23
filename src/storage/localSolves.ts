@@ -1,5 +1,13 @@
 import { PENALTIES } from "../stats/stats";
-import type { AnalysisRecord, SavedSolve, StorageAccess, SolveStore, Store } from "./solveStore";
+import {
+  isId,
+  parseAnalysis,
+  type AnalysisRecord,
+  type SavedSolve,
+  type StorageAccess,
+  type SolveStore,
+  type Store,
+} from "./solveStore";
 
 export const SOLVES_KEY = "cubemetrics.solves";
 export const ANALYSIS_KEY = "cubemetrics.analysis";
@@ -16,8 +24,6 @@ function isSolve(value: unknown): value is Omit<SavedSolve, "id"> & { id?: unkno
     (v.comment === undefined || typeof v.comment === "string")
   );
 }
-
-const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 
 export function readJson(storage: Store, key: string): unknown {
   try {
@@ -50,18 +56,19 @@ export function loadLocalSolves(storage: Store): SavedSolve[] {
 
 export function loadLocalAnalysis(storage: Store): Map<number, AnalysisRecord> {
   const saved = readJson(storage, ANALYSIS_KEY);
-  const records = Array.isArray(saved) ? (saved as AnalysisRecord[]).filter((r) => isId(r?.id)) : [];
+  const records = Array.isArray(saved) ? saved.flatMap((r) => parseAnalysis(r) ?? []) : [];
   return new Map(records.map((r) => [r.id, r]));
 }
 
 export function localSolveStore(storage: Store, access: StorageAccess, videoProblem: string): SolveStore {
   let solves = loadLocalSolves(storage);
   const analysis = loadLocalAnalysis(storage);
+  const writeAnalysis = () => storage.setItem(ANALYSIS_KEY, JSON.stringify([...analysis.values()]));
   const write = (next: SavedSolve[]) => {
     storage.setItem(SOLVES_KEY, JSON.stringify(next));
     solves = next;
     try {
-      storage.setItem(ANALYSIS_KEY, JSON.stringify([...analysis.values()]));
+      writeAnalysis();
     } catch {}
   };
   const unavailable = async () => {
@@ -85,6 +92,12 @@ export function localSolveStore(storage: Store, access: StorageAccess, videoProb
       write(solves.filter((s) => s.id !== id));
     },
     loadAnalysis: async (id) => analysis.get(id) ?? null,
+    saveAnalysis: async (record) => {
+      if (!solves.some((s) => s.id === record.id)) return;
+      analysis.set(record.id, record);
+      writeAnalysis();
+    },
+    analyses: async () => [...analysis.values()].sort((a, b) => a.id - b.id),
     saveVideo: unavailable,
     loadVideo: async () => null,
     deleteVideo: async () => {},

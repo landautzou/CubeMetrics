@@ -89,6 +89,17 @@ describe("cubemetrics/layering", () => {
     expect(f!.message).toMatch(/^tracking\/ is pure logic and must not import from platform\//);
   });
 
+  it("flags analysis importing React or browser glue, since the live analysis session is a domain folder", () => {
+    const findings = lint({
+      "src/analysis/session.ts":
+        'export { browserAnalysis } from "../platform/analysis";\nexport const r = import("react");\n',
+    });
+    expect(findings.map((f) => f.message)).toEqual([
+      expect.stringMatching(/^analysis\/ is pure logic and must not import from platform\//),
+      expect.stringMatching(/^analysis\/ is pure logic and must not import react/),
+    ]);
+  });
+
   it("flags storage importing browser glue, since the solve store's logic is a domain folder", () => {
     const [f] = lint({ "src/storage/library.ts": 'export { createBrowserPlatform } from "../platform/browser";\n' });
     expect(f!.message).toMatch(/^storage\/ is pure logic and must not import from platform\//);

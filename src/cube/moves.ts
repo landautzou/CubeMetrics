@@ -61,6 +61,10 @@ const PLACES = FACE_ORDER.flatMap((face) => {
 
 const INDEX = new Map(PLACES.map((p, i) => [key(p.pos, p.normal), i]));
 
+const CUBIES = new Map<string, number[]>();
+PLACES.forEach((p, i) => CUBIES.set(p.pos.join(","), [...(CUBIES.get(p.pos.join(",")) ?? []), i]));
+export const PIECES: readonly (readonly number[])[] = [...CUBIES.values()].filter((group) => group.length > 1);
+
 function quarterSources(layer: Layer): Uint8Array {
   const { face, depths } = LAYERS[layer];
   const axis = FACES[face].normal;
@@ -103,6 +107,12 @@ export function parseMoves(text: string): Move[] {
       const amount = match[3]?.startsWith("2") ? "2" : (match[3] ?? "");
       return `${layer}${amount}` as Move;
     });
+}
+
+export function invertMoves(moves: readonly Move[]): Move[] {
+  return [...moves]
+    .reverse()
+    .map((m) => (m.endsWith("2") ? m : m.endsWith("'") ? (m.slice(0, -1) as Move) : (`${m}'` as Move)));
 }
 
 export function applyMoves(facelets: string, moves: readonly Move[]): string {

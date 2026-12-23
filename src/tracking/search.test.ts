@@ -1,4 +1,4 @@
-import { search, tidyTurns, type FaceTurn } from "./search";
+import { search, tidyTurns, topOf, type FaceTurn } from "./search";
 import { simulateReadings, turnsByCentre } from "./simulate";
 import { unpackClip } from "./readings";
 import { scrambleToFacelets } from "../cube/cube";
@@ -115,5 +115,20 @@ describe("tidyTurns", () => {
 
   it("puts opposite faces in one order", () => {
     expect(faces(turnsOf("D U"))).toEqual(faces(turnsOf("U D")));
+  });
+});
+
+describe("topOf", () => {
+  it("keeps the same candidates, in the same order, as sorting every candidate by score", () => {
+    let seed = 7;
+    const next = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+    for (let round = 0; round < 300; round++) {
+      const count = 1 + Math.floor(next() * 900);
+      const scores = Float64Array.from({ length: count }, () => Math.round(next() * (round % 3 === 0 ? 5 : 1000)));
+      const close = Array.from({ length: count }, (_, k) => k).filter(() => next() < 0.8);
+      const beam = 1 + Math.floor(next() * 500);
+      const sorted = [...close].sort((a, b) => scores[b]! - scores[a]!).slice(0, beam);
+      expect(topOf([...close], scores, beam)).toEqual(sorted);
+    }
   });
 });

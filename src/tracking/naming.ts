@@ -26,14 +26,17 @@ const CHANGE_COST = 12;
 const TOLERANCE = 25;
 const PREFERRED = 6;
 const NEAR = 150;
-const SAME_TURN = 70;
+const SAME_TURN = 100;
+const WOBBLE_FRAMES = 6;
+const JOIN = 250;
+const DOUBT = 600;
+const SLICE = 600;
+const CHEAP = 0.5;
 const LOOK = 300;
 const MARGIN = 3;
 const REFIT_LIMIT = 40;
 const INLIER = 35;
 const MIN_POSE = 0.5;
-const ACROSS_ROTATION = 400;
-const SETTLE = 1000;
 
 const SOLVED = scrambleToFacelets("");
 const CENTRE: Record<Face, number> = { U: 4, R: 13, F: 22, D: 31, L: 40, B: 49 };
@@ -67,6 +70,8 @@ const MADE_OF: Record<string, [Face, 1 | -1][]> = {
 
 const centresOf = (facelets: string) => FACE_ORDER.map((face) => facelets[CENTRE[face]]!).join("");
 const faceMove = (face: Face, quarters: number) => `${face}${SUFFIX[quarters]}` as Move;
+const inverse = (move: Move) =>
+  (move.endsWith("2") ? move : move.endsWith("'") ? move.slice(0, -1) : `${move}'`) as Move;
 const quartersOf = (move: Move) => (move.endsWith("2") ? 2 : move.endsWith("'") ? 3 : 1);
 
 export function turnsOfMove(held: string, move: Move): { face: Face; quarters: 1 | 2 | 3 }[] {
@@ -250,7 +255,7 @@ function evidence(readings: readonly Reading[], camera: Camera, usePose = true):
   return e;
 }
 
-function viterbi(e: Float64Array, first: readonly number[]): number[] {
+function viterbi(e: Float64Array, first: readonly number[], cheap?: Uint8Array): number[] {
   const n = e.length / 24;
   if (n === 0) return [];
   const back = new Int8Array(n * 24);
@@ -259,7 +264,7 @@ function viterbi(e: Float64Array, first: readonly number[]): number[] {
     score = HOLDS.map((_, to) => {
       let best = -Infinity;
       for (let from = 0; from < 24; from++) {
-        const v = score[from]! - CHANGE[from]![to]!;
+        const v = score[from]! - CHANGE[from]![to]! * (cheap?.[i] ? CHEAP : 1);
         if (v > best) {
           best = v;
           back[i * 24 + to] = from;
@@ -366,18 +371,55 @@ interface Event {
 export function nameMoves(
   turns: readonly FaceTurn[],
   readings: readonly Reading[],
-  options: { startHold?: readonly Move[]; algorithms?: readonly string[]; camera?: Camera } = {},
+  options: {
+    startHold?: readonly Move[];
+    algorithms?: readonly string[];
+    camera?: Camera;
+    uses?: ReadonlySet<string>;
+  } = {},
 ): NamedMove[] {
   const camera = options.camera ?? CAMERA;
+  const used = (move: Move | null) =>
+    move !== null && (!options.uses || !"udfblrMES".includes(move[0]!) || options.uses.has(move[0]!));
   const startHold = options.startHold ? holdAfter(0, options.startHold) : 0;
   const first = options.startHold ? HOLDS.map((_, h) => (h === startHold ? 0 : -Infinity)) : FREE_START;
+  const sorted = [...turns].sort((a, b) => a.at - b.at);
+  const frame = readings.length > 1 ? (readings.at(-1)!.at - readings[0]!.at) / (readings.length - 1) : 0;
+  const sameTurn = Math.max(SAME_TURN, WOBBLE_FRAMES * frame);
+  const cheap = new Uint8Array(readings.length);
+  const quick: FaceTurn[] = [];
+  for (const turn of sorted) {
+    let k = quick.length - 1;
+    while (k >= 0 && quick[k]!.face === OPPOSITE[turn.face]) k--;
+    const last = quick[k];
+    if (last?.face !== turn.face || turn.at - last.at > sameTurn) quick.push({ ...turn });
+    else if ((last.quarters + turn.quarters) % 4 === 0) quick.splice(k, 1);
+    else quick[k] = { ...last, quarters: ((last.quarters + turn.quarters) % 4) as 1 | 2 | 3 };
+  }
+  const spans = quick.flatMap((t) =>
+    quick
+      .filter(
+        (u) =>
+          u.face === OPPOSITE[t.face] &&
+          u.at >= t.at &&
+          u.at - t.at <= SLICE &&
+          (t.quarters + u.quarters) % 4 === 0 &&
+          !quick.some((v) => v.at > t.at && v.at < u.at && v.face !== t.face && v.face !== u.face),
+      )
+      .map((u) => [t.at - NEAR, u.at + NEAR, t.face, u.face] as const),
+  );
+  const inSlice = (at: number, face?: Face) =>
+    spans.some(([from, to, a, b]) => at >= from && at <= to && face !== a && face !== b);
+  readings.forEach((r, i) => {
+    if (inSlice(r.at)) cheap[i] = 1;
+  });
   let e = evidence(readings, camera);
-  let path = viterbi(e, first);
+  let path = viterbi(e, first, cheap);
   for (let round = 0; round < 2; round++) {
     const matrix = fitCamera(readings, path, camera.side);
     if (matrix === null || angle(matrix, camera.matrix) >= REFIT_LIMIT) break;
     e = evidence(readings, { ...camera, matrix });
-    path = viterbi(e, first);
+    path = viterbi(e, first, cheap);
   }
 
   const changes: Change[] = [];
@@ -391,16 +433,6 @@ export function nameMoves(
     } else changes.push({ from: was, to: hold, at: readings[i]!.at, end: i });
     was = hold;
   });
-
-  const merged: FaceTurn[] = [];
-  for (const turn of [...turns].sort((a, b) => a.at - b.at)) {
-    const last = merged.at(-1);
-    if (last && last.face === turn.face && turn.at - last.at <= SAME_TURN) {
-      const quarters = (last.quarters + turn.quarters) % 4;
-      if (quarters === 0) merged.pop();
-      else merged[merged.length - 1] = { ...last, quarters: quarters as 1 | 2 | 3 };
-    } else merged.push({ ...turn });
-  }
 
   const explained = new Map<string, Move | null>();
   const explain = (from: number, to: number, made: readonly FaceTurn[]): Move | null => {
@@ -418,6 +450,42 @@ export function nameMoves(
     }
     return explained.get(key)!;
   };
+
+  for (let i = 0; i < changes.length; i++) {
+    let last = i;
+    while (last + 1 < changes.length && changes[last + 1]!.at - readings[changes[last]!.end]!.at <= JOIN) last++;
+    for (let j = last; j > i; j--) {
+      const [from, to] = [changes[i]!.from, changes[j]!.to];
+      const inside = quick.filter((t) => t.at >= changes[i]!.at - NEAR && t.at <= changes[j]!.at + NEAR);
+      if (from === to || inside.length !== 1 || !used(explain(from, to, inside))) continue;
+      changes.splice(i, j - i + 1, { from, to, at: changes[i]!.at, end: changes[j]!.end });
+      break;
+    }
+  }
+
+  const merged: FaceTurn[] = [];
+  for (const turn of sorted) {
+    let k = merged.length - 1;
+    while (k >= 0 && merged[k]!.face === OPPOSITE[turn.face]) k--;
+    const last = merged[k];
+    const quarters = last ? (last.quarters + turn.quarters) % 4 : 0;
+    const gap = last ? turn.at - last.at : Infinity;
+    const across = changes.some(
+      (c) =>
+        last &&
+        !inSlice(c.at, turn.face) &&
+        c.at >= last.at - NEAR &&
+        c.at <= turn.at + NEAR &&
+        used(explain(c.from, c.to, [turn])),
+    );
+    const joins =
+      last?.face === turn.face &&
+      (gap <= sameTurn || !across) &&
+      (gap <= sameTurn || (last.quarters === turn.quarters && turn.quarters !== 2 && gap <= JOIN));
+    if (joins && quarters === 0) merged.splice(k, 1);
+    else if (joins) merged[k] = { ...last, quarters: quarters as 1 | 2 | 3 };
+    else merged.push({ ...turn });
+  }
 
   const frameAt = (at: number) => {
     const i = readings.findIndex((r) => r.at >= at);
@@ -441,18 +509,20 @@ export function nameMoves(
   const claimed = new Set<number>();
   const planned: Planned[] = [];
   for (const change of changes) {
-    const near = merged
-      .map((_, i) => i)
-      .filter((i) => !claimed.has(i) && Math.abs(merged[i]!.at - change.at) <= NEAR)
-      .sort((a, b) => Math.abs(merged[a]!.at - change.at) - Math.abs(merged[b]!.at - change.at));
-    const tries = [
-      ...near.flatMap((i) =>
+    const away = (i: number) => Math.max(0, change.at - merged[i]!.at, merged[i]!.at - readings[change.end]!.at);
+    const within = (window: number) =>
+      merged
+        .map((_, i) => i)
+        .filter((i) => !claimed.has(i) && away(i) <= window)
+        .sort((a, b) => away(a) - away(b));
+    const pairs = (near: number[]) =>
+      near.flatMap((i) =>
         near
           .filter((j) => j > i && merged[j]!.face === OPPOSITE[merged[i]!.face] && !crossed(merged, i, j))
           .map((j) => [i, j]),
-      ),
-      ...near.map((i) => [i]),
-    ];
+      );
+    const slow = pairs(within(SLICE)).filter(([i]) => merged[i!]!.at >= change.at - NEAR);
+    const tries = [...pairs(within(NEAR)), ...slow, ...within(NEAR).map((i) => [i])];
     const found = tries
       .map((group) => ({
         group,
@@ -462,7 +532,7 @@ export function nameMoves(
           group.map((i) => merged[i]!),
         ),
       }))
-      .find(({ move }) => move !== null);
+      .find(({ move }) => used(move));
     if (found) {
       found.group.forEach((i) => claimed.add(i));
       const at = Math.min(...found.group.map((i) => merged[i]!.at));
@@ -473,7 +543,7 @@ export function nameMoves(
     if (!claimed.has(i)) planned.push({ at: turn.at, turns: [i], change: null, move: null });
   });
   planned.sort((a, b) => a.at - b.at);
-  const kept = settle(planned, merged);
+  const kept = planned;
 
   let hold = startHold;
   let events: Event[] = kept.map(({ at, turns: group, change, move }) => {
@@ -499,6 +569,13 @@ export function nameMoves(
 
   if (options.algorithms?.length) events = withAlgorithms(events, merged, options.algorithms, readings, path, e);
   const named = events.flatMap((event) => event.moves);
+  named.forEach((move, i) => {
+    const next = named[i + 1];
+    if (next && next.at - move.at <= DOUBT && next.move === inverse(move.move)) {
+      named[i] = { ...move, sure: false };
+      named[i + 1] = { ...next, sure: false };
+    }
+  });
   const inOrder = [...turns].sort((a, b) => a.at - b.at);
   const made = recentre(
     applyMoves(
@@ -534,67 +611,6 @@ interface Planned {
   turns: number[];
   change: Change | null;
   move: Move | null;
-}
-
-function settle(planned: readonly Planned[], merged: FaceTurn[]): Planned[] {
-  const dropped = new Set<Planned>();
-  let group: Planned[] = [];
-  const flush = () => {
-    for (const face of new Set(group.map((p) => merged[p.turns[0]!]!.face))) {
-      const chains: Planned[][] = [];
-      for (const p of group.filter((q) => merged[q.turns[0]!]!.face === face)) {
-        const chain = chains.at(-1);
-        if (chain && p.at - chain.at(-1)!.at <= SETTLE) chain.push(p);
-        else chains.push([p]);
-      }
-      for (const same of chains) {
-        const quarters = same.reduce((sum, p) => sum + merged[p.turns[0]!]!.quarters, 0) % 4;
-        same.slice(quarters === 0 ? 0 : 1).forEach((p) => dropped.add(p));
-        if (quarters !== 0 && same.length > 1) {
-          const first = same[0]!.turns[0]!;
-          merged[first] = { ...merged[first]!, quarters: quarters as 1 | 2 | 3 };
-        }
-      }
-    }
-    group = [];
-  };
-  for (const p of planned) {
-    if (p.change) {
-      flush();
-      continue;
-    }
-    const face = merged[p.turns[0]!]!.face;
-    const axis = (f: Face) => [f, OPPOSITE[f]].sort().join("");
-    if (group.length > 0 && axis(merged[group[0]!.turns[0]!]!.face) !== axis(face)) flush();
-    group.push(p);
-  }
-  flush();
-
-  const turnsLeft = planned.filter((p) => !dropped.has(p) && p.turns.length > 0);
-  turnsLeft.forEach((p, k) => {
-    const q = turnsLeft[k + 1];
-    if (!q || p.change || q.change || dropped.has(p)) return;
-    const [a, b] = [merged[p.turns[0]!]!, merged[q.turns[0]!]!];
-    const between = planned.some((r) => r.at > p.at && r.at < q.at && r.turns.length === 0);
-    if (!between || a.face !== b.face || (a.quarters + b.quarters) % 4 !== 0 || b.at - a.at > ACROSS_ROTATION) return;
-    dropped.add(p);
-    dropped.add(q);
-  });
-
-  const left = planned.filter((p) => !dropped.has(p));
-  const out: Planned[] = [];
-  for (let i = 0; i < left.length;) {
-    if (left[i]!.turns.length > 0) {
-      out.push(left[i++]!);
-      continue;
-    }
-    let j = i;
-    while (j < left.length && left[j]!.turns.length === 0) j++;
-    const run = left.slice(i, j);
-    if (run[0]!.change!.from !== run.at(-1)!.change!.to) out.push(...run);
-    i = j;
-  }
-  return out;
 }
 
 interface Algorithm {
@@ -716,6 +732,63 @@ function withAlgorithms(
   return events;
 }
 
+export function followHolds(camera: Camera = CAMERA) {
+  let score: number[] | null = null;
+  let hold = 0;
+  const changes: { at: number; to: number }[] = [];
+  return {
+    push(reading: Reading) {
+      const e = evidence([reading], camera);
+      const before = score;
+      const next = before
+        ? HOLDS.map((_, to) => {
+            let best = -Infinity;
+            for (let from = 0; from < 24; from++) best = Math.max(best, before[from]! - CHANGE[from]![to]!);
+            return best + e[to]!;
+          })
+        : FREE_START.map((v, h) => v + e[h]!);
+      const top = Math.max(...next);
+      score = next.map((v) => v - top);
+      const best = score.indexOf(0);
+      if (best !== hold) {
+        changes.push({ at: reading.at, to: best });
+        hold = best;
+      }
+    },
+    name(turns: readonly FaceTurn[]): Move[] {
+      const events = [
+        ...changes.map((change) => ({ at: change.at, to: change.to, turn: null })),
+        ...turns.map((turn) => ({ at: turn.at, to: -1, turn })),
+      ].sort((a, b) => a.at - b.at);
+      let current = 0;
+      const moves: Move[] = [];
+      for (const { to, turn } of events) {
+        if (turn) moves.push(faceMove(FACE_ORDER[HOLD_CENTRES[current]!.indexOf(turn.face)]!, turn.quarters));
+        else {
+          moves.push(...ROTATE[current]![to]!);
+          current = to;
+        }
+      }
+      return moves;
+    },
+  };
+}
+
 export function holdMoves(held: string): Move[] {
   return [...HOLDS[holdOf(held)]!];
+}
+
+export function nameErrors(named: readonly Move[], key: readonly Move[]): number {
+  let row = Array.from({ length: key.length + 1 }, (_, j) => j);
+  named.forEach((move, i) => {
+    const next = [i + 1];
+    key.forEach((want, j) => next.push(Math.min(row[j + 1]! + 1, next[j]! + 1, row[j]! + (move === want ? 0 : 1))));
+    row = next;
+  });
+  return row[key.length]!;
+}
+
+export function firstTurn(moves: readonly Move[]): number {
+  const i = moves.findIndex((move) => !"xyz".includes(move[0]!));
+  return i < 0 ? moves.length : i;
 }
