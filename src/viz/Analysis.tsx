@@ -333,7 +333,8 @@ export function Analysis(props: AnalysisProps) {
   const offset = record?.videoStart ?? 0;
   const [now, setNow] = useState<number | null>(null);
   const [attached, setAttached] = useState<string | null>(null);
-  const [big, setBig] = useState(false);
+  const [videoHidden, setVideoHidden] = useState(false);
+  const [cubeHidden, setCubeHidden] = useState(false);
   const [demo, setDemo] = useState<Demo | null>(null);
   const [playing, setPlaying] = useState(false);
   const sums = useMemo(
@@ -431,13 +432,13 @@ export function Analysis(props: AnalysisProps) {
   const drawn = record !== null && (record.moves.length > 0 || record.steps.length > 0);
 
   return (
-    <div className={`cm-analysis${big ? " cm-analysis-big" : ""}`}>
+    <div className="cm-analysis">
       {video !== null && (
         <video
           ref={player}
           className="cm-solve-player"
           src={attached === video ? video : undefined}
-          hidden={big}
+          hidden={videoHidden}
           controls
           muted
           playsInline
@@ -446,13 +447,20 @@ export function Analysis(props: AnalysisProps) {
       )}
       {drawn && (
         <div className="cm-solve-cube">
-          <Cube3D show={props.showCube} setup={props.scramble} moves={moves} demo={demo} label="Solve cube" />
+          {!cubeHidden && (
+            <Cube3D show={props.showCube} setup={props.scramble} moves={moves} demo={demo} label="Solve cube" />
+          )}
           <div className="cm-solve-cube-controls">
             <button type="button" onClick={playing ? pause : play}>
               {playing ? "Pause" : "Play"}
             </button>
-            <button type="button" onClick={() => setBig((was) => !was)}>
-              {big ? "Smaller cube" : "Bigger cube"}
+            {video !== null && (
+              <button type="button" onClick={() => setVideoHidden((was) => !was)}>
+                {videoHidden ? "Show video" : "Hide video"}
+              </button>
+            )}
+            <button type="button" onClick={() => setCubeHidden((was) => !was)}>
+              {cubeHidden ? "Show cube" : "Hide cube"}
             </button>
           </div>
         </div>

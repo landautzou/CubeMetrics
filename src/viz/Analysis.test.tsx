@@ -282,12 +282,33 @@ describe("the solve's cube", () => {
     expect(calls).toEqual(["jump F2 D L' x2", "turn D", `jump F2 D L' x2 D R U' R' ${SUNE}`]);
   });
 
-  it("makes the cube bigger in place of the video, and back", () => {
+  it("hides the video with its own button, and shows it again", () => {
     const { video } = solveCube();
-    fireEvent.click(screen.getByRole("button", { name: "Bigger cube" }));
+    expect(screen.queryByRole("button", { name: "Bigger cube" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Hide video" }));
     expect(video).not.toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Smaller cube" }));
+    expect(screen.getByRole("img", { name: "Solve cube" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Show video" }));
     expect(video).toBeVisible();
+  });
+
+  it("hides the cube with its own button, keeps it playing, and shows it where the solve is", () => {
+    const { calls, video } = solveCube();
+    fireEvent.click(screen.getByRole("button", { name: "Hide cube" }));
+    expect(screen.queryByRole("img", { name: "Solve cube" })).toBeNull();
+    expect(video).toBeVisible();
+    expect(screen.getByRole("button", { name: "Play" })).toBeInTheDocument();
+    video!.currentTime = 0.5 + 0.45;
+    fireEvent.timeUpdate(video!);
+    fireEvent.click(screen.getByRole("button", { name: "Show cube" }));
+    expect(screen.getByRole("img", { name: "Solve cube" })).toBeVisible();
+    expect(calls.at(-1)).toBe("jump F2 D L' x2 D");
+  });
+
+  it("offers no Hide video button when the solve has no video", () => {
+    show(record(4, [step("cross", 0, 400, 2000)], { moves: [{ move: "D", at: 450 }] }));
+    expect(screen.getByRole("button", { name: "Hide cube" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Hide video" })).toBeNull();
   });
 
   it("plays the solve from the start of a step when its row is picked", () => {

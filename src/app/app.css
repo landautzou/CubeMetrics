@@ -739,9 +739,6 @@ body {
   grid-row: 1 / span 4;
   align-self: center;
 }
-.cm-dialog-review .cm-analysis-big .cm-solve-cube {
-  grid-column: 2 / span 2;
-}
 .cm-solve-cube {
   display: flex;
   flex-direction: column;
@@ -751,10 +748,6 @@ body {
 .cm-solve-cube .cm-cube3d {
   width: 15rem;
   height: 15rem;
-}
-.cm-analysis-big .cm-solve-cube .cm-cube3d {
-  width: min(32rem, 60vh);
-  height: min(32rem, 60vh);
 }
 .cm-solve-cube-controls {
   display: flex;
