@@ -89,6 +89,7 @@ export function CameraPanel(props: {
   video: PanelVideo | null;
   view: CameraView;
   footage: FootageChoice | null;
+  recalibrate: { ready: boolean; onClick: () => void } | null;
   onFrame: (frame: FrameSample) => void;
   onUnplayable: () => void;
 }) {
@@ -130,6 +131,17 @@ export function CameraPanel(props: {
             </span>{" "}
             {source.kind === "file" ? source.name : "Webcam"}
           </span>
+          {props.recalibrate && (
+            <button
+              type="button"
+              className="cm-cam-pill cm-cam-recalibrate"
+              title="Hold the cube white on top, green facing you, then click: it looks for 2 seconds and learns where the camera is"
+              disabled={!props.recalibrate.ready}
+              onClick={blurThen(props.recalibrate.onClick)}
+            >
+              Recalibrate
+            </button>
+          )}
         </div>
         {state.kind === "rejected" && (
           <div className="cm-cam-warning">

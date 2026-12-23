@@ -417,6 +417,17 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             video={camera.source}
             view={cameraPanel}
             footage={video.choice}
+            recalibrate={
+              camera.source?.kind === "camera"
+                ? {
+                    ready: analysis.setup.canCheck && analysis.setup.check !== "looking",
+                    onClick: () => {
+                      setDialog({ type: "analysis" });
+                      analysis.setup.onCheck();
+                    },
+                  }
+                : null
+            }
             onFrame={camera.frame}
             onUnplayable={camera.unplayable}
           />

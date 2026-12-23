@@ -594,10 +594,14 @@ describe("solve popup", () => {
   });
 
   it("retries the solve's scramble, and a scramble the net can't read doesn't break the page", async () => {
-    await twoSolves();
+    const { deps, solve } = await twoSolves();
     await screen.findByText("R U R' U'");
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Retry" }));
+    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Retry scramble" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("scramble")).toHaveTextContent(/^S1$/);
+    solve(1_000, 8_000);
+    expect(listedNumbers()).toEqual(["3", "2", "1"]);
+    expect((await deps.solveStore.load()).map((s) => s.scramble)).toEqual(["S1", "S2", "S1"]);
   });
 
   it("closes with OK, Escape or a click outside", async () => {
@@ -844,6 +848,33 @@ describe("cube net", () => {
       )
       .join("");
     expect(stickers).toBe("UUFUUFUUF" + "RRRRRRRRR" + "FFDFFDFFD" + "DDBDDBDDB" + "LLLLLLLLL" + "UBBUBBUBB");
+  });
+
+  it("draws every line of the net the same width, inside a face and round its edge", async () => {
+    await setup({ nextScramble: async () => "R" });
+    await screen.findByText("R");
+    const net = screen.getByTestId("cube-net");
+    const widths = new Set<string>();
+    for (const face of net.querySelectorAll("[data-face]")) {
+      const edge = face.querySelector("[data-edge]")!;
+      const [left, top, size] = ["x", "y", "width"].map((a) => Number(edge.getAttribute(a)));
+      const stickers = Array.from(face.querySelectorAll("[data-color]"), (el) =>
+        ["x", "y", "width"].map((a) => Number(el.getAttribute(a))),
+      );
+      const xs = [...new Set(stickers.map(([x]) => x))].sort((a, b) => a! - b!);
+      const ys = [...new Set(stickers.map(([, y]) => y))].sort((a, b) => a! - b!);
+      const side = stickers[0]![2]!;
+      for (const [starts, from] of [
+        [xs, left!],
+        [ys, top!],
+      ] as const) {
+        widths.add((starts[0]! - from).toFixed(4));
+        for (let i = 1; i < 3; i++) widths.add((starts[i]! - starts[i - 1]! - side).toFixed(4));
+        widths.add((from + size! - starts[2]! - side).toFixed(4));
+      }
+    }
+    expect(widths.size).toBe(1);
+    expect(Number([...widths][0])).toBeGreaterThan(0);
   });
 });
 
@@ -1156,6 +1187,20 @@ describe("camera panel", () => {
     fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
     return dialog;
   }
+
+  it("recalibrates from the button beside the camera: one click opens the check and starts looking", async () => {
+    const { posted } = await readyToCheck();
+    fireEvent.click(within(panel()).getByRole("button", { name: "Recalibrate" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    expect(dialog).toHaveTextContent("Looking for 2 seconds");
+    expect(posted).toContain("reader start");
+  });
+
+  it("offers no recalibrate button while the camera is still measuring its frame rate", async () => {
+    await setup({ ...camera(fakeStream().stream), analysis: fakeAnalysis().analysis });
+    await within(panel()).findByText(/Measuring frame rate/);
+    expect(within(panel()).getByRole("button", { name: "Recalibrate" })).toBeDisabled();
+  });
 
   it("checks the camera after a solve has been analysed", async () => {
     const { heard, popup } = await analysedSolve();
