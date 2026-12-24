@@ -1575,6 +1575,66 @@ describe("camera panel", () => {
     expect(posted).toContain("reader start");
   });
 
+  describe("the camera guide", () => {
+    const SITE_ONLY = { reader: KIT.reader!, detector: KIT.detector!, habits: KIT.habits! };
+    const invite = () => screen.queryByRole("button", { name: "New here? Set up the camera" });
+    const guideWindow = () => screen.getByRole("dialog", { name: "Set up camera" });
+
+    it("invites a new visitor, times the reader by itself, learns the camera, and is not offered again", async () => {
+      const { analysis, heard, posted, written, frames } = fakeAnalysis({}, SITE_ONLY);
+      await setup({ ...camera(fakeStream().stream), analysis });
+      await within(panel()).findByText(/Measuring frame rate/);
+      fireEvent.click(invite()!);
+      expect(guideWindow()).toHaveTextContent("Counting how many pictures a second");
+      for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+      await waitFor(() => expect(posted).toContain("reader start"));
+      act(() => heard.reader({ type: "ready", adapter: "test" }));
+      expect(posted).toContain("reader time");
+      act(() => heard.reader({ type: "timed", ms: 50, frames: 6 }));
+      fireEvent.click(within(guideWindow()).getByRole("button", { name: "Check" }));
+      const times = Array.from({ length: 121 }, (_, i) => (i * 1000) / 60);
+      act(() => times.forEach((at) => frames.seen({ close: () => {} } as VideoFrame, at, at)));
+      act(() => {
+        heard.reader({
+          type: "readings",
+          readings: unpackClip(solve2at60).readings.filter((r) => r.at < 2000),
+          boxes: times.map(() => ({ cx: 640, cy: 400, size: 300 })),
+          size: { width: 1280, height: 720 },
+          lag: 0,
+          gpuMs: 1,
+        });
+        heard.reader({ type: "finished" });
+      });
+      expect(guideWindow()).toHaveTextContent("The camera is set up");
+      await waitFor(() => expect(written.has("habits")).toBe(true));
+      fireEvent.click(within(guideWindow()).getByRole("button", { name: "OK" }));
+      expect(invite()).toBeNull();
+    });
+
+    it("turns the camera on from the guide, and keeps it on for the next visit", async () => {
+      const { analysis } = fakeAnalysis({}, SITE_ONLY);
+      const { deps } = await setup(
+        { ...camera(fakeStream().stream), analysis },
+        { [SETTINGS_KEY]: JSON.stringify({ camera: false }) },
+      );
+      fromMenu("Set up camera");
+      fireEvent.click(within(guideWindow()).getByRole("button", { name: "Turn camera on" }));
+      await within(panel()).findByText(/Measuring frame rate/);
+      expect(JSON.parse(deps.storage.getItem(SETTINGS_KEY)!).camera).toBe(true);
+    });
+
+    it("does not invite someone who has solves, or whose browser can't read a cube", async () => {
+      const { analysis } = fakeAnalysis({}, SITE_ONLY);
+      await setup({ analysis }, { [SOLVES_KEY]: savedSolves(12_000) });
+      expect(invite()).toBeNull();
+      cleanup();
+      await setup({ analysis: { ...analysis, problem: "it has no WebGPU." } });
+      expect(invite()).toBeNull();
+      fromMenu("Set up camera");
+      expect(guideWindow()).toHaveTextContent("it has no WebGPU.");
+    });
+  });
+
   describe("the hands-free timer", () => {
     const FRAME = 1000 / 60;
     const TRIAL = { "cubemetrics.settings": JSON.stringify({ handsFree: true }) };
@@ -1992,14 +2052,21 @@ describe("camera panel", () => {
     );
     expect(panel().closest(".cm-net")).not.toBeNull();
     expect(screen.getByTestId("time")).toBeVisible();
-    expect(menuItems()).toEqual(["Camera off", "Upload video", "Solve analysis", "Export", "Settings"]);
+    expect(menuItems()).toEqual([
+      "Camera off",
+      "Upload video",
+      "Set up camera",
+      "Solve analysis",
+      "Export",
+      "Settings",
+    ]);
   });
 
   it("stays off at load once it was turned off", async () => {
     const { deps } = await setup({}, { [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
-    expect(menuItems()).toEqual(["Camera on", "Upload video", "Solve analysis", "Export", "Settings"]);
+    expect(menuItems()).toEqual(["Camera on", "Upload video", "Set up camera", "Solve analysis", "Export", "Settings"]);
   });
 
   it("turns off from the menu, stopping the webcam, stays off after a reload, and turns back on", async () => {

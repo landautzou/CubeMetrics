@@ -1024,6 +1024,43 @@ body {
 .cm-hands-step {
   font-weight: 700;
 }
+.cm-dialog-guide {
+  max-height: 88vh;
+  overflow: auto;
+}
+.cm-dialog-guide .cm-hands-picture {
+  width: min(100%, 84vh);
+  margin: 0.4rem auto;
+}
+.cm-guide-steps {
+  display: flex;
+  justify-content: center;
+  gap: 1.5em;
+  margin: 0.4rem 0;
+  padding: 0;
+  list-style: none;
+}
+.cm-guide-steps [aria-current] {
+  font-weight: 700;
+}
+.cm-guide-steps [data-done] {
+  color: var(--t4);
+}
+.cm-guide-box {
+  position: absolute;
+  inset: 0;
+  margin: auto;
+  width: 30%;
+  aspect-ratio: 1;
+  border: 0.12rem solid #fff;
+  outline: 0.06rem solid #000;
+}
+.cm-first {
+  display: block;
+  width: fit-content;
+  margin: 0 auto;
+  font-size: 1rem;
+}
 .cm-corner {
   position: absolute;
   left: 0.9rem;
