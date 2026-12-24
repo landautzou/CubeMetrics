@@ -4,6 +4,7 @@ import {
   analysisFor,
   checkVideoSave,
   formatBytes,
+  inOrder,
   checkPersistence,
   keepReadings,
   loadReadings,
@@ -298,5 +299,25 @@ describe("persistent storage", () => {
       granted: true,
       firstAsk: true,
     });
+  });
+});
+
+describe("inOrder", () => {
+  const timed = (id: number, date: number): SavedSolve => ({ id, date, ms: 9_000, penalty: "OK", scramble: "R" });
+  const imported = (id: number, date: number): SavedSolve => ({ ...timed(id, date), imported: true });
+  const ids = (...solves: SavedSolve[]) => inOrder(solves).map((s) => s.id);
+
+  it("keeps the solves timed here in the order they were done, even if the computer's clock was set back", () => {
+    expect(ids(timed(1, 500), timed(2, 100), timed(3, 600))).toEqual([1, 2, 3]);
+  });
+
+  it("puts imported solves among them by date", () => {
+    expect(ids(timed(1, 100), timed(2, 300), imported(3, 400), imported(4, 200), imported(5, 50))).toEqual([
+      5, 1, 4, 2, 3,
+    ]);
+  });
+
+  it("puts a solve timed here before an imported one from the same second", () => {
+    expect(ids(imported(2, 100), timed(1, 100))).toEqual([1, 2]);
   });
 });

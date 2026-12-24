@@ -1,7 +1,9 @@
-import { memo } from "react";
+import { memo, useState, type UIEvent } from "react";
 import type { Row, Solve } from "../stats/stats";
 import type { SortKey } from "../stats/query";
 import { formatAverage, formatSolve, type TimeFormat } from "../stats/format";
+
+const ROWS_AT_ONCE = 200;
 
 export const SolveList = memo(function SolveList(props: {
   solves: Solve[];
@@ -16,8 +18,13 @@ export const SolveList = memo(function SolveList(props: {
   onOpen: (index: number) => void;
 }) {
   const { solves, rows, format, search, sort } = props;
+  const [drawn, setDrawn] = useState(ROWS_AT_ONCE);
+  const onScroll = ({ currentTarget: box }: UIEvent) => {
+    const below = box.scrollHeight - box.scrollTop - box.clientHeight;
+    if (drawn < props.order.length && below < 2 * box.clientHeight) setDrawn(drawn + ROWS_AT_ONCE);
+  };
   return (
-    <div className="cm-list">
+    <div className="cm-list" onScroll={onScroll}>
       <table className="cm-times">
         <thead>
           <tr>
@@ -60,7 +67,7 @@ export const SolveList = memo(function SolveList(props: {
           )}
         </thead>
         <tbody data-testid="solve-list">
-          {props.order.map((i) => (
+          {props.order.slice(0, drawn).map((i) => (
             <tr key={i} onClick={() => props.onOpen(i)}>
               <td>
                 {i + 1}

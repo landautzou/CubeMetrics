@@ -1,4 +1,4 @@
-import { exportCstimer } from "./cstimer";
+import { exportCstimer, importCstimer, notYetIn } from "./cstimer";
 import type { Solve } from "../stats/stats";
 import session2 from "../fixtures/cstimer-session2.txt?raw";
 
@@ -31,5 +31,75 @@ describe("exportCstimer", () => {
     expect(exportCstimer([])).toBe(
       `{"session1":[],"properties":{"sessionData":"{\\"1\\":{\\"name\\":1,\\"opt\\":{},\\"rank\\":1}}"}}`,
     );
+  });
+});
+
+describe("importCstimer", () => {
+  const file = (sessions: Record<string, unknown>, sessionData: Record<string, unknown> = {}) =>
+    JSON.stringify({ ...sessions, properties: { sessionData: JSON.stringify(sessionData) } });
+  const one = (code: number, ms: number, date = 1797484805) => [[code, ms], "R U", "", date];
+
+  it("reads back everything the export writes", () => {
+    const commented = solves.map((s, i) => (i === 0 ? { ...s, comment: "lockup" } : s));
+    expect(importCstimer(exportCstimer(commented))).toEqual({ solves: commented, otherPuzzles: 0, unreadable: 0 });
+  });
+
+  it("puts every 3x3 session into one list, oldest first, and leaves other puzzles out", () => {
+    const read = importCstimer(
+      file(
+        { session1: [one(0, 2000, 30)], session2: [one(0, 1000, 10)], session3: [one(0, 500, 20)], session4: [] },
+        {
+          1: { opt: {} },
+          2: { opt: { scrType: "333o" } },
+          3: { opt: { scrType: "222so" } },
+          4: { opt: { scrType: "444wca" } },
+        },
+      ),
+    );
+    expect(read).toMatchObject({ solves: [{ date: 10 }, { date: 30 }], otherPuzzles: 1, unreadable: 0 });
+  });
+
+  it("keeps the full time of a penalty over two seconds", () => {
+    expect(importCstimer(file({ session1: [one(4000, 10_000)] }))).toMatchObject({
+      solves: [{ ms: 12_000, penalty: "+2" }],
+    });
+  });
+
+  it("reads old files, which have no session details, and times split into phases", () => {
+    const phases = [[0, 9000, 5000], "R U", "", 1797484805];
+    expect(importCstimer(JSON.stringify({ session1: [phases] }))).toMatchObject({ solves: [{ ms: 9000 }] });
+  });
+
+  it("counts solves it can't read, and keeps the rest", () => {
+    const broken = [
+      null,
+      [[0, -5], "R", "", 1],
+      [[0, "9"], "R", "", 1],
+      [[-7, 9], "R", "", 1],
+      [[0, 9], 3, "", 1],
+      [[0, 9], "R", ""],
+    ];
+    const read = importCstimer(file({ session1: [...broken, one(0, 1000)] }));
+    expect(read).toMatchObject({ solves: [{ ms: 1000 }], unreadable: broken.length });
+  });
+
+  it("gives nothing for a file that is not from cstimer", () => {
+    for (const text of ["", "hello", "[]", "null", "3", '{"uses":["R"]}']) expect(importCstimer(text)).toBeNull();
+  });
+});
+
+describe("notYetIn", () => {
+  it("drops solves already in the list, even if their penalty or comment was changed since", () => {
+    const mine = [{ ...solves[0]!, penalty: "OK" as const, comment: "mine" }, solves[2]!];
+    expect(notYetIn(mine, solves)).toEqual([solves[1], solves[3], solves[4]]);
+  });
+
+  it("knows a solve whose scramble was edited here by the scramble it had first", () => {
+    const edited = { ...solves[0]!, scramble: "R U", firstScramble: solves[0]!.scramble };
+    expect(notYetIn([edited], [solves[0]!])).toEqual([]);
+  });
+
+  it("drops repeats inside the file too", () => {
+    expect(notYetIn([], [solves[0]!, solves[0]!])).toEqual([solves[0]]);
   });
 });

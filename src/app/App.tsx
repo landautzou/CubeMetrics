@@ -3,7 +3,7 @@ import { computeStats, findRound, personalBests, roundAt, type Measure, type Pen
 import { view, type TimerEvent } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
-import { exportCstimer } from "../formats/cstimer";
+import { exportCstimer, importCstimer, notYetIn } from "../formats/cstimer";
 import { cstimerFilename } from "../formats/filenames";
 import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
@@ -45,6 +45,7 @@ import { CameraGuide } from "../viz/CameraGuide";
 import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
 
+const counted = (n: number, what: string) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
 const TEACH_HANDS = "Hands-free timer: show it where your wrists rest first. Open ☰, then Hands-free setup.";
 
 interface Review {
@@ -132,6 +133,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     solves,
     add: addSolve,
     change: changeSolve,
+    addAll: addSolves,
     remove: removeSolve,
     find: findSolve,
   } = useSolves(store, library.solves, notify);
@@ -283,6 +285,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const cameraOn = camera.capture.status !== "closed" && camera.source?.kind !== "file";
   const cameraPanel = cameraView(camera.capture);
   const upload = useRef<HTMLInputElement>(null);
+  const importFile = useRef<HTMLInputElement>(null);
 
   const closeDialog = () => {
     stopLesson();
@@ -329,6 +332,21 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   };
   const toggleSort = useCallback((col: SortKey) => setSort((s) => (s === col ? null : col)), []);
   const copy = (text: string) => void deps.clipboard(text).catch(() => {});
+  const importAll = async (file: File) => {
+    const read = importCstimer(await file.text().catch(() => ""));
+    if (!read) return notify(`${file.name} is not a cstimer export. In cstimer, use Export, then Export to file.`);
+    const fresh = notYetIn(solves, read.solves);
+    const known = read.solves.length - fresh.length;
+    const left = [
+      known > 0 ? `${counted(known, "solve")} already in your list.` : "",
+      read.otherPuzzles > 0 ? `${counted(read.otherPuzzles, "session")} of other puzzles left out.` : "",
+      read.unreadable > 0 ? `${counted(read.unreadable, "solve")} could not be read.` : "",
+    ].filter(Boolean);
+    if (fresh.length === 0) return notify(["Nothing new to import.", ...left].join(" "));
+    if (!deps.confirm([`Add ${counted(fresh.length, "solve")} from ${file.name}?`, ...left].join(" "))) return;
+    setDialog(null);
+    if (await addSolves(fresh)) notify(`${counted(fresh.length, "solve")} imported.`);
+  };
   const exportAll = () => deps.download(cstimerFilename(deps.today()), exportCstimer(solves));
 
   const statsOptions = useMemo(
@@ -418,6 +436,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
                 }
               : null
           }
+          onImport={() => {
+            setMenu(false);
+            importFile.current?.click();
+          }}
           onExport={() => {
             setMenu(false);
             exportAll();
@@ -458,6 +480,18 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = "";
           if (file) camera.file(file);
+        }}
+      />
+      <input
+        ref={importFile}
+        type="file"
+        accept=".txt,.json,text/plain,application/json"
+        aria-label="cstimer file"
+        hidden
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = "";
+          if (file) void importAll(file);
         }}
       />
       <TimeDisplay
