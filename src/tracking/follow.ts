@@ -291,7 +291,7 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
       const heldFor = reading.at - bestSince;
       const known = slipped === null || node === slipped || heldFor >= HELD_FOR;
       const clear = known || scores[best]! - scores[slipped!.id]! >= CLEAR_AHEAD;
-      const found = state.kind !== "lost" || (fit >= FOUND_FLOOR && heldFor >= FOUND_FOR);
+      const found = state.kind !== "lost" || node === slipped || (fit >= FOUND_FLOOR && heldFor >= FOUND_FOR);
       if (settled && fit >= WRONG_FLOOR && clear && found) {
         state = { kind: "wrong", slip: slipOf(node) };
         slipped = node;
