@@ -78,10 +78,19 @@ describe("compareEdit", () => {
   });
 });
 
+describe("compareEdit, when the start of the solve was not seen", () => {
+  it.each(["solved", "+2", "DNF"] as const)("cannot tell whether an edit fits a solve that ended %s", (ending) => {
+    const seen = record({ ending, start: "R U", gaps: [{ from: 0, to: 100 }] });
+    expect(compareEdit("F R U", "F R U2", seen)).toBe("unknown");
+    expect(compareEdit("F R U", "R U", seen)).toBe("unknown");
+  });
+});
+
 describe("startedRight", () => {
   it.each([
     ["the solve fits its scramble to a solved cube", record({}), true],
     ["the start had to be worked back", record({ start: "R" }), false],
+    ["the start was not seen", record({ start: "R", gaps: [{ from: 0, to: 100 }] }), null],
     ["the ending was unsure", record({ ending: "unsure" }), null],
     ["the analysis failed", record({ outcome: "failed" }), null],
   ])("when %s", (_, seen, right) => {
