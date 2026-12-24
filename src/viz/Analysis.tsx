@@ -3,6 +3,7 @@ import type { AnalysisRecord, CaseKey, ReadStats, StepRecord } from "../storage/
 import type { StepName } from "../tracking/steps";
 import type { Penalty } from "../stats/stats";
 import { costliest, pace, pauses, stepCosts, type Pause, type StepCost, type UndoneRun } from "../analysis/stepCost";
+import { startUnseen } from "../analysis/scrambleMatch";
 import { betterRun, betterTimeline, firstTurnSeen, stepsLeft, turnsMade, yoursTimeline } from "../analysis/playback";
 import { ReplayCube, type ShowReplay } from "./ReplayCube";
 import { isSeen } from "../analysis/speed";
@@ -417,7 +418,7 @@ function Replay(props: AnalysisProps & { record: AnalysisRecord }) {
   const costs = useMemo(() => stepCosts(record, algorithms), [record, algorithms]);
   const held = useMemo(() => pauses(record), [record]);
   const sums = useMemo(() => averages(history, record.solveStart), [history, record]);
-  const start = props.edited ? undefined : record.start;
+  const start = props.edited && !startUnseen(record) ? undefined : record.start;
   const setup = [start ?? props.scramble, ...record.hold].filter(Boolean).join(" ");
   const better = useMemo(
     () =>
@@ -491,7 +492,7 @@ function Replay(props: AnalysisProps & { record: AnalysisRecord }) {
     <>
       {start !== undefined && (
         <p role="note" className="cm-start-note">
-          {record.gaps?.[0]?.from === 0
+          {startUnseen(record)
             ? "The start of this solve was not seen, so it is analysed from the first step the camera saw in full."
             : "The cube did not match this scramble when the solve started, so the solve is analysed from the state the camera saw."}
         </p>

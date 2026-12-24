@@ -725,6 +725,14 @@ describe("a solve that did not start from its scramble", () => {
     expect(cube()).not.toContain("R U2");
   });
 
+  it("keeps replaying from the first step seen when the scramble is edited but the start was not seen", () => {
+    const { show: showReplay, cube } = fakeCube();
+    const current = { ...record(4, [step("pair 2", 1000, 1400, 2000)]), start: "R U2", gaps: [{ from: 0, to: 1000 }] };
+    show(current, [current], { showReplay, scramble: "B2", edited: true });
+    expect(cube()).toContain("R U2");
+    expect(cube()).not.toContain("B2");
+  });
+
   it("says nothing when the scramble was right", () => {
     show(record(4, [step("cross", 0, 400, 2000)]));
     expect(screen.queryByText(new RegExp(NOTE))).toBeNull();

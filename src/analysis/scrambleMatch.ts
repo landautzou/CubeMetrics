@@ -28,8 +28,10 @@ function cubeAfter(scramble: string, record: AnalysisRecord, until: number): str
   return recentre(applyMoves(scrambleToFacelets(scramble), parseMoves([...record.hold, ...moves].join(" "))));
 }
 
+export const startUnseen = ({ start, gaps }: AnalysisRecord): boolean => start !== undefined && gaps?.[0]?.from === 0;
+
 export function compareEdit(first: string, edited: string, record: AnalysisRecord | null): EditMatch {
-  if (record?.outcome !== "full" || record.moves.length === 0) return "unknown";
+  if (record?.outcome !== "full" || record.moves.length === 0 || startUnseen(record)) return "unknown";
   const { ending, ms } = record;
   if (ending === undefined || ending === "unsure") return "unknown";
   if (ending === "solved")
@@ -39,7 +41,7 @@ export function compareEdit(first: string, edited: string, record: AnalysisRecor
 }
 
 export function startedRight(record: AnalysisRecord): boolean | null {
-  if (record.outcome === "failed") return null;
+  if (record.outcome === "failed" || startUnseen(record)) return null;
   if (record.start !== undefined) return false;
   return record.outcome === "full" && record.ending === "solved" ? true : null;
 }
