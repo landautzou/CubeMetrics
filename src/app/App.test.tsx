@@ -1743,23 +1743,18 @@ describe("camera panel", () => {
 
     it("shares the reader with the scramble check: each frame goes once, and cube-only ones just when the check is not reading", async () => {
       const { during, sent, heard } = await atTheDesk({ ...TRIAL, ...TAUGHT });
-      await during(400, "rest", "still");
-      const checking = sent.filter((m) => m.type === "frame");
-      expect(checking.length).toBeGreaterThan(20);
-      expect(checking.some((m) => m.onlySight)).toBe(false);
-      await during(400, "rest", "still");
+      await during(800, "rest", "still");
       expect(cleared()).toBe(true);
       fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
       expect(sent.at(-1)!.type).toBe("finish");
       await during(100, "away", "still");
-      const before = sent.length;
       await during(300, "rest", "still");
-      expect(sent.slice(before).some((m) => m.type === "frame" && m.onlySight)).toBe(true);
-      expect(sent.slice(before).every((m) => m.type === "frame" && m.onlySight)).toBe(true);
-      act(() => heard.reader({ type: "finished" }));
+      const checking = sent.filter((m) => m.type === "frame");
+      expect(checking.length).toBeGreaterThan(65);
+      expect(checking.some((m) => m.onlySight)).toBe(false);
+      act(() => heard.follow({ type: "failed", scramble: "R U R' U'", reason: "test" }));
       await during(100, "rest", "still");
-      expect(sent.at(-1)).toMatchObject({ type: "frame" });
-      expect(sent.at(-1)).not.toHaveProperty("onlySight");
+      expect(sent.at(-1)).toMatchObject({ type: "frame", onlySight: true });
       const times = frameTimes(sent);
       expect(new Set(times).size).toBe(times.length);
     });
@@ -1775,7 +1770,11 @@ describe("camera panel", () => {
       fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
       expect(followedTimes(followed)).toEqual([100, 250, 1_200, 1_250]);
       read(heard, 1_280);
-      expect(followedTimes(followed)).toEqual([100, 250, 1_200, 1_250, 1_280]);
+      await during(200, "rest", "still");
+      read(heard, 1_290);
+      act(() => heard.reader({ type: "finished" }));
+      read(heard, 1_400, 1_450);
+      expect(followedTimes(followed)).toEqual([100, 250, 1_200, 1_250, 1_280, 1_290, 1_400, 1_450]);
     });
 
     it("keeps a solve's own readings from the scramble check", async () => {

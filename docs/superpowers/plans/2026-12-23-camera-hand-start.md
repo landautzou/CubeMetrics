@@ -195,7 +195,7 @@ The picture had to favour an ending by 1.5 a frame. Real +2s favour theirs by on
 
 ### Results in the real app
 
-The recordings were played into the app at normal speed in Edge, with the real cube reader. Settings were chosen on the first recording. The second is weak evidence, because it had been looked at many times before.
+The recordings were played into the app at normal speed in Edge, with the real cube reader and the scramble check on. Settings were chosen on the first recording. The second is weak evidence, because it had been looked at many times before.
 
 |                                      | First recording      | Second recording |
 | ------------------------------------ | -------------------- | ---------------- |
@@ -206,16 +206,16 @@ The recordings were played into the app at normal speed in Edge, with the real c
 | Stops during a solve                 | 0                    | 0                |
 | Ready outside a solve                | 2                    | 9                |
 | The same without the 0.5 s, replayed | 5                    | 15               |
-| Clock appears after the lift, s      | 0.67 to 0.85         | 0.79 to 1.11     |
-| Time settles after the landing, s    | 0.41 to 0.55         | 0.49 to 0.58     |
+| Clock appears after the lift, s      | 0.68 to 0.85         | 0.74 to 1.08     |
+| Time settles after the landing, s    | 0.36 to 0.52         | 0.49 to 0.67     |
 
-- The two in the first recording came while the cube was being put down just before a solve. The screen was cleared for 1.1 s and 0.9 s. The nine in the second are deliberate rests, filmed as practice touches.
+- The two in the first recording came while the cube was being put down just before a solve. The screen was cleared for 0.5 s and 0.9 s. The nine in the second are deliberate rests, filmed as practice touches.
 - Sliding the cube aside at 46.2 s and 48.5 s starts nothing.
 - The rests before the solves lasted 0.98, 0.96, 1.01, 1.79 and 0.78 s, and 2.37, 1.27 and 1.22 s. None was under 0.5 s. The green bars came 0.16 to 0.64 s after the 0.5 s was up, so a 0.78 s rest shows them for a moment only.
 - **Setup was the weak point.** Of eight lessons taken from each recording, setup at first accepted all sixteen, and one then found none of five solves because the left wrist had rested differently. With the rests compared, it accepts eleven (four and seven), and all eleven find every solve. Over all 49 lessons of three rests in a row it accepts 32, and 31 find every solve. The other finds four of five: the timer does not get ready for one, which is visible. No lesson, accepted or refused, gives a start more than 16 ms wrong.
 - The learner first refused a box when it looked over 0.5 alike without the hand. That refused most real lessons, because a dark sleeve and a dark jacket look alike. The limit is now 0.9, chosen on the first recording: boxes that worked stayed at 0.82 or below, and a box with no wrist in it was 0.98.
 
-**Cost.** Copying the wrist area takes 1.7 ms a frame (99th percentile 3 ms) with the reader running. The cube reader runs only while both wrists rest and during a solve: on 34% of frames in the first recording and 70% in the second. Over the three solves of the second recording it read 4,045 frames, against 4,002 when the same solves were timed with the spacebar, at 14 ms a frame both times.
+**Cost.** Copying the wrist area takes 1.7 ms a frame (99th percentile 3 ms) with the reader running. With the scramble check on, the reader already runs between solves, and the hands add nothing to it. With the check off, it runs only while both wrists rest and during a solve. Inside the solves the reader read 5,806 frames of the first recording, the same as when they were timed with the spacebar, and 3,833 of the second against 3,822.
 
 **Not tested:** the real webcam, inspection on film, typing or using the mouse with the cube in view, changed light, and a bumped camera. In the solves filmed with the keyboard the cube is never put down, so this timer cannot time them.
 
