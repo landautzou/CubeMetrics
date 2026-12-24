@@ -309,7 +309,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.2rem;
+  gap: 2rem;
   min-width: 0;
 }
 .cm-timer {
@@ -399,23 +399,38 @@ body {
   font-size: 0.2em;
   opacity: 0.65;
 }
+/* Names and times are two columns, so the two lines read as one block. */
 .cm-avg {
-  grid-column: 2 / 4;
+  grid-column: 2;
   contain: inline-size;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  column-gap: 0.12em;
   font-size: 0.2em;
-  line-height: 1.15;
-  margin-top: 0.25em;
+  line-height: 0.9;
+  margin-top: -0.35em;
+}
+.cm-avg > .cm-click {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+.cm-avg-name {
+  font-family: "Schibsted Grotesk", sans-serif;
+  font-size: 0.65em;
+}
+.cm-avg-time {
+  text-align: right;
 }
 
 /* ---------- last solve's steps under the time: their room is kept free, so the time does not move when they come and go ---------- */
 .cm-room-below .cm-timer {
-  font-size: min(calc(var(--timer-size) * 1rem), var(--widest), calc(100vh - 16rem) / 1.51);
+  font-size: min(calc(var(--timer-size) * 1rem), var(--widest), calc(100vh - 16rem) / 1.38);
 }
 .cm-under-time {
-  width: calc(100% - 2rem);
+  width: 80%;
   height: 8.9rem;
 }
 .cm-splits-note {
@@ -762,13 +777,13 @@ body {
     sans-serif;
   color: #555;
 }
-/* They sit over the statistics, in the grid's place for them, so a taller scramble bar moves them down. */
+/* They sit in the empty corner above the camera, under the scramble bar, so a taller scramble bar moves them down. */
 .cm-notices {
   position: absolute;
   z-index: 200;
-  grid-column: 1;
+  grid-column: 1 / -1;
   grid-row: 2 / 4;
-  left: 0.5rem;
+  right: 0.5rem;
   top: 0.5rem;
   display: flex;
   flex-direction: column;
