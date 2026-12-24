@@ -421,6 +421,7 @@ export function useAnalysis(options: {
       canTime: kit.reader && kit.detector,
       check,
       canCheck: stream !== null && kit.reader && kit.detector,
+      learned: kit.from.habits === "kept",
       onCheck,
       note,
       onPick: (part: KitPart, file: File) => void pick(part, file),

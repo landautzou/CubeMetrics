@@ -41,6 +41,7 @@ import { startedRight } from "../analysis/scrambleMatch";
 import { withScramble, withScrambleMark } from "./solveScramble";
 import { ScrambleNote } from "../viz/ScrambleNote";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
+import { CameraGuide } from "../viz/CameraGuide";
 import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
 
@@ -112,6 +113,7 @@ type Dialog =
   | { type: "stats"; measure: Measure; start: number }
   | { type: "option" }
   | { type: "analysis" }
+  | { type: "guide" }
   | { type: "hands" }
   | null;
 
@@ -194,7 +196,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     store,
     stream,
     watcherRef,
-    setupOpen: dialog?.type === "analysis",
+    setupOpen: dialog?.type === "analysis" || dialog?.type === "guide",
     scramble,
     checkScramble: settings.scrCheck,
     notify,
@@ -320,6 +322,11 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     },
     [claimTimer],
   );
+  const openGuide = () => {
+    if (!claimTimer()) return;
+    if (analysis.setup.problem === null && analysis.setup.timing === null) analysis.setup.onTime();
+    setDialog({ type: "guide" });
+  };
   const toggleSort = useCallback((col: SortKey) => setSort((s) => (s === col ? null : col)), []);
   const copy = (text: string) => void deps.clipboard(text).catch(() => {});
   const exportAll = () => deps.download(cstimerFilename(deps.today()), exportCstimer(solves));
@@ -394,6 +401,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           onUpload={() => {
             setMenu(false);
             upload.current?.click();
+          }}
+          onGuide={() => {
+            setMenu(false);
+            openGuide();
           }}
           onAnalysis={() => {
             setMenu(false);
@@ -478,6 +489,21 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             onOpen={(step) => openSolve(solves.length - 1, step)}
           />
         )}
+        {solves.length === 0 &&
+          timer.phase === "idle" &&
+          deps.analysis?.problem === null &&
+          !analysis.setup.learned && (
+            <button
+              type="button"
+              className="cm-linkbtn cm-first"
+              onClick={(e) => {
+                e.currentTarget.blur();
+                openGuide();
+              }}
+            >
+              New here? Set up the camera
+            </button>
+          )}
       </TimeDisplay>
       <div className="cm-net cm-board" style={hide}>
         {cameraPanel && (
@@ -552,6 +578,18 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         />
       )}
       {dialog?.type === "analysis" && <AnalysisSetup {...analysis.setup} onClose={() => setDialog(null)} />}
+      {dialog?.type === "guide" && (
+        <CameraGuide
+          {...analysis.setup}
+          stream={stream}
+          camera={cameraPanel}
+          onCamera={() => {
+            setSettings((s) => ({ ...s, camera: true }));
+            camera.camera();
+          }}
+          onClose={() => setDialog(null)}
+        />
+      )}
       {dialog?.type === "hands" && <HandsSetup {...hands.setup} onClose={closeDialog} />}
       {dialog?.type === "option" && (
         <OptionDialog
