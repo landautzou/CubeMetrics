@@ -144,24 +144,20 @@ body {
   white-space: pre-wrap;
 }
 .cm-scramble-note {
-  position: absolute;
-  top: calc(100% + 0.5rem);
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
-  max-width: 60vw;
-  padding: 0.35rem 0.8rem;
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+  justify-self: center;
+  margin-top: 0.4rem;
+  max-width: 72vw;
+  z-index: 2;
   text-align: center;
   text-wrap: balance;
-  background: var(--board);
-  border: 0.1rem solid var(--line);
-  border-radius: 0.35rem;
-  opacity: 0.8;
-}
-.cm-scramble-wrong {
   font-size: 1.15rem;
-  border-color: #c0392b;
-  opacity: 1;
+  color: #c0392b;
+}
+.cm-scramble-note[data-quiet] {
+  color: var(--muted);
 }
 .cm-slip {
   margin: 0 -0.15em;
@@ -174,9 +170,22 @@ body {
   color: #c0392b;
   font-weight: bold;
 }
-.cm-wrong-note {
+.cm-wrong-note,
+.cm-match-note {
   font-size: 0.85em;
+}
+.cm-wrong-note {
   color: #c0392b;
+}
+.cm-match-note {
+  color: var(--muted);
+}
+.cm-scramble-field {
+  max-width: 16rem;
+}
+.cm-scramble-buttons {
+  display: flex;
+  gap: 0.3rem;
 }
 .cm-burger {
   position: absolute;

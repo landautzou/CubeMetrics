@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { AnalysisPlatform } from "../platform/browser";
 import type { WorkerLink } from "../platform/analysis";
@@ -6,13 +6,11 @@ import type { ScrambleState } from "../tracking/follow";
 import type { Reading } from "../tracking/readings";
 import type { ScrambleNoteState } from "../viz/ScrambleNote";
 
-const settled = (was: ScrambleState | null) =>
-  was?.kind === "wrong" || (was?.kind === "following" && was.done === was.total);
-
 function noteFor(state: ScrambleState | null, armed: boolean, total: number): ScrambleNoteState | null {
   if (state?.kind === "wrong") return { kind: "wrong", slip: state.slip, total };
+  if (state?.kind === "lost") return { kind: "lost" };
   if (!armed) return null;
-  if (state?.kind !== "following") return { kind: "unchecked" };
+  if (state?.kind !== "following" || state.done === 0) return { kind: "unchecked" };
   return state.done < state.total ? { kind: "short", done: state.done, total: state.total } : null;
 }
 
@@ -20,38 +18,33 @@ export function useScrambleCheck(options: { platform: AnalysisPlatform | null; s
   const { platform, scramble } = options;
   const [state, setState] = useState<ScrambleState | null>(null);
   const [armed, setArmed] = useState(false);
-  const [ignored, setIgnored] = useState(false);
   const worker = useRef<WorkerLink<ToFollow, FromFollow> | null>(null);
   const following = useRef<string | null>(null);
   const lastAt = useRef(-Infinity);
-  const note =
-    platform === null || scramble === null
-      ? null
-      : ignored
-        ? ({ kind: "ignored" } as const)
-        : noteFor(state, armed, scramble.split(" ").length);
-  const latest = useRef({ note, ignored });
-  useLayoutEffect(() => {
-    latest.current = { note, ignored };
-  });
+  const latest = useRef<ScrambleState | null>(null);
+  const made = useRef<string | null>(null);
+  const heard = useCallback((next: ScrambleState | null) => {
+    latest.current = next;
+    setState(next);
+  }, []);
 
   useEffect(() => {
     if (!platform) return;
-    const made = platform.startFollow();
-    worker.current = made;
-    made.listen(
+    const started = platform.startFollow();
+    worker.current = started;
+    started.listen(
       (message) => {
         if (message.scramble !== following.current) return;
         if (message.type === "failed") following.current = null;
-        else setState((was) => (message.state.kind === "unsure" && settled(was) ? was : message.state));
+        else if (message.state.kind !== "unsure") heard(message.state);
       },
       () => (following.current = null),
     );
     return () => {
-      made.stop();
+      started.stop();
       worker.current = null;
     };
-  }, [platform]);
+  }, [platform, heard]);
 
   useEffect(() => {
     if (!platform || !scramble) return;
@@ -59,13 +52,13 @@ export function useScrambleCheck(options: { platform: AnalysisPlatform | null; s
     worker.current?.post({ type: "start", scramble });
     return () => {
       following.current = null;
-      setState(null);
-      setIgnored(false);
+      made.current = null;
+      heard(null);
     };
-  }, [platform, scramble]);
+  }, [platform, scramble, heard]);
 
   const wants = useCallback((at: number) => {
-    if (following.current === null || latest.current.ignored || document.hidden) return false;
+    if (following.current === null || document.hidden) return false;
     lastAt.current = at;
     return true;
   }, []);
@@ -75,14 +68,20 @@ export function useScrambleCheck(options: { platform: AnalysisPlatform | null; s
     if (following.current !== null) worker.current?.post({ type: "readings", readings: mine });
     return readings.filter((r) => r.at > lastAt.current);
   }, []);
-  const ignore = useCallback(() => {
-    const kind = latest.current.note?.kind;
-    if (kind !== "wrong" && kind !== "short") return false;
-    latest.current.ignored = true;
-    setIgnored(true);
-    return true;
+  const arm = useCallback((): string | null => {
+    const now = latest.current;
+    made.current = now?.kind === "wrong" && now.slip.sure ? now.slip.made.join(" ") : null;
+    setArmed(true);
+    return made.current;
   }, []);
-  const isIgnored = useCallback(() => latest.current.ignored, []);
+  const disarm = useCallback(() => setArmed(false), []);
+  const startedFrom = useCallback((): { made: string | null; wrong: boolean } => {
+    const now = latest.current;
+    const partway = now?.kind === "following" && now.done > 0 && now.done < now.total;
+    const wrong = now?.kind === "wrong" || now?.kind === "lost" || partway;
+    return { made: made.current, wrong: made.current === null && wrong };
+  }, []);
 
-  return { note, wants, take, ignore, isIgnored, setArmed };
+  const note = platform === null || scramble === null ? null : noteFor(state, armed, scramble.split(" ").length);
+  return { note, wants, take, arm, disarm, startedFrom };
 }

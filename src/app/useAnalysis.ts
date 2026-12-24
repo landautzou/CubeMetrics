@@ -16,7 +16,7 @@ import { CHECK_MS, checkCamera, holdFinding, type Finding } from "../analysis/ca
 import { createSession, readerFree, type Fault, type Session } from "../analysis/session";
 import type { Box, FrameSize } from "../reading/finder";
 import { analysisFor, keepReadings } from "../storage/library";
-import type { SavedSolve, SolveStore } from "../storage/solveStore";
+import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
 import { cameraFromHold } from "../tracking/naming";
 import type { Reading } from "../tracking/readings";
 import { useScrambleCheck } from "./useScrambleCheck";
@@ -92,8 +92,9 @@ export function useAnalysis(options: {
   checkScramble: boolean;
   notify: (text: string) => void;
   onFault: (fault: Fault) => void;
+  onAnalysed: (record: AnalysisRecord) => void;
 }) {
-  const { analysis, store, stream, setupOpen, scramble, checkScramble, notify, onFault } = options;
+  const { analysis, store, stream, setupOpen, scramble, checkScramble, notify, onFault, onAnalysed } = options;
   const usable = analysis && !analysis.problem ? analysis : null;
   const [kit, setKit] = useState<KitState>(EMPTY_KIT);
   const [models, setModels] = useState(0);
@@ -110,11 +111,13 @@ export function useAnalysis(options: {
   const timingRef = useRef(timingWanted);
   const notifyRef = useRef(notify);
   const faultRef = useRef(onFault);
+  const analysedRef = useRef(onAnalysed);
   useLayoutEffect(() => {
     kitRef.current = kit;
     timingRef.current = timingWanted;
     notifyRef.current = notify;
     faultRef.current = onFault;
+    analysedRef.current = onAnalysed;
   });
   const session = useRef<Session<VideoFrame> | null>(null);
   const askTime = useRef<(() => void) | null>(null);
@@ -133,7 +136,7 @@ export function useAnalysis(options: {
 
   const recording = stream !== null && kitReady(kit);
   const scrambleCheck = useScrambleCheck({ platform: recording && checkScramble ? usable : null, scramble });
-  const { wants, take, ignore, isIgnored, setArmed } = scrambleCheck;
+  const { wants, take, arm: armCheck, disarm, startedFrom } = scrambleCheck;
   const readScramble = useRef<((frame: VideoFrame, at: number) => boolean) | null>(null);
 
   const wantReader = usable !== null && kit.reader && kit.detector && (stream !== null || setupOpen);
@@ -156,6 +159,7 @@ export function useAnalysis(options: {
       penalise: (fault) => faultRef.current(fault),
       save: async (record, clip) => {
         await store.saveAnalysis(record);
+        analysedRef.current(record);
         if (clip) await keepReadings(store, record.id, clip);
       },
       wait: (ms, then) => void setTimeout(then, ms),
@@ -338,24 +342,19 @@ export function useAnalysis(options: {
 
   const arm = useCallback(
     (scramble: string | null) => {
-      setArmed(true);
-      if (!recording || isIgnored()) return;
+      const from = armCheck() ?? scramble;
+      if (!recording) return;
       if (probe.current)
         return notifyRef.current("Solve analysis: the camera check is still running, so this solve is not analysed.");
-      armed.current = scramble ?? "";
-      session.current?.arm(scramble);
+      armed.current = from ?? "";
+      session.current?.arm(from);
     },
-    [recording, isIgnored, setArmed],
+    [recording, armCheck],
   );
   const cancel = useCallback(() => {
-    setArmed(false);
+    disarm();
     session.current?.cancel();
-  }, [setArmed]);
-  const ignoreScramble = useCallback(() => {
-    if (!ignore()) return false;
-    session.current?.cancel();
-    return true;
-  }, [ignore]);
+  }, [disarm]);
   const stop = useCallback(
     (solve: SavedSolve, { finishedAt, inspectionMs, stoppedAt }: StopTiming) =>
       session.current?.stop({ base: analysisFor(solve, finishedAt, inspectionMs), stoppedAt }),
@@ -366,8 +365,7 @@ export function useAnalysis(options: {
     live,
     saved,
     scrambleNote: scrambleCheck.note,
-    ignoreScramble,
-    scrambleIgnored: isIgnored,
+    startedFrom,
     algorithms: kit.algorithms?.byCase ?? null,
     arm,
     cancel,

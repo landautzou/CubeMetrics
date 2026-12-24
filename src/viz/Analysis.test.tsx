@@ -628,6 +628,16 @@ describe("a solve that did not start from its scramble", () => {
     expect(calls.at(-1)).toBe("play R U2 | D");
   });
 
+  it("starts the cube from the scramble once that was edited, and drops the note", () => {
+    const jump = vi.fn<CubeView["jump"]>();
+    const view = { jump, turn: () => {}, play: () => {}, stop: () => {} };
+    const current = { ...record(4, [step("cross", 0, 400, 2000)]), start: "R U2" };
+    show(current, [current], { showCube: () => view, scramble: "B2", edited: true });
+    expect(screen.queryByText(new RegExp(NOTE))).toBeNull();
+    expect(JSON.stringify(jump.mock.calls)).toContain("B2");
+    expect(JSON.stringify(jump.mock.calls)).not.toContain("R U2");
+  });
+
   it("says nothing when the scramble was right", () => {
     show(record(4, [step("cross", 0, 400, 2000)]));
     expect(screen.queryByText(new RegExp(NOTE))).toBeNull();

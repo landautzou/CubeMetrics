@@ -22,7 +22,8 @@ function isSolve(value: unknown): value is Omit<SavedSolve, "id"> & { id?: unkno
     typeof v.scramble === "string" &&
     typeof v.date === "number" &&
     (v.comment === undefined || typeof v.comment === "string") &&
-    (v.wrongScramble === undefined || v.wrongScramble === true)
+    (v.wrongScramble === undefined || v.wrongScramble === true) &&
+    (v.firstScramble === undefined || typeof v.firstScramble === "string")
   );
 }
 

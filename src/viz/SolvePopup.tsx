@@ -2,8 +2,9 @@ import { useRef } from "react";
 import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
 import { formatDate, formatSolve, type TimeFormat } from "../stats/format";
 import { Analysis, type AnalysisProps } from "./Analysis";
+import { ScrambleField } from "./ScrambleField";
 
-export type PopupReview = Omit<AnalysisProps, "scramble" | "onDownloadVideo">;
+export type PopupReview = Omit<AnalysisProps, "scramble" | "edited" | "onDownloadVideo">;
 
 const selectAll = (e: { currentTarget: HTMLInputElement }) => e.currentTarget.select();
 
@@ -67,6 +68,7 @@ export function SolvePopup(props: {
   format: TimeFormat;
   onPenalty: (p: Penalty) => void;
   onComment: (comment: string) => void;
+  onScramble: (scramble: string) => void;
   onDelete: () => void;
   onCopy: (text: string) => void;
   onOpenUrl: (url: string) => void;
@@ -156,8 +158,14 @@ export function SolvePopup(props: {
                 </a>
               </td>
               <td>
-                <Copyable label="Scramble" value={solve.scramble} />
-                {solve.wrongScramble && <div className="cm-wrong-note">The cube was not scrambled to this.</div>}
+                <ScrambleField
+                  key={solve.scramble}
+                  scramble={solve.scramble}
+                  first={solve.firstScramble}
+                  wrong={solve.wrongScramble === true}
+                  record={record}
+                  onChange={props.onScramble}
+                />
               </td>
             </tr>
             {reconstruction !== null && (
@@ -182,7 +190,14 @@ export function SolvePopup(props: {
             </tr>
           </tbody>
         </table>
-        {reviewed && <Analysis {...review} scramble={solve.scramble} onDownloadVideo={props.video.onDownload} />}
+        {reviewed && (
+          <Analysis
+            {...review}
+            scramble={solve.scramble}
+            edited={solve.firstScramble !== undefined}
+            onDownloadVideo={props.video.onDownload}
+          />
+        )}
       </div>
       <div className="cm-buttons">
         <input type="button" value="OK" onClick={props.onClose} />

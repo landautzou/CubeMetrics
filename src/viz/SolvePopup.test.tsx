@@ -42,6 +42,7 @@ function open(review: PopupReview | null, video = NO_VIDEO) {
       format={DEFAULT_FORMAT}
       onPenalty={() => {}}
       onComment={() => {}}
+      onScramble={() => {}}
       onDelete={() => {}}
       onCopy={() => {}}
       onOpenUrl={() => {}}

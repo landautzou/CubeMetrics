@@ -65,7 +65,7 @@ export const SolveList = memo(function SolveList(props: {
               <td>
                 {i + 1}
                 {solves[i]!.wrongScramble && (
-                  <span className="cm-wrong-mark" title="The cube was not scrambled to this solve's scramble">
+                  <span className="cm-wrong-mark" title="Wrong scramble">
                     !
                   </span>
                 )}

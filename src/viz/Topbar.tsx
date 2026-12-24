@@ -1,6 +1,6 @@
 import type { CSSProperties } from "react";
 import type { Settings } from "../settings/settings";
-import { ScrambleNote, type ScrambleNoteState } from "./ScrambleNote";
+import type { ScrambleNoteState } from "./ScrambleNote";
 
 const autoSize = (scramble: string) =>
   Math.max(0.25, Math.round(20 * Math.pow(50 / Math.max(scramble.length, 10), 0.3)) / 20);
@@ -11,7 +11,6 @@ export function Topbar(props: {
   scramble: string | null;
   settings: Settings;
   note: ScrambleNoteState | null;
-  canIgnore: boolean;
   style: CSSProperties | undefined;
   menuOpen: boolean;
   onMenu: () => void;
@@ -57,7 +56,6 @@ export function Topbar(props: {
           )}
         </span>
       </div>
-      {note && <ScrambleNote note={note} canIgnore={props.canIgnore} />}
     </header>
   );
 }
