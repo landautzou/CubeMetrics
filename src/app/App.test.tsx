@@ -37,7 +37,6 @@ async function setup(overrides: Partial<Platform> = {}, saved: Record<string, st
     toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
     openCamera: vi.fn<Platform["openCamera"]>(() => new Promise<MediaStream>(() => {})),
     openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release: () => {} })),
-    showCube: vi.fn<Platform["showCube"]>(() => ({ jump: () => {}, turn: () => {}, stop: () => {} })),
     showReplay: vi.fn<Platform["showReplay"]>(() => ({
       load: () => {},
       at: () => {},
@@ -84,6 +83,11 @@ const listedNumbers = () => listRows().map((r) => within(r).getAllByRole("cell")
 async function openAnalysis(popup: HTMLElement) {
   await waitFor(() => expect(within(popup).getByRole("tab", { name: "Analysis" })).toBeEnabled());
   fireEvent.click(within(popup).getByRole("tab", { name: "Analysis" }));
+}
+
+function showFields(popup: HTMLElement) {
+  fireEvent.click(within(popup).getByRole("tab", { name: "Solve" }));
+  return popup;
 }
 
 function openSettings() {
@@ -609,14 +613,14 @@ describe("left column", () => {
 
 describe("solve popup", () => {
   const twoSolves = () => setup({}, { [SOLVES_KEY]: savedSolves(12_000, 9_000) });
-  const openRow = (n: number) => {
+  const openRow = async (n: number) => {
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
-    return screen.getByRole("dialog", { name: `Solve No. ${n}` });
+    return showFields(await screen.findByRole("dialog", { name: `Solve No. ${n}` }));
   };
 
   it("shows the solve's time, scramble and date, and sets its penalty", async () => {
     await twoSolves();
-    const popup = openRow(1);
+    const popup = await openRow(1);
     expect(within(popup).getByTestId("popup-time")).toHaveTextContent("12.00");
     expect(within(popup).getByRole("textbox", { name: "Scramble" })).toHaveValue("S1");
     expect(within(popup).getByText(formatDate(1_797_484_800))).toBeInTheDocument();
@@ -689,7 +693,7 @@ describe("solve popup", () => {
 
   it("saves a comment, which goes into the export", async () => {
     const { deps } = await twoSolves();
-    const popup = openRow(2);
+    const popup = await openRow(2);
     fireEvent.change(within(popup).getByLabelText("Comment"), { target: { value: "PLL skip" } });
     expect((await deps.solveStore.load())[1]).toMatchObject({ comment: "PLL skip" });
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
@@ -701,17 +705,17 @@ describe("solve popup", () => {
   it("deletes the solve once confirmed", async () => {
     const { deps } = await twoSolves();
     vi.mocked(deps.confirm).mockReturnValueOnce(false);
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await openRow(1)).getByRole("button", { name: "Delete" }));
     expect(deps.confirm).toHaveBeenLastCalledWith("Delete this solve?");
     expect(listedNumbers()).toEqual(["2", "1"]);
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await openRow(1)).getByRole("button", { name: "Delete" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(listedNumbers()).toEqual(["1"]);
   });
 
   it("copies the solve and opens its scramble on alg.cubing.net", async () => {
     const { deps } = await twoSolves();
-    const popup = openRow(2);
+    const popup = await openRow(2);
     fireEvent.click(within(popup).getByRole("button", { name: "Copy" }));
     expect(deps.clipboard).toHaveBeenCalledWith(expect.stringContaining("9.00   S2"));
     fireEvent.click(within(popup).getByRole("link", { name: "Scramble" }));
@@ -721,7 +725,7 @@ describe("solve popup", () => {
   it("retries the solve's scramble, and a scramble the net can't read doesn't break the page", async () => {
     const { deps, solve } = await twoSolves();
     await screen.findByText("R U R' U'");
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Retry scramble" }));
+    fireEvent.click(within(await openRow(1)).getByRole("button", { name: "Retry scramble" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(screen.getByTestId("scramble")).toHaveTextContent(/^S1$/);
     solve(1_000, 8_000);
@@ -731,13 +735,13 @@ describe("solve popup", () => {
 
   it("closes with OK, Escape or a click outside", async () => {
     await twoSolves();
-    const popup = openRow(1);
+    const popup = await openRow(1);
     fireEvent.click(within(popup).getByRole("button", { name: "OK" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    openRow(1);
+    await openRow(1);
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
-    openRow(1);
+    await openRow(1);
     fireEvent.click(screen.getByTestId("overlay"));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
@@ -751,7 +755,7 @@ describe("solve popup", () => {
     key("keyDown", 1_000);
     key("keyUp", 1_100);
     expect(screen.getByTestId("time")).toHaveTextContent("15");
-    openRow(1);
+    await openRow(1);
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     expect(screen.getByTestId("time")).toHaveTextContent("12.00");
     key("keyDown", 2_000);
@@ -764,9 +768,9 @@ describe("solve popup", () => {
 });
 
 describe("solve analysis", () => {
-  const openRow = (n: number) => {
+  const openRow = async (n: number) => {
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
-    return screen.getByRole("dialog", { name: `Solve No. ${n}` });
+    return showFields(await screen.findByRole("dialog", { name: `Solve No. ${n}` }));
   };
   const analysed = (id: number, first: number, end: number) => ({
     id,
@@ -815,7 +819,7 @@ describe("solve analysis", () => {
 
   it("shows a solve's saved video with its costliest step, averaged over earlier solves", async () => {
     const { release } = await twoAnalysed();
-    const popup = openRow(2);
+    const popup = await openRow(2);
     await waitFor(() => expect(within(popup).getByRole("button", { name: "Show" })).toBeEnabled());
     fireEvent.click(within(popup).getByRole("button", { name: "Show" }));
     const picked = within(popup).getByRole("region", { name: "Picked step" });
@@ -849,7 +853,7 @@ describe("solve analysis", () => {
       watchFrames: () => () => {},
     };
     const { store } = await setup({ solveStore, analysis });
-    const popup = openRow(1);
+    const popup = await openRow(1);
     await openAnalysis(popup);
     const better = () => within(popup).getByRole("button", { name: "Better" });
     await waitFor(() => expect(better()).toBeEnabled());
@@ -865,7 +869,7 @@ describe("solve analysis", () => {
 
   it("shows the steps without a video, and neither for a solve timed without the camera", async () => {
     const { solve } = await twoAnalysed();
-    const first = openRow(1);
+    const first = await openRow(1);
     await openAnalysis(first);
     const picked = within(first).getByRole("region", { name: "Picked step" });
     expect(within(picked).getByRole("heading")).toHaveTextContent("PLL T perm 2.40");
@@ -873,7 +877,7 @@ describe("solve analysis", () => {
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     await screen.findByText("R U R' U'");
     solve(1_000, 8_000);
-    const timed = openRow(3);
+    const timed = await openRow(3);
     await act(async () => {});
     expect(within(timed).queryByRole("region", { name: "Picked step" })).toBeNull();
     expect(within(timed).queryByRole("slider")).toBeNull();
@@ -1078,7 +1082,7 @@ const frame = (metadata: Partial<VideoFrameCallbackMetadata>, now: number) => {
 describe("camera panel", () => {
   watchVideoFrames();
 
-  it("turns the 3D cube with each move read during the solve, then shows the next scramble's net once it is done", async () => {
+  it("keeps the scramble's picture through the solve, and shows the next one as soon as it is over", async () => {
     const kept: Record<string, string> = {
       reader: "reader bytes",
       detector: "detector bytes",
@@ -1109,34 +1113,24 @@ describe("camera panel", () => {
       setupFolder: async () => null,
       watchFrames: () => () => {},
     };
-    const cube: string[] = [];
-    const showCube = vi.fn<Platform["showCube"]>(() => ({
-      jump: (alg) => void cube.push(`jump ${alg}`),
-      turn: (move) => void cube.push(`turn ${move}`),
-      stop: () => void cube.push("stop"),
-    }));
     const { key } = await setup(
-      { ...camera(fakeStream().stream), analysis, showCube },
+      { ...camera(fakeStream().stream), analysis },
       { [SETTINGS_KEY]: JSON.stringify({ clearScreen: false }) },
     );
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
     act(() => heard.reader({ type: "ready", adapter: "test" }));
-    const live = () => screen.queryByRole("img", { name: "Live cube" });
-    expect(live()).toBeNull();
+    const net = () => screen.getByTestId("cube-net").innerHTML;
+    const first = net();
     key("keyDown", 1_000);
     key("keyUp", 1_600);
     expect(posted).toContain("search start");
-    expect(live()).toBeInTheDocument();
-    expect(screen.queryByTestId("cube-net")).toBeNull();
-    act(() => heard.search({ type: "cube", moves: ["x2", "R"] }));
-    act(() => heard.search({ type: "cube", moves: ["x2", "R", "U"] }));
+    expect(net()).toBe(first);
     key("keyDown", 9_600);
     key("keyUp", 9_700);
-    act(() => heard.search({ type: "cube", moves: ["x2", "R", "U", "R'"] }));
-    expect(cube).toEqual(["jump R U R' U'", "turn x2", "turn R", "turn U", "turn R'"]);
-    await act(async () => {});
+    await waitFor(() => expect(net()).not.toBe(first));
+    const second = net();
     act(() => heard.reader({ type: "finished" }));
     act(() =>
       heard.search({
@@ -1144,9 +1138,9 @@ describe("camera panel", () => {
         result: { ok: false, reason: "The cube was not seen during the solve.", clip: null },
       }),
     );
-    await waitFor(() => expect(live()).toBeNull());
-    await waitFor(() => expect(cube.at(-1)).toBe("stop"));
-    expect(screen.getByTestId("cube-net")).toBeInTheDocument();
+    await act(async () => {});
+    expect(net()).toBe(second);
+    expect(document.querySelector(".cm-net .cm-cube3d")).toBeNull();
   });
 
   const KIT: Record<string, string> = {
@@ -1337,7 +1331,7 @@ describe("camera panel", () => {
       solve(1_000, 9_000);
       await screen.findByText("F2 D L'");
       fireEvent.click(listRows()[0]!);
-      const popup = screen.getByRole("dialog", { name: "Solve No. 1" });
+      const popup = showFields(await screen.findByRole("dialog", { name: "Solve No. 1" }));
       const box = within(popup).getByRole("textbox", { name: "Scramble" });
       fireEvent.change(box, { target: { value: "R U2" } });
       fireEvent.click(within(popup).getByRole("button", { name: "Save scramble" }));
@@ -1421,7 +1415,7 @@ describe("camera panel", () => {
     ready.key("keyUp", 9_700);
     await act(async () => {});
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === "1")!);
-    const popup = screen.getByRole("dialog", { name: "Solve No. 1" });
+    const popup = showFields(await screen.findByRole("dialog", { name: "Solve No. 1" }));
     await act(async () => {});
     const seen = {
       at: 1_000,
@@ -1696,7 +1690,7 @@ describe("camera panel", () => {
 
   describe("the hands-free timer", () => {
     const FRAME = 1000 / 60;
-    const TRIAL = { "cubemetrics.settings": JSON.stringify({ handsFree: true }) };
+    const HANDS_FREE = { "cubemetrics.settings": JSON.stringify({ handsFree: true }) };
 
     function picture(resting: boolean, area: Zone, shift = 0): Patch {
       const values = new Uint8Array(area.width * area.height);
@@ -1754,7 +1748,7 @@ describe("camera panel", () => {
     const cleared = () => getComputedStyle(screen.getByRole("complementary", { hidden: true })).visibility === "hidden";
 
     it("times a solve from the lift to the landing, and shows no clock before the start is sure", async () => {
-      const { during } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const { during } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
       await during(400, "rest", "still");
       expect(cleared()).toBe(false);
       await during(400, "rest", "still");
@@ -1772,7 +1766,7 @@ describe("camera panel", () => {
     });
 
     it("undoes ready with Escape until the hands have left, and gives way to space at once", async () => {
-      const { during, key } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const { during, key } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
       await during(800, "rest", "still");
       fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
       expect(cleared()).toBe(false);
@@ -1816,7 +1810,7 @@ describe("camera panel", () => {
     });
 
     it("stays out of the way while a window is open or a text box is in use, and drops ready when one opens", async () => {
-      const { during } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const { during } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
       const dialog = openSettings();
       await during(900, "rest", "still");
       expect(cleared()).toBe(false);
@@ -1841,7 +1835,7 @@ describe("camera panel", () => {
       expect(sent.some((m) => m.type === "frame" && m.onlySight)).toBe(false);
       cleanup();
       await atTheDesk({});
-      setOption("Hands-free timer (trial)", true);
+      setOption("Hands-free timer", true);
       expect(await screen.findByText(/show it where your wrists rest first/)).toBeInTheDocument();
     });
 
@@ -1861,7 +1855,7 @@ describe("camera panel", () => {
       followed.flatMap((m) => (m.type === "readings" ? m.readings.map((r) => r.at) : []));
 
     it("shares the reader with the scramble check: each frame goes once, and cube-only ones just when the check is not reading", async () => {
-      const { during, sent, heard } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const { during, sent, heard } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
       await during(800, "rest", "still");
       expect(cleared()).toBe(true);
       fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
@@ -1879,7 +1873,7 @@ describe("camera panel", () => {
     });
 
     it("gives the scramble check the readings of a ready that came to nothing, in order", async () => {
-      const { during, heard, followed } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const { during, heard, followed } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
       await during(300, "away", "still");
       read(heard, 100, 250);
       await during(1_000, "rest", "still");
@@ -1897,7 +1891,7 @@ describe("camera panel", () => {
     });
 
     it("keeps a solve's own readings from the scramble check", async () => {
-      const { during, heard, followed } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const { during, heard, followed } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
       await during(800, "rest", "still");
       read(heard, 780);
       await during(250, "away", "still");
@@ -1933,7 +1927,7 @@ describe("camera panel", () => {
     });
 
     it("marks a solve started partway through the scramble, as space does", async () => {
-      const { during, heard, deps } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const { during, heard, deps } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
       const partway = { kind: "following" as const, done: 3, total: 4 };
       act(() => heard.follow({ type: "scramble", scramble: "R U R' U'", state: partway }));
       await during(800, "rest", "still");
@@ -1956,7 +1950,7 @@ describe("camera panel", () => {
     });
 
     it("learns the wrists from three rests and keeps them, or says what went wrong", async () => {
-      const { during, store } = await atTheDesk(TRIAL);
+      const { during, store } = await atTheDesk(HANDS_FREE);
       fireEvent.click(screen.getByRole("button", { name: "Menu" }));
       fireEvent.click(screen.getByRole("button", { name: "Hands-free setup" }));
       const dialog = screen.getByRole("dialog", { name: "Hands-free setup" });
@@ -1994,7 +1988,7 @@ describe("camera panel", () => {
     }, 60_000);
 
     it("shows what it sees each time the setup window is opened, until a box is moved", async () => {
-      const { during } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const { during } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
       fireEvent.click(screen.getByRole("button", { name: "Menu" }));
       fireEvent.click(screen.getByRole("button", { name: "Hands-free setup" }));
       await during(500, "rest", "still");
@@ -2005,7 +1999,7 @@ describe("camera panel", () => {
     });
 
     it("lets the wrist boxes be moved with the arrow keys", async () => {
-      await atTheDesk(TRIAL);
+      await atTheDesk(HANDS_FREE);
       fireEvent.click(screen.getByRole("button", { name: "Menu" }));
       fireEvent.click(screen.getByRole("button", { name: "Hands-free setup" }));
       const box = screen.getByRole("button", { name: "left wrist box" });
@@ -2380,9 +2374,9 @@ describe("saved video", () => {
   watchVideoFrames();
 
   const choice = () => within(panel()).queryByLabelText("Solve video");
-  const openRow = (n: number) => {
+  const openRow = async (n: number) => {
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
-    return screen.getByRole("dialog", { name: `Solve No. ${n}` });
+    return showFields(await screen.findByRole("dialog", { name: `Solve No. ${n}` }));
   };
   const closePopup = () => fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
   const footageOf = (size: number) => ({ size, type: "video/webm" }) as Blob;
@@ -2408,7 +2402,7 @@ describe("saved video", () => {
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
     expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(2_400_000);
-    expect(openRow(1)).toHaveTextContent("Video (2.4 MB)");
+    expect(await openRow(1)).toHaveTextContent("Video (2.4 MB)");
     closePopup();
     expect(within(openSettings()).getByText("Saved video: 2.4 MB of your 5 GB limit")).toBeInTheDocument();
   });
@@ -2423,7 +2417,7 @@ describe("saved video", () => {
     expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
     expect(await deps.solveStore.loadAnalysis(1)).not.toBeNull();
     expect(listRows()).toHaveLength(1);
-    expect(within(openRow(1)).getByRole("button", { name: "Attach video" })).toBeInTheDocument();
+    expect(within(await openRow(1)).getByRole("button", { name: "Attach video" })).toBeInTheDocument();
   });
 
   it("keeps an unchosen video through a false start, and discards it when the next solve starts", async () => {
@@ -2444,7 +2438,7 @@ describe("saved video", () => {
   it("keeps a solve deleted while its video is being saved deleted, with no video left behind", async () => {
     const { deps } = await recordedSolve();
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await openRow(1)).getByRole("button", { name: "Delete" }));
     expect(listRows()).toHaveLength(0);
     await waitFor(() => expect(choice()).toBeNull());
     await act(async () => {});
@@ -2455,13 +2449,13 @@ describe("saved video", () => {
   it("asks before an attached file replaces an unsaved video, and turns the webcam back on after the check", async () => {
     const { deps } = await recordedSolve();
     vi.mocked(deps.confirm).mockReturnValueOnce(false);
-    attach(1, "pb.mp4");
+    await attach(1, "pb.mp4");
     expect(deps.confirm).toHaveBeenLastCalledWith(
       "Checking the file pauses the webcam and discards the last solve's unsaved video. Attach it anyway?",
     );
     expect(choice()).not.toBeNull();
     expect(panel()).toHaveTextContent("Webcam");
-    attach(1, "pb.mp4");
+    await attach(1, "pb.mp4");
     expect(panel()).toHaveTextContent("pb.mp4");
     for (let i = 0; i < 30; i++) frame({ mediaTime: i / 30 }, 0);
     expect(deps.openCamera).toHaveBeenCalledTimes(2);
@@ -2474,7 +2468,7 @@ describe("saved video", () => {
 
   it("says when an attached file can't be played", async () => {
     const { deps } = await savedTwo();
-    attach(1, "clip.mkv");
+    await attach(1, "clip.mkv");
     act(() => void fireEvent.error(shownVideo()));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "clip.mkv was not saved to solve No. 1: it could not be played.",
@@ -2559,7 +2553,9 @@ describe("saved video", () => {
   it("drops the video of a solve deleted within that half second", () =>
     inTime(async ({ solve }, made) => {
       solve(1_000, 9_000);
-      fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+      fireEvent.click(listRows()[0]!);
+      await later(1);
+      fireEvent.click(within(showFields(screen.getByRole("dialog"))).getByRole("button", { name: "Delete" }));
       await later(600);
       expect(made[0]!.cancel).toHaveBeenCalledTimes(1);
       expect(choice()).toBeNull();
@@ -2613,8 +2609,8 @@ describe("saved video", () => {
     expect(listRows()).toHaveLength(1);
   });
 
-  const attach = (n: number, name: string) => {
-    const popup = openRow(n);
+  const attach = async (n: number, name: string) => {
+    const popup = await openRow(n);
     const input = popup.querySelector<HTMLInputElement>('input[type="file"]')!;
     expect(input).toHaveAttribute("accept", "video/*");
     const picked = vi.fn<() => void>();
@@ -2628,7 +2624,7 @@ describe("saved video", () => {
 
   it("offers to keep an attached file once it passes the frame-rate check, and saves it only on Save", async () => {
     const { deps } = await savedTwo();
-    attach(1, "pb.mp4");
+    await attach(1, "pb.mp4");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     expect(panel()).toHaveTextContent("pb.mp4");
     expect(choice()).toBeNull();
@@ -2638,13 +2634,13 @@ describe("saved video", () => {
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
     expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(6);
-    expect(openRow(1)).toHaveTextContent("Video (6 B)");
+    expect(await openRow(1)).toHaveTextContent("Video (6 B)");
   });
 
   it("drops an attached file left unsaved when the next solve starts", async () => {
     const { deps, key } = await savedTwo();
     await screen.findByText("R U R' U'");
-    attach(1, "pb.mp4");
+    await attach(1, "pb.mp4");
     for (let i = 0; i < 30; i++) frame({ mediaTime: i / 30 }, 0);
     expect(choice()).not.toBeNull();
     key("keyDown", 1_000);
@@ -2655,7 +2651,7 @@ describe("saved video", () => {
 
   it("does not attach an uploaded video that fails the frame-rate check", async () => {
     const { deps } = await savedTwo();
-    attach(2, "slow.mp4");
+    await attach(2, "slow.mp4");
     for (let i = 0; i < 30; i++) frame({ mediaTime: i / 24 }, 0);
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "slow.mp4 was not saved to solve No. 2: it measured 24.0 fps, and saved video must be 30 or 60 fps.",
@@ -2667,15 +2663,17 @@ describe("saved video", () => {
     const { deps } = await recordedSolve();
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
-    fireEvent.click(await within(openRow(1)).findByRole("button", { name: "Download" }));
+    fireEvent.click(await within(await openRow(1)).findByRole("button", { name: "Download" }));
     await waitFor(() => expect(deps.download).toHaveBeenCalled());
     const [name, content] = vi.mocked(deps.download).mock.calls[0]!;
     expect(name).toBe("cubemetrics_solve1_20261217_000000.webm");
     expect((content as Blob).size).toBe(2_400_000);
     expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(2_400_000);
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete video" }));
+    fireEvent.click(within(await openRow(1)).getByRole("button", { name: "Delete video" }));
     expect(deps.confirm).toHaveBeenLastCalledWith("Delete this solve's saved video? It can't be recovered.");
-    await waitFor(() => expect(within(openRow(1)).getByRole("button", { name: "Attach video" })).toBeInTheDocument());
+    await waitFor(async () =>
+      expect(within(await openRow(1)).getByRole("button", { name: "Attach video" })).toBeInTheDocument(),
+    );
     expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
     expect(await deps.solveStore.load()).toHaveLength(1);
     expect(await deps.solveStore.loadAnalysis(1)).not.toBeNull();
@@ -2685,7 +2683,7 @@ describe("saved video", () => {
     const { deps } = await recordedSolve();
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
-    fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+    fireEvent.click(within(await openRow(1)).getByRole("button", { name: "Delete" }));
     expect(deps.confirm).toHaveBeenLastCalledWith("Delete this solve and its saved video? This can't be undone.");
     expect(listRows()).toHaveLength(0);
     await waitFor(async () => expect(await deps.solveStore.load()).toEqual([]));

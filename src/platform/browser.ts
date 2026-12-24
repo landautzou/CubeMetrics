@@ -1,8 +1,7 @@
 import type { SolveStore, Store } from "../storage/solveStore";
 import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
-import type { CubeView, ReplayView } from "../cube/view";
-import { MOVE_MS, createTurnQueue } from "../cube/turnQueue";
+import type { ReplayView } from "../cube/view";
 
 export type { Store, AnalysisPlatform };
 
@@ -28,7 +27,6 @@ export interface Platform {
   toggleFullscreen: () => void;
   openCamera: () => Promise<MediaStream>;
   openVideoFile: (file: File) => { url: string; release: () => void };
-  showCube: (host: HTMLElement) => CubeView;
   showReplay: (host: HTMLElement) => ReplayView;
   analysis?: AnalysisPlatform;
 }
@@ -49,7 +47,6 @@ export function createBrowserPlatform(): Platform {
     toggleFullscreen,
     openCamera,
     openVideoFile,
-    showCube,
     showReplay,
     analysis: browserAnalysis(),
   };
@@ -150,8 +147,6 @@ function openVideoFile(file: File) {
 type Player = HTMLElement & {
   experimentalSetupAlg: string;
   alg: string;
-  tempoScale: number;
-  experimentalAddMove: (move: string, options: { cancel: boolean }) => void;
   experimentalCurrentThreeJSPuzzleObject: () => Promise<ThreeObject>;
   experimentalCurrentVantages: () => Promise<Iterable<{ scheduleRender: () => void }>>;
   timestamp: number;
@@ -164,9 +159,6 @@ interface ThreeObject {
   traverse: (visit: (object: ThreeObject) => void) => void;
 }
 
-const TURN_TEMPO = 500 / MOVE_MS;
-const SOLVER_EYES = { cameraLongitude: 0, cameraLatitude: 35 };
-const MAX_BEHIND = 6;
 const PLAIN = {
   background: "none",
   controlPanel: "none",
@@ -174,19 +166,13 @@ const PLAIN = {
   viewerLink: "none",
 } as const;
 
-const FRONT_LEFT = { cameraLongitude: -27, cameraLatitude: 30 };
+const FRONT_LEFT = { cameraLongitude: -19, cameraLatitude: 33 };
 const radians = (degrees: number) => (degrees * Math.PI) / 180;
 const [LONGITUDE, LATITUDE] = [radians(FRONT_LEFT.cameraLongitude), radians(FRONT_LEFT.cameraLatitude)];
 const SCREEN_RIGHT = { x: Math.cos(LONGITUDE), y: 0, z: -Math.sin(LONGITUDE) };
-const SCREEN_UP = {
-  x: -Math.sin(LATITUDE) * Math.sin(LONGITUDE),
-  y: Math.cos(LATITUDE),
-  z: -Math.sin(LATITUDE) * Math.cos(LONGITUDE),
-};
+const CUBE_UP = { x: 0, y: 1, z: 0 };
 const RADIANS_PER_PX = 0.01;
 const QUARTER_TURN_MS = 1000;
-
-const turnM2Upward = (move: string) => (move === "M2" ? "M2'" : move);
 
 function solidBody(puzzle: ThreeObject) {
   puzzle.traverse(({ material }) => {
@@ -195,65 +181,6 @@ function solidBody(puzzle: ThreeObject) {
     material.transparent = false;
     material.needsUpdate = true;
   });
-}
-
-function showCube(host: HTMLElement): CubeView {
-  let player: Player | null = null;
-  let stopped = false;
-  let setup = "";
-  let done: string[] = [];
-  const state = () => [setup, ...done].filter(Boolean).join(" ");
-  const queue = createTurnQueue({
-    apply: (move) => {
-      done.push(move);
-      if (!player) return;
-      player.tempoScale = TURN_TEMPO;
-      player.experimentalAddMove(turnM2Upward(move), { cancel: false });
-    },
-    skip: (moves) => {
-      done.push(...moves);
-      setup = state();
-      done = [];
-      if (!player) return;
-      player.experimentalSetupAlg = setup;
-      player.alg = "";
-    },
-    wait: (ms, then) => {
-      const timer = setTimeout(then, ms);
-      return () => clearTimeout(timer);
-    },
-    maxBehind: MAX_BEHIND,
-  });
-  void import("cubing/twisty").then(({ TwistyPlayer }) => {
-    if (stopped) return;
-    const made = new TwistyPlayer({
-      experimentalSetupAlg: state(),
-      alg: "",
-      ...PLAIN,
-      ...SOLVER_EYES,
-    }) as unknown as Player;
-    player = made;
-    setup = state();
-    done = [];
-    host.append(made);
-    made.experimentalCurrentThreeJSPuzzleObject().then(solidBody, () => {});
-  });
-  return {
-    jump: (alg) => {
-      queue.clear();
-      setup = alg;
-      done = [];
-      if (!player) return;
-      player.experimentalSetupAlg = alg;
-      player.alg = "";
-    },
-    turn: (move) => queue.push(move),
-    stop: () => {
-      stopped = true;
-      queue.clear();
-      player?.remove();
-    },
-  };
 }
 
 function freeDrag(host: HTMLElement, turnView: (right: number, down: number) => void) {
@@ -277,10 +204,17 @@ function showReplay(host: HTMLElement): ReplayView {
   let draw = () => {};
   let stopped = false;
   let [setup, alg, timestamp] = ["", "", 0];
-  freeDrag(host, (right, down) => {
-    puzzle?.rotateOnWorldAxis(SCREEN_UP, right);
-    puzzle?.rotateOnWorldAxis(SCREEN_RIGHT, down);
+  let [spin, tip] = [0, 0];
+  const turnTo = (toSpin: number, toTip: number) => {
+    [spin, tip] = [toSpin, toTip];
+    puzzle?.quaternion.set(0, 0, 0, 1);
+    puzzle?.rotateOnWorldAxis(CUBE_UP, spin);
+    puzzle?.rotateOnWorldAxis(SCREEN_RIGHT, tip);
     draw();
+  };
+  freeDrag(host, (right, down) => {
+    const upsideDown = Math.cos(LATITUDE + tip) < 0;
+    turnTo(spin + (upsideDown ? -right : right), tip + down);
   });
   void import("cubing/twisty").then(async ({ TwistyPlayer }) => {
     if (stopped) return;
@@ -313,10 +247,7 @@ function showReplay(host: HTMLElement): ReplayView {
       timestamp = turn * QUARTER_TURN_MS;
       if (player) player.timestamp = timestamp;
     },
-    turnBack: () => {
-      puzzle?.quaternion.set(0, 0, 0, 1);
-      draw();
-    },
+    turnBack: () => turnTo(0, 0),
     stop: () => {
       stopped = true;
       player?.remove();

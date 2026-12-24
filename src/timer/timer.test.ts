@@ -229,6 +229,17 @@ describe("hands on camera", () => {
     expect(run([hands("ready", 1_000), up(1_100)], false).state.phase).toBe("holding");
   });
 
+  it("holds the clock while the hands look like they are landing, lets it run on if they were not, and keeps the landing's own time", () => {
+    const running = run([hands("ready", 0), hands("lifted", 1_000), hands("started", 1_000)], false).state;
+    const landing = run([hands("landing", 6_000)], false, running).state;
+    expect(show(landing, 6_000).text).toBe(show(running, 6_000).text);
+    expect(show(landing, 6_900).text).toBe(show(running, 6_000).text);
+    expect(show(run([hands("resumed", 7_000)], false, landing).state, 7_500).text).toBe(show(running, 7_500).text);
+    expect(run([hands("stopped", 5_980)], false, landing).effects).toEqual([
+      { type: "finish", ms: 4_980, penalty: "OK", inspectionMs: null },
+    ]);
+  });
+
   it("never stops a solve that space started, and lets any stop key end one the hands started", () => {
     expect(run([down(0), up(300), hands("stopped", 5_000)], false).state.phase).toBe("solving");
     const running = run([hands("ready", 0), hands("lifted", 1_000), hands("started", 1_000)], false).state;

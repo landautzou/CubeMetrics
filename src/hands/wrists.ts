@@ -8,6 +8,7 @@ export interface Wrist {
   resting: boolean;
   since: number;
   faded?: true;
+  near?: boolean;
 }
 
 export interface WristRules {
@@ -25,6 +26,7 @@ const SETTLE_MS = 80;
 const LOOK_AGAIN_MS = 100;
 const BLIND_MS = 500;
 const LANDING_MS = 1000;
+const NEAR = 0.7;
 
 function difference(a: Patch, b: Patch): number {
   let sum = 0;
@@ -83,7 +85,7 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
     return recent[k]!.at;
   };
 
-  return (at: number, patch: Patch): Wrist => {
+  const see = (at: number, patch: Patch): Wrist => {
     const last = recent.at(-1);
     const blind = last !== undefined && at - last.at > BLIND_MS;
     if (blind) recent = [];
@@ -115,5 +117,11 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
       forgetLook();
     }
     return wrist;
+  };
+
+  return (at: number, patch: Patch, landing = false): Wrist => {
+    const now = see(at, patch);
+    if (!landing) return now;
+    return { ...now, near: now.resting || looks.some((look) => likeness(patch, look) >= NEAR) };
   };
 }

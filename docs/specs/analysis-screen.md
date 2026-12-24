@@ -8,7 +8,7 @@ The solve window put the time, the fields, the video, the graph, the cube and th
 
 ## What the owner sees
 
-The window has two pages, **Solve** and **Analysis**. A solve from the list opens on Solve. The gain in the strip under the timer opens Analysis on that step, with Better chosen and nothing playing.
+The window has two pages, **Analysis** and **Solve**, in that order. An analysed solve opens on Analysis, and any other solve opens on Solve. The gain in the strip under the timer opens Analysis on that step, with Better chosen and nothing playing.
 
 ```
             Solve No. 24                                 Solve No. 24
@@ -66,7 +66,7 @@ The page is off when there is nothing to show. A failed solve shows why it faile
 - **The speed slider** works at once, also while playing. For Yours it starts at the solve's own turns a second, which is real speed, every time a solve is opened. Moving it scales the whole solve, pauses included, so the rhythm is kept, and the video plays at the same rate (a browser allows 1/16 to 16 times). A mark on the track shows real speed, and the handle snaps to it when dragged near. For Better it sets the turns a second, 1 to 9. The app remembers that one, and it starts at 5.
 - **The slider under the graph** moves through the solve like a video's. It is on the graph's time axis. Dragging it pauses, chooses Yours, and moves the cube, the video and the picked step. The layers turn with it, forwards and backwards, and stop part way when it stops part way through a turn. A turn ends at its recorded time and is spread over up to 0.4 s before it, or the time since the turn before. Play goes on from there. The arrow keys move it by half a second. Through a stretch that was not seen, the cube keeps its last known position.
 - With the video showing, Yours follows the video's own clock, and the video's own controls move the cube too. While Better plays the video stands still at the step.
-- The cube is seen from the front, a little above and a little to the left, so three faces show. Dragging turns it any way round, over the top as well. A click turns it back, and never plays or pauses. A drag never counts as a click. The live cube on the main screen keeps its view from straight in front.
+- The cube is seen from the front, a little above and a little to the left, so three faces show. Dragging spins it around its own upright line and tips it, over the top as well, so it never leans to one side. A click turns it back, and never plays or pauses. A drag never counts as a click.
 
 ## Checks
 

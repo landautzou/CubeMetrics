@@ -1512,11 +1512,6 @@ body {
   width: 100%;
   height: 100%;
 }
-.cm-net .cm-cube3d {
-  width: 100%;
-  height: 100%;
-  min-height: 12rem;
-}
 
 .cm-failure {
   padding: 0.6rem 1rem;

@@ -6,17 +6,26 @@ export type TimerState =
   | { phase: "arming" }
   | ({ phase: "inspecting" } & Inspection)
   | { phase: "holding"; readyAt: number; inspection: Inspection | null; hands?: "resting" | "lifted" }
-  | { phase: "solving"; startedAt: number; penalty: Penalty; inspectionMs: number | null; hands?: true };
+  | {
+      phase: "solving";
+      startedAt: number;
+      penalty: Penalty;
+      inspectionMs: number | null;
+      hands?: true;
+      pausedAt?: number;
+    };
 
 interface Inspection {
   inspectionAt: number;
   spoken: number;
 }
 
+type HandsDid = "ready" | "unready" | "lifted" | "started" | "landing" | "resumed" | "stopped";
+
 export type TimerEvent =
   | { type: "down" | "up" | "tick" | "escape" | "blur"; at: number }
   | { type: "key"; at: number; letter: boolean }
-  | { type: "hands"; at: number; did: "ready" | "unready" | "lifted" | "started" | "stopped" };
+  | { type: "hands"; at: number; did: HandsDid };
 
 export type Effect =
   { type: "voice"; seconds: 8 | 12 } | { type: "finish"; ms: number; penalty: Penalty; inspectionMs: number | null };
@@ -102,7 +111,14 @@ function handsStep(
     if (did === "unready") return letGo(state);
     if (did === "started") return begin(state, at);
   }
-  if (state.phase === "solving" && state.hands && did === "stopped") return finish(state, at);
+  if (state.phase === "solving" && state.hands) {
+    if (did === "stopped") return finish(state, at);
+    if (did === "landing") return to({ ...state, pausedAt: at });
+    if (did === "resumed") {
+      const { pausedAt: _, ...running } = state;
+      return to(running);
+    }
+  }
   return to(state);
 }
 
@@ -198,6 +214,6 @@ export function view(state: TimerState, now: number, display: TimerDisplay): Tim
         cue: state.hands === "lifted" ? "none" : now >= state.readyAt ? "ready" : "holding",
       };
     case "solving":
-      return { text: runningText(now - state.startedAt, display), cue: "none" };
+      return { text: runningText((state.pausedAt ?? now) - state.startedAt, display), cue: "none" };
   }
 }

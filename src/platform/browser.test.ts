@@ -1,9 +1,6 @@
 import { createBrowserPlatform } from "./browser";
-import { scrambleToFacelets } from "../cube/cube";
-import { applyMoves, parseMoves } from "../cube/moves";
-import { MOVE_MS } from "../cube/turnQueue";
 
-type FakePlayer = HTMLElement & { calls: string[]; experimentalSetupAlg?: string; alg?: string; tempoScale?: number };
+type FakePlayer = HTMLElement & { experimentalSetupAlg?: string; alg?: string };
 const players: FakePlayer[] = [];
 const spun: string[] = [];
 const black = (opacity: number) => ({
@@ -17,10 +14,6 @@ const parts = { body: black(0.3), sticker: { color: { getHex: () => 0xff0000 }, 
 vi.mock("cubing/twisty", () => ({
   TwistyPlayer: function TwistyPlayer(props: object) {
     const player = Object.assign(document.createElement("twisty-player"), props, {
-      calls: [] as string[],
-      experimentalAddMove(move: string, options: { cancel: boolean }) {
-        player.calls.push(`add ${move} cancel ${options.cancel}`);
-      },
       async experimentalCurrentVantages() {
         return [{ scheduleRender: () => void spun.push("draw") }];
       },
@@ -225,79 +218,6 @@ describe("record", () => {
   });
 });
 
-describe("showCube", () => {
-  beforeEach(() => void (players.length = 0));
-
-  it("shows the position from the calls made before the 3D cube loaded, then animates each move without merging it", async () => {
-    const host = document.createElement("div");
-    const view = createBrowserPlatform().showCube(host);
-    view.jump("F2 D L' x2");
-    view.turn("R");
-    await vi.waitFor(() => expect(players).toHaveLength(1));
-    const [player] = players;
-    expect(player).toMatchObject({ experimentalSetupAlg: "F2 D L' x2 R", alg: "" });
-    await new Promise((resolve) => setTimeout(resolve, MOVE_MS));
-    view.turn("U'");
-    expect(player!.calls).toEqual(["add U' cancel false"]);
-    view.jump("F2 D");
-    expect(player).toMatchObject({ experimentalSetupAlg: "F2 D", alg: "" });
-  });
-
-  it("turns quickly, one move after another, and lets the next wait until the last is done", async () => {
-    const view = createBrowserPlatform().showCube(document.createElement("div"));
-    await vi.waitFor(() => expect(players).toHaveLength(1));
-    vi.useFakeTimers();
-    view.turn("R");
-    view.turn("U");
-    expect(players[0]!.calls).toEqual(["add R cancel false"]);
-    expect(players[0]!.tempoScale).toBeCloseTo(500 / MOVE_MS);
-    vi.advanceTimersByTime(MOVE_MS);
-    expect(players[0]!.calls).toEqual(["add R cancel false", "add U cancel false"]);
-  });
-
-  it("turns M2 upward at the front, and keeps the position it was given as written", async () => {
-    const view = createBrowserPlatform().showCube(document.createElement("div"));
-    await vi.waitFor(() => expect(players).toHaveLength(1));
-    const [player] = players;
-    view.jump("M2 U");
-    expect(player).toMatchObject({ experimentalSetupAlg: "M2 U", alg: "" });
-    vi.useFakeTimers();
-    for (const move of ["M2", "M", "M'"]) {
-      player!.calls.length = 0;
-      view.turn(move);
-      vi.advanceTimersByTime(MOVE_MS);
-      expect(player!.calls).toEqual([`add ${move === "M2" ? "M2'" : move} cancel false`]);
-    }
-  });
-
-  it("leaves the cube in the same position whichever way M2 turns", () => {
-    expect(applyMoves(scrambleToFacelets("R U"), parseMoves("M2'"))).toBe(
-      applyMoves(scrambleToFacelets("R U"), parseMoves("M2")),
-    );
-  });
-
-  it("looks at the front face from straight ahead and down onto the top, as the solver sees the cube", async () => {
-    createBrowserPlatform().showCube(document.createElement("div"));
-    await vi.waitFor(() => expect(players).toHaveLength(1));
-    expect(players[0]).toMatchObject({ cameraLongitude: 0, cameraLatitude: 35 });
-  });
-
-  it("draws the cube's body solid black, leaving the stickers alone", async () => {
-    createBrowserPlatform().showCube(document.createElement("div"));
-    await vi.waitFor(() => expect(parts.body.opacity).toBe(1));
-    expect(parts.body).toMatchObject({ transparent: false, needsUpdate: true });
-    expect(parts.sticker).toMatchObject({ opacity: 0.5, transparent: true });
-  });
-
-  it("takes the cube out when stopped", async () => {
-    const host = document.createElement("div");
-    const view = createBrowserPlatform().showCube(host);
-    await vi.waitFor(() => expect(host.children).toHaveLength(1));
-    view.stop();
-    expect(host.children).toHaveLength(0);
-  });
-});
-
 describe("showReplay", () => {
   beforeEach(() => {
     players.length = 0;
@@ -324,9 +244,9 @@ describe("showReplay", () => {
     expect(player).toMatchObject({ experimentalSetupAlg: "L", alg: "D" });
   });
 
-  it("looks from the front, a little above and to the left, and turns the cube freely instead of the camera", async () => {
+  it("looks from the front, a little above and to the left, and tips the cube instead of the camera, over the top as well", async () => {
     const { player, drag } = await replay();
-    expect(player).toMatchObject({ cameraLongitude: -27, cameraLatitude: 30, experimentalDragInput: "none" });
+    expect(player).toMatchObject({ cameraLongitude: -19, cameraLatitude: 33, experimentalDragInput: "none" });
     drag("pointermove", 500, 500);
     expect(spun).toEqual(["draw"]);
     spun.length = 0;
@@ -334,14 +254,29 @@ describe("showReplay", () => {
     for (const y of [300, 500, 700]) drag("pointermove", 100, y);
     drag("pointerup", 100, 700);
     drag("pointermove", 100, 900);
-    expect(spun.filter((call) => call === "2.00 about 0.89,0.00,0.45")).toHaveLength(3);
+    const tips = spun.filter((call) => call.endsWith("about 0.95,0.00,0.33"));
+    expect(tips.map((call) => call.split(" ")[0])).toEqual(["2.00", "4.00", "6.00"]);
     expect(spun.filter((call) => call === "draw")).toHaveLength(3);
+  });
+
+  it("keeps the cube upright however it is dragged, and still follows the pointer once it is upside down", async () => {
+    const { view, drag } = await replay();
+    drag("pointerdown", 100, 100);
+    drag("pointermove", 200, 150);
+    drag("pointermove", 300, 100);
+    expect(spun.slice(-4)).toEqual(["set 0,0,0,1", "2.00 about 0.00,1.00,0.00", "0.00 about 0.95,0.00,0.33", "draw"]);
+    drag("pointermove", 300, 300);
+    drag("pointermove", 400, 300);
+    expect(spun.slice(-3)[0]).toBe("1.00 about 0.00,1.00,0.00");
+    view.turnBack();
+    drag("pointermove", 500, 300);
+    expect(spun.slice(-3)[0]).toBe("1.00 about 0.00,1.00,0.00");
   });
 
   it("turns the cube back to the starting view, and takes it out when stopped", async () => {
     const { host, view } = await replay();
     view.turnBack();
-    expect(spun.slice(-2)).toEqual(["set 0,0,0,1", "draw"]);
+    expect(spun.slice(-4)).toEqual(["set 0,0,0,1", "0.00 about 0.00,1.00,0.00", "0.00 about 0.95,0.00,0.33", "draw"]);
     view.stop();
     expect(host.children).toHaveLength(0);
   });

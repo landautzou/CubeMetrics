@@ -8,7 +8,4 @@ export type ToSearch =
   | { type: "finish"; start: number; stop: number };
 
 export type FromSearch =
-  | { type: "cube"; moves: string[] }
-  | { type: "ending"; ending: Ending }
-  | { type: "analysed"; result: Analysed }
-  | { type: "failed"; reason: string };
+  { type: "ending"; ending: Ending } | { type: "analysed"; result: Analysed } | { type: "failed"; reason: string };

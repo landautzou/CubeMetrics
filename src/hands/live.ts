@@ -18,9 +18,9 @@ export function wristsOf({ zones, looks }: Places) {
   const right = createWrist(looks.right);
   return {
     area,
-    see: (at: number, picture: Patch) => ({
-      left: left(at, cut(picture, area, zones.left, SEARCH)),
-      right: right(at, cut(picture, area, zones.right, SEARCH)),
+    see: (at: number, picture: Patch, landing = false) => ({
+      left: left(at, cut(picture, area, zones.left, SEARCH), landing),
+      right: right(at, cut(picture, area, zones.right, SEARCH), landing),
     }),
   };
 }
