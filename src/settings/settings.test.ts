@@ -43,9 +43,15 @@ describe("settings", () => {
     expect(settingsFrom("useMilli")).toEqual(DEFAULTS);
   });
 
-  it("offers every setting but the camera switch in the OPTION dialog", () => {
+  it("plays Better at 5 turns a second unless set to a whole number from 1 to 9", () => {
+    expect(DEFAULTS.betterTps).toBe(5);
+    expect(settingsFrom({ betterTps: 8 }).betterTps).toBe(8);
+    expect(settingsFrom({ betterTps: 12 }).betterTps).toBe(5);
+  });
+
+  it("offers every setting but the camera switch and the speed of Better in the OPTION dialog", () => {
     const keys = OPTION_TABS.flatMap((t) => t.rows.map((r) => r.key));
-    expect(new Set([...keys, "camera"])).toEqual(new Set(Object.keys(DEFAULTS)));
+    expect(new Set([...keys, "camera", "betterTps"])).toEqual(new Set(Object.keys(DEFAULTS)));
     expect(keys).not.toContain("camera");
     expect(OPTION_TABS.map((t) => t.tab)).toEqual(["global", "display", "timer", "scramble", "statistics", "video"]);
   });

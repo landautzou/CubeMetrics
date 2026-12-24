@@ -45,15 +45,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 **Popups.**
 
 - Clicking any value in current vs best opens cstimer's "Current Round Statistics" popup. It holds read-only, pre-selected text of those solves, with OK, Export CSV and Copy.
-- Clicking a solve row opens cstimer's solve popup:
-  - the title "Solves No. N" and the time;
-  - a copy icon, then OK | +2 | DNF, then the X that deletes the solve;
-  - a comment box, the scramble and the date;
-  - the buttons OK, 1-solve stat. and Retry scramble.
-- The solve popup has three sizes:
-  - a solve timed without the camera keeps cstimer's small popup;
-  - a solve with turns or steps to show opens at full size, with the analysis described in `analysis-screen.md`;
-  - a solve with only a failure message or a saved video opens in a compact, centred popup that fits its content. The reason and the advice sit in one centred box. A saved video sits beside the solve's details, above that box, with Download video and Hide video under it.
+- Clicking a solve row opens the solve window, described in `analysis-screen.md`. Stories 62 to 77 below are the first version; where they differ, `analysis-screen.md` holds.
 
 ## User Stories
 
@@ -352,7 +344,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
   1. **The App, rendered with injected dependencies (existing seam).** It covers:
      - the menu, the settings dialog and every working setting's visible effect;
      - saved settings and the old-key migration;
-     - the solve popup (all controls, comment saving, the "1-solve stat." button, Retry);
+     - the solve window (all controls, comment saving, Retry);
      - the round statistics popup (opens from each current/best value, OK/Copy/Export CSV);
      - search, sort, row clicks in every timer phase, and keys never leaking from open dialogs.
 

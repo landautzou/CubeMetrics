@@ -1,81 +1,78 @@
-# Spec: the analysis in the solve window
+# Spec: the solve window
 
-Status: built 2026-12-23, from prototype C on the design board.
+Status: built 2026-12-23, from layout D of the solve window prototype. It replaces the window of one long page.
 
 ## Problem
 
-The solve window drew each step as a coloured band and listed every step in rows. It did not say which step to work on, when the solver held still, or which turns undid each other. The Download button wrapped under the file size. Hide video and Hide cube sat together under the cube, away from the video. A Play button sat with the video, apart from the cube it moved. The 3D cube was seen from an angle no solver sees.
+The solve window put the time, the fields, the video, the graph, the cube and the lists on one page. Things that belong together sat apart, and boxes inside boxes hid what the groups were. The graph's time labels were below the fold. The better algorithm could only be watched from a made-up position, and the solve could only be moved through by its video.
 
 ## What the owner sees
 
-Below the time and the fields, a full-size solve window shows:
+The window has two pages, **Solve** and **Analysis**. A solve from the list opens on Solve. The gain in the strip under the timer opens Analysis on that step, with Better chosen and nothing playing.
 
 ```
- Fix first [Pair 3 −2.4 s] [PLL −1.0 s] [Pair 1 −0.9 s] [Holding still 4.4 s] [Undone turns 10]
+            Solve No. 24                                 Solve No. 24
+          Solve   Analysis                             Solve   Analysis
+ ------------------------------        ------------------------------------------------
+                                          [ cube ]            Pair 4 F2L 14        3.88
+            19.66                                             Recognition  1.25
+                                        Yours  >  Better      Turning      2.63, 10 turns
+  Comment   [              ]             ----|---- 5 TPS      Idle         0.86 before R
+  Scramble  [ L2 D' F2 ... ]                                  Unnecessary  U' U' U' is one U
+  Date      2026-12-23                                        Yours        y U R U' ...
+  Video     Show Download Delete                              Better       y U R U' ...
 
- 4.1             7
- turns a second  rotations
- | Cross | P1 | P2 |  P3  | P4 | EO | OLL | PLL |   <- one box per step, on the graph's time line
-  ▬       ▬▬        ▬  ▬               ▬  ▬         <- each time the solver held still
- ~~~~~~~~|~~~~|~~~~|░░░░░░|~~~~|~~~~|~~~~~|~~~~~   <- turns a second, the picked step shaded
+ ------------------------------         Fix first [Pair 4 -1.5 s] [PLL -0.9 s]   3.5 TPS, 2 rotations
+   OK   +2|DNF   Retry scramble         | Cross | P1 | P2 | P3 |  P4  | EO | OLL | PLL |
+                                         ~~~~~~~~~~~~~~~~~~~~~~|~~~~~~|~~~~~~~~~~~~~~~~
+                                         ==================|---------------------------
 
- +-----------------------+   Pair 3 F2L 3                          3.74
- |        3D cube        |   Look        0.62
- +-----------+-----+-----+   Turning     3.12 · 9 turns, 2 rotations
- |Whole solve|Yours|J Perm's Held still  0.66 before the third U'
- [Hide cube]     Undone      U' U' U' is one U · R R' cancel
-                 You         y' U' U' U' R R' U y' R' U' R
-                 J Perm      F' U' F
-                 At your pace: 1.0 instead of 3.1, 2.1 s faster
-
- Holding still                 4.4 s   Turns that undid each other   10
- 1.17  Start of Pair 1                 Cross   L L' cancel
- 0.80  Start of PLL                    Pair 2  B' B cancel
- 0.66  Pair 3, before the third U'     Pair 3  U' U' U' is one U
- ...                                   ...
+                                        Idle 7.7 s                 Unnecessary moves 4
 ```
 
-- Turns a second and the number of rotations sit above the graph in cstimer's digits, like the time. Their labels are in the text font (see `one-look.md`).
-- A saved video sits beside the time and the fields. Download video and Hide video sit centred under it. The fields keep the video's size and Delete video.
-- The graph keeps its speed line, ticks, a tick per move, the hover readout, the playhead, and clicking or the arrow keys to move the video. A 2 px line marks where each step starts. A dashed line marks the solve's average turns a second.
-- The video has its own play controls. Whole solve, under the cube, plays the solve on the cube with or without a video.
-- A failed solve still shows why it failed, as before.
+Groups are told apart by space alone. The buttons along the bottom are on both pages.
 
-## The rules
+## Solve page
 
-**Picked step.** The window opens on the step that cost the most, worked out as for the strip under the time (see `last-solve-strip.md`). Clicking a step's box picks it and moves the video and the cube to the step's start without playing. A Fix first chip picks its step and leaves the video where it is. Each solve opens on its own costliest step.
+- The time is in the lcd font. The space above and below it is equal, and its digits are centred by what is drawn, not by the font's boxes: a 1 leaves its left half blank. A DNF keeps its time. A longer time is drawn smaller in the same height, so the buttons do not move. DNF and the plus of a +2 are small and hang on either side of the digits, so the digits stay centred and do not move when either is set.
+- Comment, Scramble (its name opens alg.cubing.net), Reconstruction when the turns were read, Date with Copy and Delete solve, and Video.
+- Video has Show, Download and Delete, or Attach video when there is none. Show opens the Analysis page with the video.
+- +2 and DNF switch on and off. A solve with neither counts as it is.
 
-**Held still.** A pause is a gap of 0.5 s or more before a move. It is timed from the move before, or from the timer's start for the first move. A rotation is a move, so it ends a pause. A pause belongs to the step of the move that ends it.
+## Analysis page
 
-- When that move is the step's first, the pause is the start of the step: "Start of Pair 1".
-- Otherwise it is named by the move, counted among the step's own moves: "Pair 3, before the third U'". When the step makes that move once, it is "before U'".
+The page is off when there is nothing to show. A failed solve shows why it failed, and its video if it has one.
 
-**Undone turns.** A run of turns of one face adds up to one turn, or to none. `U' U' U'` is one `U`, so 2 turns are wasted. `R R'` and `U2 U2` cancel, so 2 are wasted. `U U` is a half turn and wastes nothing. Rotations are left out.
+**What fits.** The cube, the graph and the gaps share the height left by the text and the buttons, so the graph, its time labels and the slider under it show without scrolling at 1920x950, 1536x730 and 1366x650, with and without the video. The lists may need scrolling.
 
-**Fix first.** Up to three steps come first, most costly first, each with the time it cost. Then the time held still in all pauses, then the turns wasted in all runs. A chip that would read zero is left out. Holding still and Undone turns scroll their list into view.
+**The video** is hidden until Show or "Show video". It then sits at the top, with the graph under it and the cube below.
 
-**Turns a second and rotations.** Turns a second counts turns, not rotations, from the first step's start to the last step's end. Rotations count the x, y and z moves made in the solve, not how the cube was held when the timer started.
+**Picked step.** The page opens on the step that cost the most, worked out as for the strip (see `last-solve-strip.md`). Recognition is the time before the step's first turn. Turning is the time from its first turn to its last. Idle is its longest pause that is not at its start. Average, and One-look when the case was solved in two looks, come from earlier solves with the same case.
 
-**The picked step.** Look is the time before its first turn. Turning is the time from its first turn to its last, with the turns and rotations made. Held still is its longest pause that is not at its start. Undone lists its runs. When J Perm's algorithm has fewer turns, "At your pace" gives his turns at this step's seconds a turn, against this step's turning time. Averages over earlier solves with the same step and case sit at the bottom, as the step rows had them.
+**Fix first** holds up to three steps, most costly first, each with the time it cost. A step that would read 0.0 is left out.
 
-**The lists.** Pauses are listed longest first. Runs of undone turns are listed most wasted first, and in solve order when they waste the same.
+**Idle and Unnecessary moves.** A pause is a gap of 0.5 s or more before a move, timed from the move before, or from the timer's start. It belongs to the step of the move that ends it, and is named by that move: "Pair 3, before the third U'". A run of turns of one face adds up to one turn or none: `U' U' U'` is one `U`, so 2 are unnecessary. `U U` is a half turn and wastes nothing. Rotations are left out. The lists have the longest first.
 
-**Yours and J Perm's.** Yours plays the step's own moves, rotations included, from where the cube was when the step began: the scramble, the hold at the timer's start, then every move before the step. J Perm's plays his algorithm for the step's case, set up so the last layer is on top. It is greyed out when his list has no algorithm for the case. Playing or moving the video brings the cube back to the solve.
+**Not seen.** Time in which the camera did not see the cube breaks the graph's line. It counts as neither idle nor turning, and TPS is the turns seen over the time seen. A red line says when it was. A step whose first turn was not seen has no recognition time.
 
-**Whole solve.** Whole solve plays the solve on the cube at the speed it was solved, and the graph's playhead moves with it. It starts where the playhead is, or from the scramble when the playhead is at the end or not yet shown. Clicking it again pauses. Clicking the graph while it plays goes on from the clicked time. Yours, J Perm's and Hide cube stop it. When the solve has a video, Whole solve plays and pauses the video instead, so the cube and the video stay together. A solve whose video was not kept can still be replayed in full from its moves.
+**A solve that was not finished** says in red which steps were left.
 
-**The cube's view.** Every 3D cube is seen from straight in front of its front face, 35° above it, as a solver sees the cube in their hands. While the video plays, a rotation turns the cube. Moving the video back, or forward by more than 12 moves, jumps the cube to the new position, rotations included. A shorter move forward turns the cube through its last few moves.
+## Playing
 
-**Download.** Download stays in the fields only while the video is not shown, for instance while it loads.
-
-## On a real solve
-
-On solve 2 (21.99 s): 90 turns and 7 rotations, 4.1 turns a second. The solver held still for 4.4 s in 6 pauses, the longest 1.17 s at the start of pair 1. Turns that undid each other wasted 10 turns in 5 runs. With J Perm's list, pair 3 costs 2.40 s and is picked first.
+- **Yours** plays the solve from the step's first turn to the end, at the speed it was solved. Pauses after the first turn are kept.
+- **Better** plays only that step's better algorithm, from the position the step really started in, and stops. It is greyed out when there is none. "Better" is the name everywhere outside the setup of the list.
+- Clicking a step, Yours or Better shows the starting position at once, waits 0.3 s, then plays. The play button waits 0.3 s too.
+- A half turn is shown as two quick quarter turns.
+- **The speed slider** works at once, also while playing. For Yours it starts at the solve's own turns a second, which is real speed, every time a solve is opened. Moving it scales the whole solve, pauses included, so the rhythm is kept, and the video plays at the same rate (a browser allows 1/16 to 16 times). A mark on the track shows real speed, and the handle snaps to it when dragged near. For Better it sets the turns a second, 1 to 9. The app remembers that one, and it starts at 5.
+- **The slider under the graph** moves through the solve like a video's. It is on the graph's time axis. Dragging it pauses, chooses Yours, and moves the cube, the video and the picked step. The layers turn with it, forwards and backwards, and stop part way when it stops part way through a turn. A turn ends at its recorded time and is spread over up to 0.4 s before it, or the time since the turn before. Play goes on from there. The arrow keys move it by half a second. Through a stretch that was not seen, the cube keeps its last known position.
+- With the video showing, Yours follows the video's own clock, and the video's own controls move the cube too. While Better plays the video stands still at the step.
+- The cube is seen from the front, a little above and a little to the left, so three faces show. Dragging turns it any way round, over the top as well. A click turns it back, and never plays or pauses. A drag never counts as a click. The live cube on the main screen keeps its view from straight in front.
 
 ## Checks
 
-- `src/analysis/stepCost.test.ts`: the 0.5 s rule, the first move timed from the start, rotations ending a pause, which occurrence of a move, the start of a step, what a run of undone turns adds up to, turns a second and rotations.
-- `src/viz/Analysis.test.tsx`: the costliest step first and what its panel says, pace, the Fix first chips and their order, picking from a box or a chip, the graph's step lines, shading, pauses and average, Yours and J Perm's on the cube, the video and cube buttons, Whole solve with and without a video, the two lists, the averages.
-- `src/viz/SolvePopup.test.tsx`: Download moves under the video once the video shows.
-- `src/platform/browser.test.ts`: the cube's view.
-- `src/app/App.test.tsx`: a saved solve opens on its costliest step with its average, J Perm's algorithm once his list is kept, and Download video.
+- `src/analysis/playback.test.ts`: which turn is being made at a time and how far it is, half turns, the position a better algorithm starts from.
+- `src/analysis/stepCost.test.ts`: pauses, unnecessary moves, rotations, stretches not seen.
+- `src/viz/Analysis.test.tsx`: the picked step, Fix first, the lists, playing, both sliders, the video, stretches not seen, unfinished and failed solves.
+- `src/viz/SolvePopup.test.tsx`: the pages, the penalty buttons, the fields and the video buttons.
+- `src/platform/browser.test.ts`: the two cubes, turning the solve's cube any way round and back.
+- `src/app/App.test.tsx`: a saved solve's window, the link from the strip, and the remembered speed.
