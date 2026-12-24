@@ -1,4 +1,5 @@
 import { createBrowserPlatform } from "./browser";
+import type { Shades } from "../cube/view";
 
 type FakePlayer = HTMLElement & { experimentalSetupAlg?: string; alg?: string };
 const players: FakePlayer[] = [];
@@ -9,6 +10,19 @@ const black = (opacity: number) => ({
   transparent: opacity < 1,
   needsUpdate: false,
 });
+const paint = (color: string): object => ({
+  color: {
+    setHex: (hex: number) => (color = hex.toString(16)),
+    multiplyScalar: (by: number) => (color = `${color} at ${by}`),
+  },
+  clone: () => paint(color),
+  shown: () => color,
+});
+const pieces = (count: number, stickers: number) =>
+  Array.from({ length: count }, (_, i) =>
+    Array.from({ length: stickers }, () => ({ facelet: { material: paint(`piece ${i}`) } })),
+  );
+const faceletInfo = { EDGES: pieces(12, 2), CORNERS: pieces(8, 3) };
 const parts = { body: black(0.3), sticker: { color: { getHex: () => 0xff0000 }, opacity: 0.5, transparent: true } };
 
 vi.mock("cubing/twisty", () => ({
@@ -19,6 +33,7 @@ vi.mock("cubing/twisty", () => ({
       },
       async experimentalCurrentThreeJSPuzzleObject() {
         return {
+          kpuzzleFaceletInfo: faceletInfo,
           quaternion: { set: (...to: number[]) => void spun.push(`set ${to.join(",")}`) },
           rotateOnWorldAxis: ({ x, y, z }: { x: number; y: number; z: number }, angle: number) =>
             void spun.push(`${angle.toFixed(2)} about ${[x, y, z].map((n) => n.toFixed(2)).join(",")}`),
@@ -224,10 +239,11 @@ describe("showReplay", () => {
     spun.length = 0;
   });
 
-  async function replay() {
+  async function replay(shades: Shades = new Map()) {
     const host = Object.assign(document.createElement("div"), { setPointerCapture: () => {} });
     const view = createBrowserPlatform().showReplay(host);
     view.load("F2 D", ["R", "U", "U"]);
+    view.shade(shades);
     view.at(1.5);
     await vi.waitFor(() => expect(spun).toEqual(["draw"]));
     const drag = (type: string, clientX = 0, clientY = 0) =>
@@ -271,6 +287,28 @@ describe("showReplay", () => {
     view.turnBack();
     drag("pointermove", 500, 300);
     expect(spun.slice(-3)[0]).toBe("1.00 about 0.00,1.00,0.00");
+  });
+
+  it("shows the next pieces at half brightness and the ones for later as dark, also when asked before the cube loaded", async () => {
+    const shown = (orbit: "EDGES" | "CORNERS", piece: number) =>
+      new Set(faceletInfo[orbit][piece]!.map(({ facelet }) => (facelet.material as { shown: () => string }).shown()));
+    const { view } = await replay(
+      new Map([
+        ["RF", "next"],
+        ["RFD", "next"],
+        ["UL", "hidden"],
+      ]),
+    );
+    expect([shown("EDGES", 8), shown("CORNERS", 4), shown("EDGES", 3), shown("EDGES", 0)]).toEqual([
+      new Set(["piece 8 at 0.5"]),
+      new Set(["piece 4 at 0.5"]),
+      new Set(["474e5a"]),
+      new Set(["piece 0"]),
+    ]);
+    spun.length = 0;
+    view.shade(new Map());
+    expect([shown("EDGES", 8), shown("EDGES", 3)]).toEqual([new Set(["piece 8"]), new Set(["piece 3"])]);
+    expect(spun).toEqual(["draw"]);
   });
 
   it("turns the cube back to the starting view, and takes it out when stopped", async () => {

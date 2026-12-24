@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Analysis } from "./Analysis";
-import type { ReplayView } from "../cube/view";
+import type { ReplayView, Shades } from "../cube/view";
 import type { AnalysisRecord, MoveEvent, StepRecord } from "../storage/solveStore";
 
 const SUNE = "R U R' U R U2 R'";
@@ -40,8 +40,10 @@ const oneLook = (id: number, pll: StepRecord, extra: StepRecord[] = []) =>
 function fakeCube() {
   let [setup, turns, turn]: [string, readonly string[], number] = ["", [], 0];
   const turnedBack = vi.fn<() => void>();
+  let shades: Shades = new Map();
   const view: ReplayView = {
     load: (from, all) => void ([setup, turns] = [from, all]),
+    shade: (wanted) => void (shades = wanted),
     at: (at) => void (turn = at),
     turnBack: turnedBack,
     stop: () => {},
@@ -50,11 +52,12 @@ function fakeCube() {
     show: () => view,
     turnedBack,
     turn: () => turn,
+    shades: () => shades,
     cube: () => [setup, ...turns.slice(0, Math.floor(turn + 1e-6))].join(" "),
   };
 }
 
-const quietCube = () => ({ load: () => {}, at: () => {}, turnBack: () => {}, stop: () => {} });
+const quietCube = () => ({ load: () => {}, shade: () => {}, at: () => {}, turnBack: () => {}, stop: () => {} });
 
 function show(
   current: AnalysisRecord,
@@ -409,6 +412,40 @@ describe("playing the solve on the cube", () => {
     fireEvent.click(yours());
     expect(cube()).toBe(BEFORE_OLL);
     expect(yours()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  describe("with a cross and pairs that can be followed", () => {
+    const FOLLOWED: AnalysisRecord = {
+      ...record(6, [step("cross", 0, 300, 600), step("pair 1", 600, 900, 1500), step("pair 2", 1500, 1800, 2400)], {
+        moves: [
+          ...timed("F D2", [300, 600]),
+          ...timed("R U R'", [900, 1200, 1500]),
+          ...timed("L' U' L", [1800, 2100, 2400]),
+        ],
+      }),
+      colour: "D",
+    };
+    const scramble = "L' U L R U' R' D2 F'";
+    const next = (shades: ReadonlyMap<string, string>) =>
+      [...shades].filter(([, shade]) => shade === "next").map(([piece]) => piece);
+
+    it("darkens the pair after the picked step, and moves on with the solve", () => {
+      const { shades } = replay({ scramble }, FOLLOWED);
+      fireEvent.click(box("Cross"));
+      expect(next(shades()).sort()).toEqual(["RF", "RFD"]);
+      fireEvent.click(box("Pair 1"));
+      expect(next(shades()).sort()).toEqual(["FDL", "FL"]);
+      wait(1500);
+      expect(next(shades())).not.toContain("FL");
+    });
+
+    it("shows a cross of eight turns or fewer as Better, from the solve's own scramble", () => {
+      const { cube } = replay({ scramble }, FOLLOWED);
+      fireEvent.click(box("Cross"));
+      fireEvent.click(better());
+      expect(cube()).toBe(scramble);
+      expect(screen.getByRole("region", { name: "Picked step" })).toHaveTextContent("BetterF D2");
+    });
   });
 
   it("offers Better only when the step has something better", () => {

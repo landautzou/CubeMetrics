@@ -39,6 +39,7 @@ async function setup(overrides: Partial<Platform> = {}, saved: Record<string, st
     openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release: () => {} })),
     showReplay: vi.fn<Platform["showReplay"]>(() => ({
       load: () => {},
+      shade: () => {},
       at: () => {},
       turnBack: () => {},
       stop: () => {},

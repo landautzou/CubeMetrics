@@ -1,4 +1,4 @@
-import { betterRun, betterTimeline, slotCount, startOf, turnsMade, yoursTimeline } from "./playback";
+import { betterRun, betterTimeline, crossRun, slotCount, startOf, turnsMade, yoursTimeline } from "./playback";
 import { applyMoves, parseMoves } from "../cube/moves";
 import { scrambleToFacelets } from "../cube/cube";
 
@@ -60,6 +60,32 @@ describe("betterRun from a scramble that cannot be read", () => {
     const run = betterRun({ colour: "D", name: "pll", alg: T, start: "not a scramble" });
     expect(run.moves).toEqual(T.split(" "));
     expect(run.start.endsWith(inverse(T))).toBe(true);
+  });
+});
+
+describe("a better cross", () => {
+  const bottom = (state: string) => [28, 30, 32, 34].map((place) => state[place] === state[31]);
+
+  it("starts from the solve's own scramble, turns the cross colour down and takes eight turns or fewer", () => {
+    for (const [colour, hold] of [
+      ["D", ""],
+      ["U", "x2"],
+      ["U", ""],
+      ["F", "y"],
+    ] as const) {
+      const start = `R2 F D' L B2 U R' F2 L2 D ${hold}`.trim();
+      const run = crossRun(colour, start)!;
+      expect(run.start).toBe(start);
+      expect(run.moves.filter((move) => !/^[xyz]/.test(move)).length).toBeLessThanOrEqual(8);
+      const end = applyMoves(scrambleToFacelets(""), parseMoves(`${start} ${run.moves.join(" ")}`));
+      expect(end[31]).toBe(colour);
+      expect(bottom(end)).toEqual([true, true, true, true]);
+    }
+  });
+
+  it("has nothing to show for a cross that is done or a scramble that cannot be read", () => {
+    expect(crossRun("D", "U R U' R'")).toBeNull();
+    expect(crossRun("D", "not a scramble")).toBeNull();
   });
 });
 

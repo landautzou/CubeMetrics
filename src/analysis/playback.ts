@@ -1,6 +1,7 @@
 import { applyMoves, invertMoves, parseMoves, type Face, type Move } from "../cube/moves";
 import { scrambleToFacelets } from "../cube/cube";
 import { quarterTurns } from "../cube/quarterTurns";
+import { shortestCross } from "./crossSolver";
 import { isSeen } from "./speed";
 import type { AnalysisRecord, StepRecord } from "../storage/solveStore";
 import { stepReached, type StepName } from "../tracking/steps";
@@ -126,6 +127,14 @@ export function betterRun(step: { colour: Face | null; name: StepName; alg: stri
   if (fit) return { start, moves: fit.moves };
   const tilt = colour === null ? [] : tiltToTop(scrambleToFacelets(""), OPPOSITE[colour]);
   return { start: [...tilt, ...invertMoves(alg)].join(" "), moves: alg };
+}
+
+export function crossRun(colour: Face, start: string): Run | null {
+  const state = stateAfter(start);
+  if (state === null) return null;
+  const tilt = tiltToTop(state, OPPOSITE[colour]);
+  const cross = shortestCross(applyMoves(state, tilt));
+  return cross.length === 0 ? null : { start, moves: [...tilt, ...cross] };
 }
 
 type Gaps = AnalysisRecord["gaps"];
