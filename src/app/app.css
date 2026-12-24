@@ -177,7 +177,7 @@ body {
   position: absolute;
   left: 0.5rem;
   top: 4.6rem;
-  z-index: 40;
+  z-index: 210;
   display: flex;
   flex-direction: column;
   padding: 0.3rem;
@@ -317,9 +317,13 @@ body {
   grid-template-columns: auto auto auto;
   align-items: baseline;
   font-family: lcd, "Schibsted Grotesk", sans-serif;
-  font-size: min(calc(var(--timer-size) * 1rem), calc(100cqw / 3));
+  --widest: calc(100cqw / 3);
+  font-size: min(calc(var(--timer-size) * 1rem), var(--widest));
   line-height: 1;
   white-space: nowrap;
+}
+.cm-timer[data-long] {
+  --widest: calc(100cqw / 4.3);
 }
 .cm-time {
   grid-column: 2;
@@ -355,6 +359,31 @@ body {
 .cm-adp {
   font-size: 0.75em;
 }
+/* The lcd font has no letters and no plus, so they come from the text font, which looks far larger at the same size. */
+.cm-plus {
+  font-size: 0.35em;
+}
+.cm-dnf {
+  font-size: 0.4em;
+}
+/* Only the digits are centred: the plus hangs beside them. */
+.cm-time .cm-plus {
+  display: inline-block;
+  width: 0.7em;
+  text-align: center;
+}
+.cm-time:has(.cm-plus-after) {
+  padding-left: 0.245em;
+}
+.cm-time:has(.cm-plus-before) {
+  padding-right: 0.245em;
+}
+.cm-time .cm-dnf {
+  vertical-align: 0.55em;
+}
+.cm-avg .cm-dnf {
+  font-size: 0.75em;
+}
 .cm-diff {
   grid-column: 3;
   font-size: 0.15em;
@@ -383,7 +412,7 @@ body {
 
 /* ---------- last solve's steps under the time: their room is kept free, so the time does not move when they come and go ---------- */
 .cm-room-below .cm-timer {
-  font-size: min(calc(var(--timer-size) * 1rem), calc(100cqw / 3), calc(100vh - 16rem) / 1.51);
+  font-size: min(calc(var(--timer-size) * 1rem), var(--widest), calc(100vh - 16rem) / 1.51);
 }
 .cm-under-time {
   width: calc(100% - 2rem);
@@ -739,25 +768,33 @@ body {
     sans-serif;
   color: #555;
 }
+/* They sit over the statistics, in the grid's place for them, so a taller scramble bar moves them down. */
 .cm-notices {
-  position: fixed;
+  position: absolute;
   z-index: 200;
-  left: 50%;
-  bottom: 0.6rem;
-  transform: translateX(-50%);
+  grid-column: 1;
+  grid-row: 2 / 4;
+  left: 0.5rem;
+  top: 0.5rem;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  width: min(38rem, 90vw);
+  gap: 0.35rem;
+  width: 17rem;
 }
 .cm-notice {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  padding: 0.4rem 0.6rem;
-  border: 0.1rem solid color-mix(in srgb, var(--board) 60%, #888);
-  font-size: 0.85rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--link);
+  font-size: 0.9rem;
+  line-height: 1.35;
   text-align: left;
+}
+.cm-notice .cm-linkbtn {
+  padding: 0 0.3rem;
+  font-size: 1.2rem;
+  line-height: 1;
 }
 .cm-notice > span {
   flex: 1;
