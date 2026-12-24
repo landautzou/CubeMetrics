@@ -1,0 +1,123 @@
+import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import type { SeenNow } from "../hands/live";
+import type { Learned, LearnStep } from "../hands/learn";
+import { moveZone, SIDES, SMALL_HEIGHT, SMALL_WIDTH, type Side, type Zone, type Zones } from "../hands/places";
+
+const STEP: Partial<Record<string, [number, number]>> = {
+  ArrowLeft: [-2, 0],
+  ArrowRight: [2, 0],
+  ArrowUp: [0, -2],
+  ArrowDown: [0, 2],
+};
+const CUBE = { still: "lying still", solved: "looks solved, so scramble it", away: "not lying still" };
+const percent = (part: number, whole: number) => `${(100 * part) / whole}%`;
+
+function ZoneBox(props: { side: Side; zone: Zone; resting: boolean; onMove: (zone: Zone) => void }) {
+  const { side, zone, onMove } = props;
+  const held = useRef<{ x: number; y: number; zone: Zone } | null>(null);
+  const drag = (e: PointerEvent<HTMLElement>) => {
+    if (!held.current) return;
+    const { width, height } = e.currentTarget.parentElement!.getBoundingClientRect();
+    const dx = ((e.clientX - held.current.x) / width) * SMALL_WIDTH;
+    const dy = ((e.clientY - held.current.y) / height) * SMALL_HEIGHT;
+    onMove(moveZone(zone, held.current.zone.x + dx, held.current.zone.y + dy));
+  };
+  const nudge = (e: KeyboardEvent) => {
+    const by = STEP[e.key];
+    if (!by) return;
+    e.preventDefault();
+    onMove(moveZone(zone, zone.x + by[0], zone.y + by[1]));
+  };
+  return (
+    <button
+      type="button"
+      className="cm-wrist-box"
+      aria-label={`${side} wrist box`}
+      data-resting={props.resting || undefined}
+      style={{
+        left: percent(zone.x, SMALL_WIDTH),
+        top: percent(zone.y, SMALL_HEIGHT),
+        width: percent(zone.width, SMALL_WIDTH),
+        height: percent(zone.height, SMALL_HEIGHT),
+      }}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        held.current = { x: e.clientX, y: e.clientY, zone };
+      }}
+      onPointerMove={drag}
+      onPointerUp={() => (held.current = null)}
+      onPointerCancel={() => (held.current = null)}
+      onKeyDown={nudge}
+    >
+      {side}
+    </button>
+  );
+}
+
+function told(lesson: LearnStep | Learned | null): string {
+  if (lesson === null)
+    return "Put the scrambled cube down and rest both wrists. Drag each box onto a wrist, then press Learn.";
+  if ("step" in lesson) {
+    const count = `${lesson.round} of ${lesson.rounds}`;
+    return lesson.step === "rest"
+      ? `${count}: rest both wrists beside the cube and keep still.`
+      : `${count}: lift both hands right off the desk.`;
+  }
+  return lesson.ok
+    ? "It worked. Close this, rest both wrists for half a second, and green bars show it is ready. If they don't show, come back and press Learn again."
+    : `It didn't work. ${lesson.problems.join(" ")}`;
+}
+
+export function HandsSetup(props: {
+  stream: MediaStream | null;
+  zones: Zones;
+  lesson: LearnStep | Learned | null;
+  seen: SeenNow | null;
+  onZones: (zones: Zones) => void;
+  onLearn: () => void;
+  onClose: () => void;
+}) {
+  const { stream, zones, lesson, seen } = props;
+  const video = useRef<HTMLVideoElement>(null);
+  useEffect(() => {
+    if (video.current) video.current.srcObject = stream;
+  }, [stream]);
+  const learning = lesson !== null && "step" in lesson;
+  return (
+    <div className="cm-dialog cm-dialog-hands" role="dialog" aria-modal="true" aria-label="Hands-free setup">
+      <div className="cm-title">Hands-free setup</div>
+      {stream ? (
+        <div className="cm-hands-picture">
+          <video ref={video} autoPlay muted playsInline />
+          {SIDES.map((side) => (
+            <ZoneBox
+              key={side}
+              side={side}
+              zone={zones[side]}
+              resting={seen?.[side] ?? false}
+              onMove={(z) => props.onZones({ ...zones, [side]: z })}
+            />
+          ))}
+        </div>
+      ) : (
+        <p>Turn the camera on, and wait until solve analysis has its files.</p>
+      )}
+      {stream && (
+        <p className={learning ? "cm-hands-step" : undefined} role="status">
+          {told(lesson)}
+        </p>
+      )}
+      {stream && seen && (
+        <ul className="cm-hands-now" aria-label="What it sees now">
+          <li data-ok={seen.left || undefined}>Left wrist: {seen.left ? "resting" : "not resting"}</li>
+          <li data-ok={seen.right || undefined}>Right wrist: {seen.right ? "resting" : "not resting"}</li>
+          <li data-ok={seen.cube === "still" || undefined}>Cube: {CUBE[seen.cube]}</li>
+        </ul>
+      )}
+      <div className="cm-buttons">
+        <input type="button" value="OK" onClick={props.onClose} />
+        <input type="button" value="Learn" disabled={!stream || learning} onClick={props.onLearn} />
+      </div>
+    </div>
+  );
+}

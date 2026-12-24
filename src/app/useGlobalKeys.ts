@@ -11,7 +11,7 @@ interface GlobalKeys {
   now: () => number;
 }
 
-function typingInTextBox(): boolean {
+export function typingInTextBox(): boolean {
   const el = document.activeElement;
   if (el instanceof HTMLTextAreaElement) return !el.readOnly;
   return el instanceof HTMLInputElement && ["text", "search"].includes(el.type) && !el.readOnly;

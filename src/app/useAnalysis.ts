@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { AnalysisPlatform } from "../platform/browser";
 import {
   EMPTY_KIT,
@@ -19,6 +19,7 @@ import { analysisFor, keepReadings } from "../storage/library";
 import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
 import { cameraFromHold } from "../tracking/naming";
 import type { Reading } from "../tracking/readings";
+import type { CubeSight } from "../hands/cube";
 import { useScrambleCheck } from "./useScrambleCheck";
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -65,6 +66,13 @@ async function loadKit(platform: AnalysisPlatform): Promise<KitState> {
   };
 }
 
+const copied = (r: Reading): Reading => ({
+  at: r.at,
+  present: r.present.slice(),
+  stickers: r.stickers.slice(),
+  pose: r.pose.slice(),
+});
+
 const buffersOf = (readings: readonly Reading[]) =>
   readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer] as ArrayBuffer[]);
 
@@ -74,6 +82,12 @@ interface Probe {
   readings: Reading[];
   size: FrameSize | null;
   finishing: boolean;
+}
+
+export interface FrameWatcher {
+  frame: (frame: VideoFrame, at: number, arrivedAt: number) => void;
+  wantsCube: () => boolean;
+  cube: (sights: CubeSight[]) => void;
 }
 
 export interface StopTiming {
@@ -92,8 +106,10 @@ export function useAnalysis(options: {
   notify: (text: string) => void;
   onFault: (fault: Fault) => void;
   onAnalysed: (record: AnalysisRecord) => void;
+  watcherRef: RefObject<FrameWatcher | null>;
 }) {
-  const { analysis, store, stream, setupOpen, scramble, checkScramble, notify, onFault, onAnalysed } = options;
+  const { analysis, store, stream, setupOpen, scramble, checkScramble, notify, onFault, onAnalysed, watcherRef } =
+    options;
   const usable = analysis && !analysis.problem ? analysis : null;
   const [kit, setKit] = useState<KitState>(EMPTY_KIT);
   const [folder, setFolder] = useState<SetupFolder | null>(null);
@@ -106,6 +122,7 @@ export function useAnalysis(options: {
   const probe = useRef<Probe | null>(null);
   const lookAt = useRef<((frame: VideoFrame, at: number) => void) | null>(null);
   const startCheck = useRef<(() => void) | null>(null);
+  const sightOnly = useRef<((frame: VideoFrame, at: number) => boolean) | null>(null);
   const armed = useRef("");
   const kitRef = useRef(kit);
   const timingRef = useRef(timingWanted);
@@ -137,7 +154,8 @@ export function useAnalysis(options: {
 
   const recording = stream !== null && kitReady(kit);
   const scrambleCheck = useScrambleCheck({ platform: recording && checkScramble ? usable : null, scramble });
-  const { wants, take, arm: armCheck, disarm, startedFrom } = scrambleCheck;
+  const { wants, take, giveBack, arm: armCheck, disarm, startedFrom } = scrambleCheck;
+  const beforeStart = useRef<Reading[] | null>(null);
   const readScramble = useRef<((frame: VideoFrame, at: number) => boolean) | null>(null);
 
   const wantReader = usable !== null && kit.reader && kit.detector && (stream !== null || setupOpen);
@@ -209,6 +227,11 @@ export function useAnalysis(options: {
       return true;
     };
     readScramble.current = toFollower;
+    const forSight = (frame: VideoFrame, at: number) => {
+      if (ready) reader.post({ type: "frame", frame, at, onlySight: true }, [frame]);
+      return ready;
+    };
+    sightOnly.current = forSight;
     const checked = (looked: Probe) => {
       const findings = checkCamera(looked);
       const habits = kitRef.current.habits;
@@ -228,10 +251,14 @@ export function useAnalysis(options: {
           ready = true;
           current.ready();
           if (timingRef.current) time();
+        } else if (message.type === "cube") {
+          watcherRef.current?.cube(message.sights);
         } else if (message.type === "readings") {
           const looking = probe.current;
           const readings = take(message.readings);
           const shared = readings.length < message.readings.length;
+          if (!looking && current.state.drains > 0) return giveBack(readings);
+          if (!looking) beforeStart.current?.push(...readings.map(copied));
           if (!looking) return current.readings(readings, shared ? readings.length : message.boxes.length);
           looking.readings.push(...readings);
           looking.boxes.push(...message.boxes);
@@ -292,18 +319,21 @@ export function useAnalysis(options: {
       if (startCheck.current === look) startCheck.current = null;
       if (lookAt.current === toReader) lookAt.current = null;
       if (readScramble.current === toFollower) readScramble.current = null;
+      if (sightOnly.current === forSight) sightOnly.current = null;
       probe.current = null;
       setCheck((was) => (was === "looking" ? null : was));
     };
-  }, [wantReader, usable, store, models, wants, take]);
+  }, [wantReader, usable, store, models, wants, take, giveBack, watcherRef]);
 
   useEffect(() => {
     if (!stream || !wantReader || !usable) return;
     return usable.watchFrames(stream, (frame, at, arrivedAt) => {
+      watcherRef.current?.frame(frame, at, arrivedAt);
       if (probe.current && !probe.current.finishing && lookAt.current) return lookAt.current(frame, at);
-      if (!session.current?.frame(frame, at, arrivedAt) && !readScramble.current?.(frame, at)) frame.close();
+      if (session.current?.frame(frame, at, arrivedAt) || readScramble.current?.(frame, at)) return;
+      if (!watcherRef.current?.wantsCube() || !sightOnly.current?.(frame, at)) frame.close();
     });
-  }, [stream, wantReader, usable]);
+  }, [stream, wantReader, usable, watcherRef]);
 
   const pick = useCallback(
     async (part: KitPart, file: File) => {
@@ -348,14 +378,20 @@ export function useAnalysis(options: {
       if (probe.current)
         return notifyRef.current("Solve analysis: the camera check is still running, so this solve is not analysed.");
       armed.current = from ?? "";
+      beforeStart.current = [];
       session.current?.arm(from);
     },
     [recording, armCheck],
   );
+  const started = useCallback(() => {
+    beforeStart.current = null;
+  }, []);
   const cancel = useCallback(() => {
     disarm();
+    giveBack(beforeStart.current ?? []);
+    beforeStart.current = null;
     session.current?.cancel();
-  }, [disarm]);
+  }, [disarm, giveBack]);
   const stop = useCallback(
     (solve: SavedSolve, { finishedAt, inspectionMs, stoppedAt }: StopTiming) =>
       session.current?.stop({ base: analysisFor(solve, finishedAt, inspectionMs), stoppedAt }),
@@ -369,6 +405,7 @@ export function useAnalysis(options: {
     startedFrom,
     algorithms: kit.algorithms?.byCase ?? null,
     arm,
+    started,
     cancel,
     stop,
     setup: {

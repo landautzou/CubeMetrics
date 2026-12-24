@@ -68,6 +68,9 @@ export function useScrambleCheck(options: { platform: AnalysisPlatform | null; s
     if (following.current !== null) worker.current?.post({ type: "readings", readings: mine });
     return readings.filter((r) => r.at > lastAt.current);
   }, []);
+  const giveBack = useCallback((readings: Reading[]) => {
+    if (following.current !== null && readings.length > 0) worker.current?.post({ type: "readings", readings });
+  }, []);
   const arm = useCallback((): string | null => {
     const now = latest.current;
     made.current = now?.kind === "wrong" ? now.slip.made.join(" ") : null;
@@ -83,5 +86,5 @@ export function useScrambleCheck(options: { platform: AnalysisPlatform | null; s
   }, []);
 
   const note = platform === null || scramble === null ? null : noteFor(state, armed, scramble.split(" ").length);
-  return { note, wants, take, arm, disarm, startedFrom };
+  return { note, wants, take, giveBack, arm, disarm, startedFrom };
 }

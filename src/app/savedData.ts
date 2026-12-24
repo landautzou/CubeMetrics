@@ -1,7 +1,9 @@
 import { settingsFrom, type Settings } from "../settings/settings";
+import { packPlaces, placesFrom, type Places } from "../hands/places";
 import type { Store } from "../storage/solveStore";
 
 const SETTINGS_KEY = "cubemetrics.settings";
+const WRISTS_KEY = "cubemetrics.wrists";
 const OLD_INSPECTION_KEY = "cubemetrics.inspection";
 
 function read(storage: Store, key: string): unknown {
@@ -40,6 +42,10 @@ export function loadSettings(storage: Store): Settings {
   if (oldInspection !== null && !("useIns" in record)) record.useIns = oldInspection;
   return settingsFrom(record);
 }
+
+export const loadPlaces = (storage: Store): Places | null => placesFrom(read(storage, WRISTS_KEY));
+
+export const savePlaces = (storage: Store, places: Places) => write(storage, WRISTS_KEY, packPlaces(places));
 
 export function saveSettings(storage: Store, settings: Settings) {
   write(storage, SETTINGS_KEY, settings);

@@ -65,6 +65,7 @@ export function Menu({
   onCamera,
   onUpload,
   onAnalysis,
+  onHands,
   onExport,
   onSettings,
 }: {
@@ -72,6 +73,7 @@ export function Menu({
   onCamera: () => void;
   onUpload: () => void;
   onAnalysis: () => void;
+  onHands: (() => void) | null;
   onExport: () => void;
   onSettings: () => void;
 }) {
@@ -95,6 +97,14 @@ export function Menu({
         </span>{" "}
         Solve analysis
       </button>
+      {onHands && (
+        <button type="button" className="cm-menu-item" onClick={onHands}>
+          <span className="icon" aria-hidden="true">
+            {"\ue90f"}
+          </span>{" "}
+          Hands-free setup
+        </button>
+      )}
       <button type="button" className="cm-menu-item" onClick={onExport}>
         <span className="icon" aria-hidden="true">
           {""}

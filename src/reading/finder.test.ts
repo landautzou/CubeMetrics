@@ -28,7 +28,13 @@ function detector(cubes: (Box | null)[]) {
 
 const near = (boxes: (Box | null)[]) =>
   boxes.map(
-    (box) => box && { cx: expect.closeTo(box.cx, 6), cy: expect.closeTo(box.cy, 6), size: expect.closeTo(box.size, 6) },
+    (box) =>
+      box && {
+        cx: expect.closeTo(box.cx, 6),
+        cy: expect.closeTo(box.cy, 6),
+        size: expect.closeTo(box.size, 6),
+        sure: 0.9,
+      },
   );
 
 describe("the finder", () => {

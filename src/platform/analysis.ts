@@ -1,6 +1,9 @@
 import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromSearch, ToSearch } from "../analysis/protocol";
 import type { FromReader, ToReader } from "../reading/protocol";
+import type { Zone } from "../hands/places";
+import type { Patch } from "../hands/wrists";
+import { smallPicture } from "./smallPicture";
 import type { KitPart, KitSource } from "../analysis/kit";
 import { FROM_FOLDER, SETUP_FOLDER, SITE_NAMES, type SetupFolder } from "../analysis/siteFiles";
 
@@ -38,6 +41,7 @@ export interface AnalysisPlatform {
   startSearch: () => WorkerLink<ToSearch, FromSearch>;
   startFollow: () => WorkerLink<ToFollow, FromFollow>;
   watchFrames: (stream: MediaStream, seen: (frame: VideoFrame, at: number, arrivedAt: number) => void) => () => void;
+  smallPicture?: (frame: VideoFrame, area: Zone) => Promise<Patch | null>;
 }
 
 interface TrackProcessor {
@@ -145,5 +149,6 @@ export function browserAnalysis(): AnalysisPlatform {
     startSearch: () => link(new Worker(new URL("../analysis/searchWorker.ts", import.meta.url), { type: "module" })),
     startFollow: () => link(new Worker(new URL("../analysis/followWorker.ts", import.meta.url), { type: "module" })),
     watchFrames,
+    smallPicture,
   };
 }

@@ -1,0 +1,119 @@
+export interface Patch {
+  width: number;
+  height: number;
+  values: Uint8Array;
+}
+
+export interface Wrist {
+  resting: boolean;
+  since: number;
+  faded?: true;
+}
+
+export interface WristRules {
+  alike: number;
+  calm: number;
+  moving: number;
+  settled: number;
+}
+
+export const WRIST_RULES: WristRules = { alike: 0.5, calm: 2.5, moving: 4.5, settled: 44 };
+
+export const SEARCH = 10;
+const SEARCH_STEP = 2;
+const SETTLE_MS = 80;
+const LOOK_AGAIN_MS = 100;
+const BLIND_MS = 500;
+const LANDING_MS = 1000;
+
+function difference(a: Patch, b: Patch): number {
+  let sum = 0;
+  for (let y = SEARCH; y < a.height - SEARCH; y++)
+    for (let i = y * a.width + SEARCH; i < (y + 1) * a.width - SEARCH; i++)
+      sum += Math.abs(a.values[i]! - b.values[i]!);
+  return sum / ((a.width - 2 * SEARCH) * (a.height - 2 * SEARCH));
+}
+
+export function likeness(patch: Patch, look: Patch): number {
+  const { width, height, values } = look;
+  const n = width * height;
+  let mean = 0;
+  for (const v of values) mean += v;
+  mean /= n;
+  const centred = Float32Array.from(values, (v) => v - mean);
+  let own = 0;
+  for (const v of centred) own += v * v;
+  let best = -1;
+  for (let dy = 0; dy <= patch.height - height; dy += SEARCH_STEP) {
+    for (let dx = 0; dx <= patch.width - width; dx += SEARCH_STEP) {
+      let sum = 0;
+      let squares = 0;
+      let both = 0;
+      for (let y = 0, k = 0; y < height; y++) {
+        const row = (dy + y) * patch.width + dx;
+        for (let x = 0; x < width; x++, k++) {
+          const v = patch.values[row + x]!;
+          sum += v;
+          squares += v * v;
+          both += v * centred[k]!;
+        }
+      }
+      best = Math.max(best, both / Math.sqrt(Math.max(1e-6, own * (squares - (sum * sum) / n))));
+    }
+  }
+  return best;
+}
+
+export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_RULES) {
+  let wrist: Wrist = { resting: false, since: 0 };
+  let recent: { at: number; patch: Patch }[] = [];
+  let calmSince: number | null = null;
+  let movedAt: number | null = null;
+  let lookedAt = -Infinity;
+  let alike = false;
+
+  const forgetLook = () => {
+    alike = false;
+    lookedAt = -Infinity;
+  };
+
+  const landedAt = (patch: Patch): number => {
+    let k = recent.length - 1;
+    while (k > 0 && difference(recent[k - 1]!.patch, patch) <= rules.settled) k--;
+    return recent[k]!.at;
+  };
+
+  return (at: number, patch: Patch): Wrist => {
+    const last = recent.at(-1);
+    const blind = last !== undefined && at - last.at > BLIND_MS;
+    if (blind) recent = [];
+    const moved = last === undefined || blind ? Infinity : difference(patch, last.patch);
+    recent.push({ at, patch });
+    while (recent[0]!.at < at - LANDING_MS) recent.shift();
+
+    calmSince = moved < rules.calm ? (calmSince ?? at) : null;
+    const settled = calmSince !== null && at - calmSince >= SETTLE_MS;
+    if ((wrist.resting || settled) && at - lookedAt >= LOOK_AGAIN_MS) {
+      alike = looks.some((look) => likeness(patch, look) >= rules.alike);
+      lookedAt = at;
+    }
+    if (!wrist.resting) {
+      if (settled && alike) {
+        wrist = { resting: true, since: landedAt(patch) };
+        movedAt = null;
+      } else if (!settled) forgetLook();
+      if (wrist.faded && moved >= rules.moving) wrist = { resting: false, since: at };
+      return wrist;
+    }
+    if (blind || (!alike && calmSince !== null)) wrist = { resting: false, since: at, faded: true };
+    else if (!alike) wrist = { resting: false, since: movedAt ?? at };
+    else if (moved < rules.moving) movedAt = null;
+    else if (movedAt === null) movedAt = at;
+    else wrist = { resting: false, since: movedAt };
+    if (!wrist.resting) {
+      calmSince = null;
+      forgetLook();
+    }
+    return wrist;
+  };
+}

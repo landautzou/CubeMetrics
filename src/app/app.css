@@ -969,6 +969,61 @@ body {
 .cm-dialog-option {
   inset: 20% 25%;
 }
+.cm-dialog-hands {
+  inset: 9% 0 auto;
+  width: min(92vw, 106vh);
+  margin: 0 auto;
+}
+.cm-hands-picture {
+  position: relative;
+  aspect-ratio: 16 / 9;
+  margin: 0.4rem 0;
+  background: #000;
+}
+.cm-hands-picture video {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+}
+.cm-wrist-box {
+  position: absolute;
+  padding: 0;
+  font: inherit;
+  font-size: 0.8em;
+  color: #fff;
+  text-shadow: 0 0 0.2rem #000;
+  background: transparent;
+  border: 0.12rem solid #fff;
+  outline: 0.06rem solid #000;
+  cursor: move;
+  touch-action: none;
+}
+.cm-wrist-box:focus-visible {
+  border-color: var(--t4);
+}
+.cm-dialog-hands p {
+  min-height: 2.6em;
+  margin: 0.2rem 0 0.5rem;
+}
+.cm-wrist-box[data-resting] {
+  border-color: var(--t4);
+}
+.cm-hands-now {
+  display: flex;
+  justify-content: center;
+  gap: 1.5em;
+  margin: 0 0 0.5rem;
+  padding: 0;
+  list-style: none;
+}
+.cm-hands-now [data-ok] {
+  font-weight: 700;
+  color: var(--t4);
+}
+.cm-hands-step {
+  font-weight: 700;
+}
 .cm-corner {
   position: absolute;
   left: 0.9rem;
