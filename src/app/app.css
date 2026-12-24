@@ -149,7 +149,7 @@ body {
   align-self: start;
   justify-self: center;
   margin-top: 0.4rem;
-  max-width: 72vw;
+  max-width: calc(100% - 37rem);
   z-index: 2;
   text-align: center;
   text-wrap: balance;
