@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Solve } from "../stats/stats";
 import type { Platform } from "../platform/browser";
-import { analysisFor, byDate, openLibrary, removeSolve, type Library } from "../storage/library";
+import { analysisFor, inOrder, openLibrary, removeSolve, type Library } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
 import type { Notify } from "./useNotices";
 
@@ -53,9 +53,9 @@ export function useSolves(store: SolveStore, initial: SavedSolve[], report: Noti
   const addAll = useCallback(
     async (more: readonly Solve[]): Promise<boolean> => {
       const first = nextId(current.current);
-      const saved = more.map((solve, i): SavedSolve => ({ ...solve, id: first + i }));
+      const saved = more.map((solve, i): SavedSolve => ({ ...solve, id: first + i, imported: true }));
       const added = new Set(saved.map(({ id }) => id));
-      commit(byDate([...current.current, ...saved]));
+      commit(inOrder([...current.current, ...saved]));
       try {
         await store.addAll(saved.map((solve) => ({ solve, analysis: analysisFor(solve, solve.date * 1000, null) })));
         return true;

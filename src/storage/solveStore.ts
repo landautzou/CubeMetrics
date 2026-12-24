@@ -16,6 +16,7 @@ export interface VideoRef {
 export interface SavedSolve extends Solve {
   id: number;
   video?: VideoRef;
+  imported?: true;
 }
 
 export interface MoveEvent {
