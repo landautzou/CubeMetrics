@@ -3,6 +3,7 @@ import type { AnalysisRecord, CaseKey, ReadStats, StepRecord } from "../storage/
 import type { StepName } from "../tracking/steps";
 import { invertMoves, parseMoves, type Face } from "../cube/moves";
 import { costliest, pace, pauses, stepCosts, type Pause, type StepCost, type UndoneRun } from "../analysis/stepCost";
+import { isSeen, turnsSeen } from "../analysis/speed";
 import { Cube3D, type Demo, type ShowCube } from "./Cube3D";
 
 export interface AnalysisProps {
@@ -191,7 +192,22 @@ const KICK = 500;
 
 const isTurn = (move: string) => !/^[xyz]/.test(move);
 
-export function speed(turns: readonly number[], at: number): number {
+type Sample = readonly [at: number, speed: number];
+
+export function speedSamples(record: AnalysisRecord, from: number, to: number, every: number): Sample[][] {
+  const turns = turnsSeen(record);
+  const runs: Sample[][] = [[]];
+  for (let at = from; at <= to; at += every) {
+    if (isSeen(at, record.gaps)) runs.at(-1)!.push([at, speed(turns, at)]);
+    else if (runs.at(-1)!.length > 0) runs.push([]);
+  }
+  return runs;
+}
+
+export const speedLine = (runs: readonly Sample[][], x: (at: number) => number, y: (speed: number) => number) =>
+  runs.flatMap((run) => run.map(([at, v], i) => `${i ? "L" : "M"}${x(at).toFixed(1)} ${y(v).toFixed(1)}`)).join(" ");
+
+function speed(turns: readonly number[], at: number): number {
   let sum = 0;
   for (const t of turns) {
     const d = (at - t) / SIGMA;
@@ -216,10 +232,9 @@ function Graph(props: {
     const t0 = Math.min(0, moves[0]?.at ?? 0, steps[0]?.start ?? 0);
     const end = Math.max(record.ms, moves.at(-1)?.at ?? 0, steps.at(-1)?.end ?? 0);
     const t1 = end > t0 ? end : t0 + 1000;
-    const turns = moves.filter((m) => isTurn(m.move)).map((m) => m.at);
-    const samples: [number, number][] = [];
-    for (let t = t0; t <= t1; t += SAMPLE) samples.push([t, speed(turns, t)]);
-    const peak = Math.max(average, ...samples.map(([, v]) => v));
+    const turns = turnsSeen(record);
+    const samples = speedSamples(record, t0, t1, SAMPLE);
+    const peak = Math.max(average, ...samples.flat().map(([, v]) => v));
     const gap = peak > 10 ? 5 : 2;
     const top = Math.max(4, Math.ceil(peak / gap) * gap);
     return { t0, t1, turns, samples, top, gap };
@@ -233,7 +248,7 @@ function Graph(props: {
     const at = t0 + ((((clientX - box.left) / box.width) * W - LEFT) / (W - LEFT - RIGHT)) * (t1 - t0);
     return Math.round(Math.min(t1, Math.max(t0, at)));
   };
-  const line = samples.map(([t, v], i) => `${i ? "L" : "M"}${x(t).toFixed(1)} ${y(v).toFixed(1)}`).join(" ");
+  const line = speedLine(samples, x, y);
   const yTicks = Array.from({ length: top / gap + 1 }, (_, i) => i * gap);
   const every = t1 - t0 > 12_000 ? 2000 : 1000;
   const xTicks = Array.from(
@@ -348,7 +363,8 @@ function Graph(props: {
         </svg>
         {hover !== null && (
           <div role="tooltip" className="cm-graph-tip" style={{ left: `${(x(hover) / W) * 100}%` }}>
-            <strong>{seconds(hover)} s</strong> {speed(turns, hover).toFixed(1)} turns/s
+            <strong>{seconds(hover)} s</strong>{" "}
+            {isSeen(hover, record.gaps) ? `${speed(turns, hover).toFixed(1)} turns/s` : "not seen"}
             {hovered && <> · {stepTitle(hovered)}</>}
           </div>
         )}
@@ -690,6 +706,11 @@ export function Analysis(props: AnalysisProps) {
         <p role="note" className="cm-start-note">
           The cube did not match this scramble when the solve started, so the solve is analysed from the state the
           camera saw.
+        </p>
+      )}
+      {record?.gaps && (
+        <p role="note" className="cm-start-note">
+          Not seen: {record.gaps.map(({ from, to }) => `${tenths(from)} to ${tenths(to)} s`).join(", ")}
         </p>
       )}
       {drawn && (

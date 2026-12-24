@@ -27,6 +27,9 @@ const SOLVE_READINGS = simulateReadings({
 const blindFrom = (readings: Reading[], from: number): Reading[] =>
   readings.map((r) => (r.at < from ? r : { ...r, present: new Float32Array(6) }));
 
+const covered = (readings: Reading[], from: number, to: number): Reading[] =>
+  readings.map((r) => (r.at < from || r.at >= to ? r : { ...r, present: new Float32Array(6) }));
+
 describe("findTurns", () => {
   it("joins both ends of a simulated solve that ends solved", () => {
     const found = findTurns(SOLVE_READINGS, SOLVE_SCRAMBLE, { expectSolved: true });
@@ -81,6 +84,37 @@ describe("findTurns", () => {
     expect(found.outcome.kind).toBe("partial");
     expect(found.outcome.kind === "partial" && Math.abs(found.outcome.until - 9000)).toBeLessThanOrEqual(1000);
     expect(found.turns.filter((t) => t.at > 9000)).toEqual([]);
+  });
+
+  it.each([true, false])(
+    "carries on after a second with the cube covered, and says when it was not seen (ends solved: %s)",
+    (expectSolved) => {
+      const found = findTurns(covered(SOLVE_READINGS, 9000, 10_000), SOLVE_SCRAMBLE, { expectSolved });
+      expect(found.outcome).toEqual({ kind: "full" });
+      expect(turnErrors(found.turns, SOLVE_TURNS)).toBe(0);
+      expect(found.gaps).toHaveLength(1);
+      expect(Math.abs(found.gaps![0]!.from - 9000)).toBeLessThanOrEqual(500);
+      expect(Math.abs(found.gaps![0]!.to - 10_000)).toBeLessThanOrEqual(500);
+    },
+  );
+
+  it("names every stretch it did not see", () => {
+    const twice = covered(covered(SOLVE_READINGS, 5000, 6000), 12_000, 13_000);
+    const found = findTurns(twice, SOLVE_SCRAMBLE, { expectSolved: false });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(found.gaps).toHaveLength(2);
+  });
+
+  it("stops at the last stretch it did not see when what follows does not fit", () => {
+    const lost = blindFrom(covered(SOLVE_READINGS, 5000, 6000), 12_000);
+    const found = findTurns(lost, SOLVE_SCRAMBLE, { expectSolved: false });
+    expect(found.outcome.kind).toBe("partial");
+    expect(found.outcome.kind === "partial" && Math.abs(found.outcome.until - 12_000)).toBeLessThanOrEqual(1000);
+    expect(found.gaps).toHaveLength(1);
+  });
+
+  it("names no gap in a solve seen all the way through", () => {
+    expect(findTurns(SOLVE_READINGS, SOLVE_SCRAMBLE, { expectSolved: true }).gaps).toBeUndefined();
   });
 
   it("searches wider when the first search does not recover the whole solve", () => {
