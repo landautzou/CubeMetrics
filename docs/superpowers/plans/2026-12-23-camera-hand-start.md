@@ -4,7 +4,7 @@
 
 **Smallest change that does this:** `step()` in `src/timer/timer.ts` already runs on `down` and `up` events that carry their own time. The camera becomes a second sender of those events. The timer's rules, inspection, hold time and colours do not change.
 
-**Status:** H1's rules and the ending check (E1) are built on the branch `hand-start`. Nothing sends hand sightings to the timer yet. H0 needs a new recording from the owner.
+**Status (2026-12-23):** H1's rules and the ending check (E1) are merged. H0 is done, and no method passed all of its marks, so H2, H3 and H4 have not started. The closest was the cube and the wrists together. See "H0 results".
 
 ## Order and dependencies
 
@@ -93,7 +93,53 @@ At 60 fps each end can be off by up to one frame (17 ms). At 30 fps it is 33 ms.
 - [ ] No stop fires during the 5 solves.
 - [ ] No more than 1 start fires in the 2 minutes of ordinary use.
 
-**If neither recogniser passes, stop here.** The fallback is a two-key start, one key for each hand, which needs no camera.
+**If neither recogniser passes, stop here.** The fallback was a two-key start. The owner refused it on 2026-12-23, so it must not be built.
+
+## H0 results
+
+Two desk recordings were made on 2026-12-23: five solves in the first and three in the second. Settings were chosen on the first recording and scored on the second without changes. The true times are by eye. There is no filmed inspection, and no cube was in view while the owner typed or used the mouse.
+
+**Marks for the methods that use the cube, written before scoring:**
+
+1. All eight solves found.
+2. Every start and stop within 34 ms.
+3. No stop during a solve.
+4. At most one false start in two minutes outside solves, and none from looking at the cube, moving it aside or finishing a scramble.
+
+**Second recording:**
+
+| Method                               | Solves with both ends found | Start error, ms | Stop error, ms | Stops during a solve | Result              |
+| ------------------------------------ | --------------------------- | --------------- | -------------- | -------------------- | ------------------- |
+| A. Learned pads on the fingers       | 1 of 3                      | -6              | 96             | 0                    | Fails               |
+| B. A, with stops moved 67 ms earlier | 1 of 3                      | -6              | 29             | 0                    | Fails               |
+| C. MediaPipe hands, corrected        | 1 of 3                      | 8, 8            | -6, 9          | 1                    | Fails               |
+| Cube alone, corrected                | 3 of 3                      | 122, -86, 10    | -16, -32, -16  | 0                    | Fails marks 2 and 4 |
+| Learned pads on the wrists           | 3 of 3                      | -6, -6, -6      | 0, 0, 32       | 0                    | 10 false readies    |
+| Cube and wrist pads together         | 3 of 3                      | -6, -6, -6      | -16, -32, -16  | 0                    | Fails mark 4 only   |
+
+- **Cube rule:** a scrambled cube lying still on the desk is ready. Lifting it 15 pixels starts the clock. Lying still again stops it. If it is put down still scrambled within 3 seconds, the start is cancelled.
+- **Why mark 4 fails:** at 46.2 s and 48.5 s the owner slid the cube to another place, and the clock started for 0.5 s each time before it was cancelled. No false time would have been saved. A 25-pixel lift removes one of the two. That was tried after seeing the second recording, so it is not a result.
+- **The wrist settings matter.** Two settings were carried over from the first recording. The table shows the one that found every lift there. The other missed one start on the second recording, and that start fell back to the cube, 122 ms late.
+- **The second recording is weak evidence.** It had been looked at many times before the cube and wrist methods were scored.
+- **Lift labels were corrected.** The second recording's lifts were marked 42 ms later than the first's, and were moved. A, B and C are rescored with the fix.
+
+**From cube to hands.** Over all eight solves the cube leaves the desk 325 ms after the hands do (median, 234 to 442). The hands land 64 ms after the cube (median, 32 to 80). With the first recording's figures, 320 and 48 ms, the time was at most 138 ms wrong. With no correction it was up to 506 ms wrong, and with 0.1 s at each end up to 306 ms. The start gap varies too much for one fixed figure, which is why the wrists are needed.
+
+**What did not help**
+
+- MediaPipe's pose model cannot place the wrists at this camera angle, because the head and upper shoulders are out of view.
+- The wrist point of MediaPipe's hand model is lost when the cube hides the hand. It timed 1 of 3 solves.
+- Stopping when the cube looks solved is worse than stopping when it lies still. The last unsolved look came 320 to 544 ms before the hands landed.
+- In the eight solves filmed with the keyboard, the cube is held the whole time, so there is nothing to start or stop on.
+
+**Cost.** Wrist pads take about 2 ms a frame and need no second model. The cube reader would have to run whenever the timer waits, not only during a solve. That has not been measured.
+
+**What a build would still need**
+
+- A new recording that has not been used for tuning, with inspections, sliding the cube aside, and typing with the cube in view.
+- A rule that sliding the cube does not start the clock.
+- The clock would first show about 0.35 s plus the reader's delay, and would settle back by 0.2 to 0.45 s plus the same delay after the stop.
+- Both corrections as settings, never applied to spacebar solves.
 
 ## H1: the rules
 
