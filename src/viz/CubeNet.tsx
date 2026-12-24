@@ -11,9 +11,10 @@ const COLORS: Record<Face, string> = {
 
 const PLACE: Record<Face, [number, number]> = { U: [1, 0], L: [0, 1], F: [1, 1], R: [2, 1], B: [3, 1], D: [1, 2] };
 const ORDER: Face[] = ["U", "R", "F", "D", "L", "B"];
-const LINE = 0.07;
-const SPACE = 0.25;
-const FACE = 3 + LINE;
+const CELL = 23;
+const LINE = 1;
+const SPACE = 5;
+const FACE = 3 * CELL + LINE;
 const STEP = FACE + SPACE;
 
 export function CubeNet({ facelets }: { facelets: string }) {
@@ -39,10 +40,10 @@ export function CubeNet({ facelets }: { facelets: string }) {
                 <rect
                   key={i}
                   data-color={color}
-                  x={left + LINE + (i % 3)}
-                  y={top + LINE + Math.floor(i / 3)}
-                  width={1 - LINE}
-                  height={1 - LINE}
+                  x={left + LINE + (i % 3) * CELL}
+                  y={top + LINE + Math.floor(i / 3) * CELL}
+                  width={CELL - LINE}
+                  height={CELL - LINE}
                   fill={COLORS[color as Face]}
                 />
               ))}

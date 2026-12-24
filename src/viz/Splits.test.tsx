@@ -4,7 +4,7 @@ import type { AnalysisRecord, CaseKey, MoveEvent, StepRecord } from "../storage/
 
 function record(
   id: number,
-  parts: { name: StepRecord["name"]; look: number; moves: string; gap: number; case?: CaseKey }[],
+  parts: { name: StepRecord["name"]; look: number; moves: string; gap: number; case?: CaseKey | null }[],
 ) {
   const moves: MoveEvent[] = [];
   const steps: StepRecord[] = [];
@@ -41,68 +41,97 @@ const SLOW_PAIR = record(1, [
   { name: "cross", look: 300, moves: "F R D R'", gap: 300 },
   { name: "pair 1", look: 300, moves: "U R U' R'", gap: 200, case: "F2L 1" },
   { name: "pair 2", look: 600, moves: "U' U' U' R R' U R' U' R", gap: 390, case: "F2L 3" },
-  { name: "pll", look: 800, moves: "R U R' U'", gap: 250, case: "PLL Ub" },
+  { name: "pll", look: 800, moves: "R U R' U'", gap: 250, case: "EPLL Ub" },
 ]);
 const ALGS = new Map<CaseKey, string>([["F2L 3", "F' U' F"]]);
 
 const cell = (name: string) => screen.getByRole("button", { name: new RegExp(`^${name} `) });
+const note = () => screen.getByRole("status", { name: "Picked step" });
+const link = () => within(note()).getByRole("button");
+const strip = (solve: AnalysisRecord, more: Partial<Parameters<typeof Splits>[0]> = {}) => (
+  <Splits record={solve} algorithms={ALGS} onOpen={() => {}} {...more} />
+);
 
 describe("Splits", () => {
-  it("opens on the step that cost the most time and says why", () => {
-    render(<Splits record={SLOW_PAIR} algorithms={ALGS} onOpen={() => {}} />);
+  it("opens on the step that cost the most time and says what it took and what it could gain", () => {
+    render(strip(SLOW_PAIR));
     expect(cell("Pair 2")).toHaveAttribute("aria-pressed", "true");
     expect(cell("Cross")).toHaveAttribute("aria-pressed", "false");
-    const note = screen.getByRole("status", { name: "Picked step" });
-    expect(note).toHaveTextContent("Pair 2 F2L 3");
-    expect(note).toHaveTextContent("2.38 s to gain");
-    expect(note).toHaveTextContent("9 turns, J Perm's F' U' F takes 3");
-    expect(note).toHaveTextContent("Undone: U' U' U', R R'");
-    expect(note).toHaveTextContent("Looked 0.60 s");
+    expect(note()).toHaveTextContent("Pair 2 (F2L 3): 3.72 s · 0.60 s recognition · gain 2.38 s");
+    expect(screen.getByText("2.8 TPS")).toBeInTheDocument();
   });
 
   it("shows another step when it is clicked", () => {
-    render(<Splits record={SLOW_PAIR} algorithms={ALGS} onOpen={() => {}} />);
+    render(strip(SLOW_PAIR));
     fireEvent.click(cell("PLL"));
     expect(cell("PLL")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("status", { name: "Picked step" })).toHaveTextContent("Looked 0.80 s");
+    expect(note()).toHaveTextContent("PLL edges (Ub perm): 1.55 s · 0.80 s recognition · gain 0.50 s");
+  });
+
+  it("has no recognition for the cross, which is planned before the solve starts", () => {
+    render(strip(SLOW_PAIR));
+    fireEvent.click(cell("Cross"));
+    expect(note()).toHaveTextContent(/^Cross: 1.20 s · open analysis$/);
   });
 
   it("picks the costliest step again for the next solve", () => {
-    const { rerender } = render(<Splits record={SLOW_PAIR} algorithms={ALGS} onOpen={() => {}} />);
+    const { rerender } = render(strip(SLOW_PAIR));
     fireEvent.click(cell("Cross"));
     const slowCross = record(2, [
       { name: "cross", look: 2000, moves: "F R D R'", gap: 300 },
       { name: "pair 1", look: 300, moves: "U R U' R'", gap: 200 },
     ]);
-    rerender(<Splits record={slowCross} algorithms={ALGS} onOpen={() => {}} />);
+    rerender(strip(slowCross));
     expect(cell("Cross")).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("status", { name: "Picked step" })).toHaveTextContent("Looked 2.00 s");
   });
 
-  it("lines each step's box up with where that step starts and ends on the graph", () => {
-    render(<Splits record={SLOW_PAIR} algorithms={ALGS} onOpen={() => {}} />);
-    const boxes = screen.getAllByRole("button", { pressed: false }).concat(cell("Pair 2"));
-    const lefts = boxes.map((b) => parseFloat(b.style.left)).sort((a, b) => a - b);
-    const graph = screen.getByRole("img", { name: /Turns a second/ });
-    const edges = Array.from(graph.querySelectorAll("[data-edge]"), (l) => Number(l.getAttribute("x1")) / 10);
-    expect(edges.map((x) => x.toFixed(2))).toEqual(lefts.slice(1).map((x) => x.toFixed(2)));
-    const steps = SLOW_PAIR.steps;
-    const total = steps.at(-1)!.end - steps[0]!.start;
-    expect(lefts[1]).toBeCloseTo(((steps[1]!.start - steps[0]!.start) / total) * 100, 3);
+  it("moves to the costliest step when the algorithms load after it, unless a step was picked", () => {
+    const wordy = record(4, [
+      { name: "cross", look: 1000, moves: "F R", gap: 300 },
+      { name: "pair 1", look: 300, moves: "U R U' R' U F R U", gap: 300, case: "F2L 3" },
+    ]);
+    const { rerender } = render(strip(wordy, { algorithms: null }));
+    expect(cell("Cross")).toHaveAttribute("aria-pressed", "true");
+    rerender(strip(wordy));
+    expect(cell("Pair 1")).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(cell("Cross"));
+    rerender(strip(wordy, { algorithms: new Map(ALGS) }));
+    expect(cell("Cross")).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("opens the full analysis", () => {
-    const onOpen = vi.fn<() => void>();
-    render(<Splits record={SLOW_PAIR} algorithms={ALGS} onOpen={onOpen} />);
-    fireEvent.click(
-      within(screen.getByRole("region", { name: "Last solve" })).getByRole("button", { name: "Open analysis" }),
-    );
-    expect(onOpen).toHaveBeenCalledOnce();
+  it("opens the analysis on the step it is showing", () => {
+    const onOpen = vi.fn<(step: number) => void>();
+    render(strip(SLOW_PAIR, { onOpen }));
+    fireEvent.click(link());
+    expect(onOpen).toHaveBeenLastCalledWith(2);
+    fireEvent.click(cell("PLL"));
+    fireEvent.click(link());
+    expect(onOpen).toHaveBeenLastCalledWith(3);
   });
 
-  it("says when no step had time to gain", () => {
-    const clean = record(3, [{ name: "cross", look: 200, moves: "F R D R'", gap: 300 }]);
-    render(<Splits record={clean} algorithms={null} onOpen={() => {}} />);
-    expect(screen.getByRole("status", { name: "Picked step" })).toHaveTextContent("Nothing to gain here");
+  it("links to the analysis without a gain when the step has nothing to gain", () => {
+    render(strip(record(3, [{ name: "pair 1", look: 200, moves: "F R D R'", gap: 300 }]), { algorithms: null }));
+    expect(note()).toHaveTextContent(/^Pair 1: 1.10 s · 0.20 s recognition · open analysis$/);
+  });
+
+  it.each<[StepRecord["name"], CaseKey | null, string]>([
+    ["pair 4", "F2L 24", "Pair 4 (F2L 24)"],
+    ["pair 4", null, "Pair 4"],
+    ["oll", "OLL 27", "OLL (27)"],
+    ["oll", "OLL skip", "OLL skip"],
+    ["pll", "PLL T", "PLL (T perm)"],
+    ["edges", "EO line", "OLL edges (line)"],
+    ["oll", "OCLL 26", "OLL corners (26)"],
+    ["corners", "CPLL diagonal", "PLL corners (diagonal)"],
+    ["pll", "EPLL Ua", "PLL edges (Ua perm)"],
+  ])("calls %s with case %s %s", (name, found, label) => {
+    render(strip(record(5, [{ name, look: 200, moves: "R U", gap: 300, case: found }])));
+    expect(note()).toHaveTextContent(`${label}: 0.50 s`);
+  });
+
+  it("leaves what the camera did not see out of the TPS", () => {
+    const covered = { ...SLOW_PAIR, gaps: [{ from: 1250, to: 2100 }] };
+    render(strip(covered));
+    expect(screen.getByText("2.6 TPS")).toBeInTheDocument();
   });
 });

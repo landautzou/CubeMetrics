@@ -2,17 +2,8 @@ import { useEffect, useMemo, useRef, useState, type PointerEvent as ReactPointer
 import type { AnalysisRecord, CaseKey, ReadStats, StepRecord } from "../storage/solveStore";
 import type { StepName } from "../tracking/steps";
 import { invertMoves, parseMoves, type Face } from "../cube/moves";
-import {
-  costliest,
-  isSeen,
-  pace,
-  pauses,
-  stepCosts,
-  turnsSeen,
-  type Pause,
-  type StepCost,
-  type UndoneRun,
-} from "../analysis/stepCost";
+import { costliest, pace, pauses, stepCosts, type Pause, type StepCost, type UndoneRun } from "../analysis/stepCost";
+import { isSeen, turnsSeen } from "../analysis/speed";
 import { Cube3D, type Demo, type ShowCube } from "./Cube3D";
 
 export interface AnalysisProps {

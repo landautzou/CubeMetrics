@@ -3,6 +3,7 @@ import type { Solve } from "../stats/stats";
 import type { Platform } from "../platform/browser";
 import { analysisFor, openLibrary, removeSolve, type Library } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
+import type { Notify } from "./useNotices";
 
 export function useLibrary(deps: Pick<Platform, "solveStore" | "storage">): Library | null {
   const [library, setLibrary] = useState<Library | null>(null);
@@ -26,14 +27,17 @@ export interface Timing {
   inspectionMs: number | null;
 }
 
-export function useSolves(store: SolveStore, initial: SavedSolve[], report: (text: string) => void) {
+export function useSolves(store: SolveStore, initial: SavedSolve[], report: Notify) {
   const [solves, setSolves] = useState(initial);
   const current = useRef(initial);
   const commit = useCallback((next: SavedSolve[]) => {
     current.current = next;
     setSolves(next);
   }, []);
-  const failed = useCallback((what: string) => (error: unknown) => report(`${what}: ${reason(error)}`), [report]);
+  const failed = useCallback(
+    (what: string) => (error: unknown) => report(`${what}: ${reason(error)}`, { keep: true }),
+    [report],
+  );
 
   const add = useCallback(
     (solve: Solve, timing: Timing): SavedSolve => {

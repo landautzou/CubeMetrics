@@ -26,7 +26,7 @@ The app copied cstimer's look: Arial text, LCD timer digits, Impact titles, roun
 
   The solve window's graph colours its four stages in blues, from light (cross) to navy (PLL).
 
-- **Shapes.** Corners are square. Borders are 1 px solid lines. Dialogs and menus have no drop shadow and no outset border. Round shapes stay round: the camera's status dot is one.
+- **Shapes.** Corners are square. Borders are 1 px solid lines. The lines of the scramble net are a twenty-third of a sticker wide, about 1 px, and all the same width. Dialogs and menus have no drop shadow and no outset border. Round shapes stay round: the camera's status dot is one.
 
 ## What was removed
 

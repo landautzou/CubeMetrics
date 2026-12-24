@@ -85,6 +85,8 @@ function setOption(label: string | RegExp, value: string | boolean) {
   fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
 }
 
+const average = (text: string) => screen.getByText((_, el) => el!.matches(".cm-avg > *") && el!.textContent === text);
+
 describe("timing", () => {
   it("records a solve: big time, a row in the list, and a fresh scramble", async () => {
     const { solve } = await setup();
@@ -135,7 +137,7 @@ describe("timing", () => {
     await screen.findByText("R U R' U'");
     expect(screen.queryByText(/^ao5:/)).not.toBeInTheDocument();
     solve(1_000, 14_000);
-    expect(screen.getByText("ao5: 12.00")).toBeInTheDocument();
+    expect(average("ao5: 12.00")).toBeInTheDocument();
     expect(screen.queryByText(/^ao12:/)).not.toBeInTheDocument();
     setOption("show average label", false);
     expect(screen.queryByText(/^ao5:/)).not.toBeInTheDocument();
@@ -817,7 +819,7 @@ describe("Current Round Statistics", () => {
         "1. 10.00   S1 \n2. 11.00   S2 \n3. 12.00   S3 \n4. (13.00)   S4 \n5. (9.00)   S5",
     );
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
-    fireEvent.click(screen.getByText("ao5: 12.00"));
+    fireEvent.click(average("ao5: 12.00"));
     expect(screen.getByRole("dialog", { name: "Current Round Statistics" })).toBeInTheDocument();
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     fireEvent.click(screen.getByTestId("current-ao12"));
@@ -874,7 +876,7 @@ describe("timer and open things", () => {
     await screen.findByText("R U R' U'");
     key("keyDown", 1_000);
     key("keyUp", 1_600);
-    fireEvent.click(screen.getByText("ao5: 12.00"));
+    fireEvent.click(average("ao5: 12.00"));
     fireEvent.click(screen.getByTestId("best-ao5"));
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
@@ -1180,7 +1182,9 @@ describe("camera panel", () => {
     ready.key("keyUp", 20_050);
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     fireEvent.click(
-      within(await screen.findByRole("region", { name: "Last solve" })).getByRole("button", { name: "Open analysis" }),
+      within(await screen.findByRole("region", { name: "Last solve" })).getByRole("button", {
+        name: /^gain 1\.20\ss$/,
+      }),
     );
     expect(screen.getByRole("dialog", { name: "Solves No. 1" })).toBeInTheDocument();
   });
@@ -1396,6 +1400,9 @@ describe("camera panel", () => {
     expect(deps.openCamera).toHaveBeenCalledTimes(1);
     expect(status()).toHaveTextContent("Starting camera…");
     expect(panel()).toHaveTextContent("Webcam");
+    expect(within(panel()).getByText("Webcam").compareDocumentPosition(status())).toBe(
+      Node.DOCUMENT_POSITION_FOLLOWING,
+    );
     expect(panel().closest(".cm-net")).not.toBeNull();
     expect(screen.getByTestId("time")).toBeVisible();
     expect(menuItems()).toEqual(["Camera off", "Upload video", "Solve analysis", "Export", "Settings"]);

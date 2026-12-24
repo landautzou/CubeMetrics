@@ -1,4 +1,5 @@
 import type { AnalysisRecord, CaseKey, MoveEvent } from "../storage/solveStore";
+import { averageTps } from "./speed";
 
 export const LOOK_OK = 300;
 export const PAUSE_MS = 500;
@@ -146,17 +147,8 @@ export function pauses(record: Timed): Pause[] {
   return found;
 }
 
-export const isSeen = (at: number, gaps: AnalysisRecord["gaps"] = []) =>
-  !gaps.some(({ from, to }) => at >= from && at <= to);
-
-export const turnsSeen = ({ moves, gaps }: Timed): number[] =>
-  moves.filter(({ move, at }) => !isRotation(move) && isSeen(at, gaps)).map((event) => event.at);
-
 export function pace(record: Timed): Pace {
-  const { moves, steps } = record;
+  const { moves } = record;
   const turns = turnCount(moves.map((event) => event.move));
-  const seen = steps.length > 0 ? outside(steps[0]!.start, steps.at(-1)!.end, record.gaps) : [];
-  const span = seen.reduce((sum, { from, to }) => sum + to - from, 0);
-  const perSecond = span > 0 ? (turnsSeen(record).length / span) * 1000 : 0;
-  return { turns, rotations: moves.length - turns, perSecond };
+  return { turns, rotations: moves.length - turns, perSecond: averageTps(record) };
 }
