@@ -400,6 +400,7 @@ describe("menu", () => {
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
+      setupFolder: async () => null,
       watchFrames: () => () => {},
     };
     await setup({ analysis });
@@ -779,6 +780,7 @@ describe("solve analysis", () => {
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
+      setupFolder: async () => null,
       watchFrames: () => () => {},
     };
     const { store } = await setup({ solveStore, analysis });
@@ -1038,6 +1040,7 @@ describe("camera panel", () => {
       }),
 
       siteFile: async () => null,
+      setupFolder: async () => null,
       watchFrames: () => () => {},
     };
     const cube: string[] = [];
@@ -1101,7 +1104,8 @@ describe("camera panel", () => {
         read: async (file) => (kept[file] ? new Blob([kept[file]]) : null),
         write: async (file, data) => void written.set(file, data),
       },
-      siteFile: async (file) => (site[file] ? new Blob([site[file]]) : null),
+      siteFile: async (file) => (site[file] ? { blob: new Blob([site[file]]), from: "folder" } : null),
+      setupFolder: async () => ({ path: "C:/files", found: true }),
       startReader: () => ({
         post: (message) => void posted.push(`reader ${message.type}`),
         listen: (listener) => void (heard.reader = listener),
@@ -1266,6 +1270,20 @@ describe("camera panel", () => {
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
+  });
+
+  it("loads all four files by itself, and a file kept on this port wins over the folder's", async () => {
+    const { analysis } = fakeAnalysis({ habits: KIT.habits! }, KIT);
+    await setup({ analysis });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    const row = (label: string) => within(dialog).getByText(label).closest("tr");
+    await waitFor(() => expect(row("J Perm list (jperm.json)")).toHaveTextContent("from the setup folder"));
+    expect(row("Reader model (.onnx)")).toHaveTextContent("from the setup folder");
+    expect(row("Detector model (.onnx)")).toHaveTextContent("from the setup folder");
+    expect(row("Habits file (habits.json)")).toHaveTextContent(": kept");
+    expect(dialog).toHaveTextContent("Setup folder: C:/files");
   });
 
   it("checks the camera from setup and learns where it looks from two seconds of the usual hold", async () => {

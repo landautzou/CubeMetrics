@@ -3,6 +3,8 @@ import { parseHabits, type Habits } from "./habits";
 
 export type KitPart = "reader" | "detector" | "algorithms" | "habits";
 
+export type KitSource = "kept" | "site" | "folder";
+
 export interface Timing {
   ms: number;
   frames: number;
@@ -14,7 +16,7 @@ export interface KitState {
   algorithms: Algorithms | null;
   habits: Habits | null;
   timing: Timing | null;
-  site: readonly KitPart[];
+  from: Partial<Record<KitPart, KitSource>>;
 }
 
 export const KIT_PARTS: readonly { part: KitPart; label: string; accept: string }[] = [
@@ -30,11 +32,8 @@ export const EMPTY_KIT: KitState = {
   algorithms: null,
   habits: null,
   timing: null,
-  site: [],
+  from: {},
 };
-
-export const SITE_PARTS = ["reader", "detector", "habits"] as const;
-export type SitePart = (typeof SITE_PARTS)[number];
 
 export const kitReady = (kit: KitState) => kit.reader && kit.detector && kit.habits !== null;
 
