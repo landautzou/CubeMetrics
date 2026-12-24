@@ -1,18 +1,20 @@
 import type { Finding } from "../analysis/cameraCheck";
-import type { KitPart } from "../analysis/kit";
+import type { KitPart, KitSource } from "../analysis/kit";
+import type { SetupFolder } from "../analysis/siteFiles";
 
 export interface SetupPart {
   part: KitPart;
   label: string;
   accept: string;
-  from: "kept" | "site" | null;
+  from: KitSource | null;
 }
 
-const FROM = { kept: "kept", site: "from this site" } as const;
+const FROM = { kept: "kept", site: "from this site", folder: "from the setup folder" } as const;
 
 export function AnalysisSetup(props: {
   problem: string | null;
   parts: SetupPart[];
+  folder: SetupFolder | null;
   timing: { keepsUp: boolean; text: string } | "timing" | null;
   canTime: boolean;
   check: Finding[] | "looking" | null;
@@ -23,7 +25,7 @@ export function AnalysisSetup(props: {
   onCheck: () => void;
   onClose: () => void;
 }) {
-  const { problem, timing, check } = props;
+  const { problem, timing, check, folder } = props;
   return (
     <div className="cm-dialog cm-dialog-option" role="dialog" aria-modal="true" aria-label="Solve analysis">
       <div className="cm-title">Solve analysis</div>
@@ -31,7 +33,7 @@ export function AnalysisSetup(props: {
         <table className="cm-opttable">
           <tbody>
             <tr>
-              <th>Files: this site's own are used; pick your own only to replace them</th>
+              <th>Files: these load by themselves; pick your own only to replace them</th>
             </tr>
             {problem ? (
               <tr className="cm-shade">
@@ -56,6 +58,13 @@ export function AnalysisSetup(props: {
                   </td>
                 </tr>
               ))
+            )}
+            {folder && !problem && (
+              <tr>
+                <td className="cm-help">
+                  {folder.found ? "Setup folder" : "Setup folder not found"}: {folder.path}
+                </td>
+              </tr>
             )}
             {props.note && (
               <tr>

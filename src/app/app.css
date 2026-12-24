@@ -140,7 +140,56 @@ body {
 .cm-scramble {
   width: 100%;
   line-height: 1.25;
+  word-spacing: 0.25em;
   white-space: pre-wrap;
+}
+.cm-scramble-note {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+  justify-self: center;
+  margin-top: 0.4rem;
+  max-width: calc(100% - 37rem);
+  z-index: 2;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 1.15rem;
+  color: #c0392b;
+}
+.cm-scramble-note[data-quiet] {
+  color: var(--muted);
+}
+.cm-slip {
+  margin: 0 -0.15em;
+  padding: 0 0.15em;
+  color: #fff;
+  background: #c0392b;
+}
+.cm-wrong-mark {
+  color: #c0392b;
+  font-weight: bold;
+}
+.cm-wrong-note,
+.cm-match-note {
+  font-size: 0.85em;
+}
+.cm-wrong-note {
+  color: #c0392b;
+}
+.cm-match-note {
+  color: var(--muted);
+}
+.cm-scramble-buttons {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+.cm-scramble-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
 }
 .cm-burger {
   position: absolute;
@@ -176,7 +225,7 @@ body {
   position: absolute;
   left: 0.5rem;
   top: 4.6rem;
-  z-index: 40;
+  z-index: 210;
   display: flex;
   flex-direction: column;
   padding: 0.3rem;
@@ -308,7 +357,7 @@ body {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 1.2rem;
+  gap: 2rem;
   min-width: 0;
 }
 .cm-timer {
@@ -316,9 +365,13 @@ body {
   grid-template-columns: auto auto auto;
   align-items: baseline;
   font-family: lcd, "Schibsted Grotesk", sans-serif;
-  font-size: min(calc(var(--timer-size) * 1rem), calc(100cqw / 3));
+  --widest: calc(100cqw / 3);
+  font-size: min(calc(var(--timer-size) * 1rem), var(--widest));
   line-height: 1;
   white-space: nowrap;
+}
+.cm-timer[data-long] {
+  --widest: calc(100cqw / 4.3);
 }
 .cm-time {
   grid-column: 2;
@@ -354,6 +407,31 @@ body {
 .cm-adp {
   font-size: 0.75em;
 }
+/* The lcd font has no letters and no plus, so they come from the text font, which looks far larger at the same size. */
+.cm-plus {
+  font-size: 0.35em;
+}
+.cm-dnf {
+  font-size: 0.4em;
+}
+/* Only the digits are centred: the plus hangs beside them. */
+.cm-time .cm-plus {
+  display: inline-block;
+  width: 0.7em;
+  text-align: center;
+}
+.cm-time:has(.cm-plus-after) {
+  padding-left: 0.245em;
+}
+.cm-time:has(.cm-plus-before) {
+  padding-right: 0.245em;
+}
+.cm-time .cm-dnf {
+  vertical-align: 0.55em;
+}
+.cm-avg .cm-dnf {
+  font-size: 0.75em;
+}
 .cm-diff {
   grid-column: 3;
   font-size: 0.15em;
@@ -369,108 +447,253 @@ body {
   font-size: 0.2em;
   opacity: 0.65;
 }
+/* Names and times are two columns, so the two lines read as one block. */
 .cm-avg {
-  grid-column: 2 / 4;
+  grid-column: 2;
   contain: inline-size;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  column-gap: 0.12em;
   font-size: 0.2em;
-  line-height: 1.15;
-  margin-top: 0.25em;
+  line-height: 0.9;
+  margin-top: -0.35em;
+}
+.cm-avg > .cm-click {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+  align-items: baseline;
+}
+.cm-avg-name {
+  font-family: "Schibsted Grotesk", sans-serif;
+  font-size: 0.65em;
+}
+.cm-avg-time {
+  text-align: right;
 }
 
-/* ---------- last solve's steps under the time: boxes line up with the graph below them ---------- */
-.cm-splits {
-  width: min(100% - 2rem, 42rem);
+/* ---------- last solve's steps under the time: their room is kept free, so the time does not move when they come and go ---------- */
+.cm-room-below .cm-timer {
+  font-size: min(calc(var(--timer-size) * 1rem), var(--widest), calc(100vh - 16rem) / 1.38);
+}
+.cm-under-time {
+  width: 80%;
+  height: 8.9rem;
+}
+.cm-splits-note {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: baseline;
+  gap: 1rem;
+  padding: 0.7rem 0 0;
+  font-size: 0.95rem;
+}
+.cm-splits-note p {
+  grid-column: 2;
+  margin: 0;
+  text-align: center;
+}
+.cm-splits-note span {
+  justify-self: end;
+  color: var(--muted);
+  white-space: nowrap;
+}
+.cm-splits-note .cm-linkbtn {
+  text-decoration: underline;
+}
+/* ---------- the speed graph, under the timer and in the solve window ----------
+   Its thin lines are borders, because a browser gives a border a whole number of screen pixels. */
+.cm-speed {
+  --speed-line: #7f9fd3;
+  --speed-rule: #9db6e0;
+  --speed-picked: color-mix(in srgb, var(--link) 65%, var(--font));
   display: flex;
-  flex-direction: column;
-  font-size: 0.8rem;
+  gap: 20px;
+  margin-bottom: 22px;
+  font-size: 0.82rem;
+  line-height: 1.2;
+  color: var(--muted);
 }
-.cm-split-row {
+.cm-speed-strip {
+  margin-bottom: 0;
+}
+.cm-speed-values {
   position: relative;
-  height: 2.6rem;
-  border: 1px solid var(--line);
+  margin-top: 44px;
+  font-size: 12px;
+  line-height: 16px;
+  text-align: right;
 }
-.cm-split {
+.cm-speed-values span {
+  position: absolute;
+  right: 0;
+  margin-top: -8px;
+}
+.cm-speed-values span:first-child {
+  position: relative;
+  display: block;
+}
+.cm-speed-plot {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+}
+.cm-speed-picked {
   position: absolute;
   top: 0;
   bottom: 0;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 0.1rem;
-  padding: 0;
+  box-sizing: border-box;
+  border: solid var(--speed-picked);
+  border-width: 0 1px;
+  background: color-mix(in srgb, var(--link) 12%, transparent);
+}
+.cm-speed-names {
+  position: relative;
+  height: 44px;
+}
+.cm-speed-names button {
+  all: unset;
+  position: absolute;
+  top: 0;
+  bottom: 0;
   overflow: hidden;
-  border: 0;
-  border-left: 2px solid color-mix(in srgb, var(--font) 45%, transparent);
-  border-radius: 0;
-  background: var(--field);
-  color: var(--font);
-  font: inherit;
   cursor: pointer;
 }
-.cm-split:first-child {
-  border-left: 0;
+.cm-speed-names button::after {
+  content: "";
+  position: absolute;
+  left: 3px;
+  right: 3px;
+  bottom: 0;
+  border-bottom: 2px solid var(--speed-rule);
 }
-.cm-split[aria-pressed="true"] {
-  background: var(--font);
-  color: var(--bg);
+.cm-speed-strip .cm-speed-names button::after {
+  border-bottom-width: 1px;
 }
-.cm-split-name {
-  font-size: 0.85em;
-  opacity: 0.8;
+.cm-speed-names button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
 }
-.cm-split-time {
-  font-weight: bold;
+.cm-speed-names span {
+  position: absolute;
+  top: 0.25rem;
+  left: 50%;
+  transform: translateX(-50%);
+  white-space: nowrap;
+  visibility: hidden;
 }
-.cm-split-graph {
+.cm-speed-names .cm-speed-time {
+  top: calc(0.25rem + 1.2em);
+  color: var(--font);
+}
+.cm-speed-names button:hover span:not(.cm-speed-time) {
+  color: var(--link);
+}
+.cm-speed-names button[aria-pressed="true"] span {
+  color: var(--speed-picked);
+}
+.cm-speed-names button[aria-pressed="true"]::after {
+  border-color: var(--speed-picked);
+}
+[data-fit="long"] .cm-speed-long,
+[data-fit="long"] .cm-speed-time,
+[data-fit="short"] .cm-speed-short,
+[data-fit="short"] .cm-speed-time,
+[data-fit="name"] .cm-speed-short {
+  visibility: visible;
+}
+.cm-speed-lines {
+  position: relative;
+}
+.cm-speed-lines svg {
+  position: relative;
   display: block;
   width: 100%;
-  height: 4rem;
-  border: 1px solid var(--line);
-  border-top: 0;
+  height: 100%;
+  overflow: visible;
+  cursor: pointer;
 }
-.cm-split-band {
-  fill: color-mix(in srgb, var(--font) 10%, transparent);
-}
-.cm-split-edge {
-  stroke: color-mix(in srgb, var(--font) 45%, transparent);
-  stroke-width: 2;
-  vector-effect: non-scaling-stroke;
-}
-.cm-split-average {
-  stroke: var(--link);
-  stroke-width: 1;
-  stroke-dasharray: 4 4;
-  vector-effect: non-scaling-stroke;
-}
-.cm-split-speed {
+.cm-speed-lines path {
   fill: none;
-  stroke: var(--font);
-  stroke-width: 1.75;
+  stroke: var(--speed-line);
+  stroke-width: 1.5;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
 }
-.cm-split-note {
-  display: flex;
-  align-items: baseline;
-  flex-wrap: wrap;
-  gap: 0.4rem 0.8rem;
-  padding-top: 0.45rem;
+.cm-speed-lines .cm-speed-picked-line {
+  stroke: var(--speed-picked);
+  stroke-width: 2;
 }
-.cm-split-note p {
-  flex: 1 1 20rem;
-  margin: 0;
+.cm-speed-strip .cm-speed-lines path {
+  stroke-width: 1.1;
 }
-.cm-split-average-text {
-  opacity: 0.75;
+.cm-speed-strip .cm-speed-lines .cm-speed-picked-line {
+  stroke-width: 1.4;
+}
+.cm-speed-average {
+  position: absolute;
+  border-top: 0.5px solid var(--link);
+  mask-image: repeating-linear-gradient(90deg, #000 0 3px, transparent 3px 7px);
+}
+.cm-speed-now {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--link);
+  pointer-events: none;
+}
+.cm-speed-tick,
+.cm-speed-unseen {
+  position: absolute;
+  transform: translateX(-50%);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+.cm-speed-tick {
+  top: calc(100% + 6px);
+}
+.cm-speed-unseen {
+  bottom: 4px;
+}
+
+/* Under the time labels and on their axis: a filled bar like a video's, unlike the speed slider. */
+.cm-speed:has(.cm-place) {
+  margin-bottom: 0;
+}
+.cm-speed:has(.cm-place) .cm-speed-picked {
+  bottom: 42px;
+}
+.cm-place {
+  appearance: none;
+  display: block;
+  width: calc(100% + 6px);
+  height: 16px;
+  margin: 26px -3px 0;
+  background: none;
+  cursor: pointer;
+}
+.cm-place::-webkit-slider-runnable-track {
+  height: 6px;
+  background: linear-gradient(
+    90deg,
+    color-mix(in srgb, var(--link) 45%, var(--board)) calc(3px + (100% - 6px) * var(--done)),
+    var(--line) 0
+  );
+}
+.cm-place::-webkit-slider-thumb {
+  appearance: none;
+  width: 6px;
+  height: 16px;
+  margin-top: -5px;
+  background: var(--font);
 }
 
 /* ---------- camera panel: the feed sits in the right column above the net, its status drawn over it ---------- */
 .cm-camera {
   width: 100%;
+  min-width: 18.4rem;
   aspect-ratio: 4 / 3;
   margin-bottom: 0.6rem;
 }
@@ -499,6 +722,7 @@ body {
   left: 0.45rem;
   right: 0.45rem;
   display: flex;
+  align-items: flex-start;
   justify-content: space-between;
   gap: 0.2rem;
   pointer-events: none;
@@ -517,12 +741,16 @@ body {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-.cm-cam-pill[role="status"] {
-  flex: none;
+.cm-cam-labels {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  min-width: 0;
 }
 .cm-cam-source {
   display: block;
-  min-width: 0;
+  max-width: 100%;
 }
 .cm-cam-recalibrate {
   flex: none;
@@ -555,7 +783,7 @@ body {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
-  padding: 2.4rem 1.4rem 1rem;
+  padding: 3.6rem 1.4rem 1rem;
   color: #fff;
   background: rgb(0 0 0 / 0.55);
   text-align: center;
@@ -597,32 +825,36 @@ body {
     sans-serif;
   color: #555;
 }
+/* They sit in the empty corner above the camera, under the scramble bar, so a taller scramble bar moves them down. */
 .cm-notices {
-  position: fixed;
+  position: absolute;
   z-index: 200;
-  left: 50%;
-  bottom: 0.6rem;
-  transform: translateX(-50%);
+  grid-column: 1 / -1;
+  grid-row: 2 / 4;
+  right: 0.5rem;
+  top: 0.5rem;
   display: flex;
   flex-direction: column;
-  gap: 0.3rem;
-  width: min(38rem, 90vw);
+  gap: 0.35rem;
+  width: 17rem;
 }
 .cm-notice {
   display: flex;
   align-items: flex-start;
   gap: 0.5rem;
-  padding: 0.4rem 0.6rem;
-  border: 0.1rem solid color-mix(in srgb, var(--board) 60%, #888);
-  font-size: 0.85rem;
+  padding: 0.5rem 0.6rem;
+  border: 1px solid var(--link);
+  font-size: 0.9rem;
+  line-height: 1.35;
   text-align: left;
+}
+.cm-notice .cm-linkbtn {
+  padding: 0 0.3rem;
+  font-size: 1.2rem;
+  line-height: 1;
 }
 .cm-notice > span {
   flex: 1;
-}
-.cm-solve-video {
-  text-align: left;
-  white-space: nowrap;
 }
 .cm-cam-progress {
   position: absolute;
@@ -710,43 +942,6 @@ body {
 .cm-dialog input[type="text"] {
   width: 2.8rem;
   text-align: center;
-}
-
-/* solve popup (cstimer's confirm-sized dialog, serif body) */
-.cm-dialog-solve {
-  inset: 30% 30%;
-}
-.cm-solve-body {
-  flex: 1;
-  font-size: 1.15em;
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.35rem;
-}
-.cm-solve-time {
-  font-family: lcd, "Schibsted Grotesk", sans-serif;
-  font-size: 2.4em;
-  line-height: 1.1;
-}
-.cm-solve-penalties {
-  margin-top: 0.6rem;
-}
-.cm-solve-penalties .cm-active {
-  font-weight: bold;
-  text-decoration: underline;
-}
-.cm-solve-penalties input[type="button"] {
-  font-size: 0.95em;
-}
-.cm-solve-fields td:first-child {
-  text-align: right;
-  padding-right: 0.2rem;
-}
-.cm-solve-fields input[type="text"] {
-  width: 10.5rem !important;
-  text-align: left !important;
-  font-size: 0.95em !important;
 }
 
 /* round statistics */
@@ -841,366 +1036,394 @@ body {
   padding: 0.1em 0 0.2em 1.4em;
 }
 
-/* ---------- solve analysis ---------- */
-/* A solve with a video or a failure but no turns to draw: as big as its content, centred. */
-.cm-dialog-compact {
+/* ---------- solve window: a Solve page and an Analysis page ----------
+   Parts that belong together are told apart from the rest by space alone. The height left after the
+   bars, the buttons and the text is shared by the cube, the graph (Analysis.tsx) and the gaps, so the
+   graph and its slider show without scrolling. */
+.cm-dialog-solve {
+  --free: calc(100vh - 22.4rem);
+  --apart: clamp(1.5rem, calc(var(--free) * 0.13), 3.25rem);
+  --picked: color-mix(in srgb, var(--link) 65%, var(--font));
   inset: 0;
   margin: auto;
-  width: min(42rem, 94vw);
+  width: min(33rem, 94vw);
   height: fit-content;
-  max-height: 94%;
+  max-height: calc(100% - 1rem);
+  padding: 0;
+  box-shadow: 0 0.8rem 2.6rem rgb(12 27 51 / 0.35);
 }
-.cm-dialog-compact .cm-solve-body {
-  min-height: 0;
-  overflow-y: auto;
+.cm-dialog-solve:has(.cm-analysis:not([data-bare])) {
+  width: min(62rem, 94vw);
 }
-.cm-dialog-compact .cm-solve-body > * {
-  flex: none;
+.cm-dialog-solve .cm-title {
+  padding: 0.35rem 0 0.2rem;
+  font-size: 1.3rem;
 }
-.cm-dialog-compact:has(.cm-solve-player) {
-  width: min(56rem, 94vw);
+.cm-dialog-solve[data-page="solve"] .cm-title {
+  padding-top: 1.9rem;
 }
-.cm-dialog-compact .cm-solve-body:has(.cm-solve-player) {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  justify-items: center;
-  column-gap: 1rem;
-}
-.cm-dialog-compact .cm-solve-body:has(.cm-solve-player) > .cm-analysis {
-  display: contents;
-}
-.cm-dialog-compact .cm-video-column {
-  grid-column: 2;
-  grid-row: 1 / span 3;
-  align-self: center;
-}
-.cm-dialog-compact .cm-solve-body:has(.cm-solve-player) .cm-failure {
-  grid-column: 1 / -1;
-  width: 100%;
-}
-.cm-dialog-compact .cm-failure {
-  margin: 0.6rem 0 0.3rem;
-}
-.cm-dialog-review {
-  inset: 3% 12%;
-}
-.cm-dialog-review .cm-solve-body {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  align-content: start;
-  justify-items: center;
-  column-gap: 1rem;
-  overflow-y: auto;
-  min-height: 0;
-}
-.cm-dialog-review .cm-solve-body:has(.cm-solve-player) {
-  grid-template-columns: minmax(min-content, 2fr) minmax(0, 3fr);
-}
-.cm-dialog-review .cm-solve-body > * {
-  grid-column: 1;
-}
-.cm-dialog-review .cm-solve-body > .cm-analysis {
-  display: contents;
-}
-.cm-dialog-review .cm-video-column {
-  grid-column: 2;
-  grid-row: 1 / span 4;
-}
-.cm-dialog-review .cm-analysis > :not(.cm-video-column) {
-  grid-column: 1 / -1;
-  width: 100%;
-  margin-top: 0.5rem;
-}
-.cm-analysis {
-  --ink-2: color-mix(in srgb, var(--font) 62%, transparent);
-  width: 100%;
-  text-align: left;
-}
-:where(.cm-analysis button) {
+:where(.cm-dialog-solve button) {
+  padding: 0.25rem 0.75rem;
   font: inherit;
-  font-size: 0.85em;
   color: var(--font);
-  background: var(--button);
+  background: var(--board);
   border: 1px solid var(--line);
   border-radius: 0;
-  padding: 0.3rem 0.75rem;
   cursor: pointer;
 }
-:where(.cm-analysis button[aria-pressed="true"]) {
+:where(.cm-dialog-solve button:hover:not(:disabled)) {
+  background: var(--button);
+}
+:where(.cm-dialog-solve button[aria-pressed="true"], .cm-dialog-solve button[aria-pressed="true"]:hover) {
   background: var(--font);
   border-color: var(--font);
   color: var(--board);
 }
-:where(.cm-analysis button:disabled) {
-  background: var(--board);
-  color: var(--muted);
+:where(.cm-dialog-solve button:disabled) {
+  color: color-mix(in srgb, var(--muted) 60%, transparent);
   cursor: default;
 }
-.cm-video-column {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 0.4rem;
-  width: 100%;
+:where(.cm-dialog-solve) :focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 1px;
 }
-.cm-video-buttons {
+.cm-pages {
   display: flex;
   justify-content: center;
-  gap: 0.5rem;
+  gap: 1.6rem;
+  border-bottom: 1px solid var(--line);
 }
-.cm-solve-player[hidden] {
-  display: none;
+.cm-pages button {
+  padding: 0.25rem 0.2rem 0.35rem;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  color: var(--muted);
+}
+.cm-pages button,
+.cm-pages button:hover {
+  background: none;
+}
+.cm-pages button[aria-selected="true"] {
+  border-bottom-color: var(--link);
+  color: var(--font);
+}
+.cm-solve-body {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: 0 1.6rem;
+}
+.cm-solve-foot {
+  display: flex;
+  justify-content: center;
+  gap: 1rem;
+  padding: 0.4rem;
+  border-top: 1px solid var(--line);
+}
+.cm-solve-foot .cm-solve-ok,
+.cm-solve-foot .cm-solve-ok:hover {
+  min-width: 4.6rem;
+  background: var(--font);
+  border-color: var(--font);
+  color: var(--board);
+}
+.cm-solve-foot [role="group"] {
+  display: flex;
+}
+.cm-solve-foot [role="group"] button + button {
+  border-left: 0;
+}
+.cm-solve-foot button[aria-pressed="true"],
+.cm-fix button[aria-pressed="true"] {
+  background: var(--picked);
+  border-color: transparent;
+}
+
+/* The lcd font leaves 0.131em blank above its digits and 0.154em below, so the margins are what the
+   eye sees. A longer time is smaller but takes the same height: the buttons stay under the pointer. */
+.cm-solve-page {
+  display: flow-root;
+  max-width: 29rem;
+  margin: 0 auto;
+  padding-bottom: 2.25rem;
+}
+.cm-solve-time {
+  --size: 7.75rem;
+  --spare: calc((7.75rem - var(--size)) * 0.3575);
+  margin: calc(2.25rem + var(--spare) - 0.131em) 0 calc(2.25rem + var(--spare) - 0.154em);
+  font-family: lcd, "Schibsted Grotesk", sans-serif;
+  font-size: var(--size);
+  line-height: 1;
+  white-space: nowrap;
+}
+.cm-solve-time[data-long] {
+  --size: 5.1rem;
+}
+.cm-solve-time > span {
+  position: relative;
+}
+/* Only the digits are centred: DNF and the plus hang on either side without taking room. */
+.cm-solve-time .cm-plus,
+.cm-solve-time .cm-dnf {
+  display: inline-flex;
+  width: 0;
+}
+.cm-solve-time .cm-plus {
+  text-indent: 0.15em;
+}
+.cm-solve-time .cm-dnf {
+  justify-content: flex-end;
+  margin: 0 0.35em 0 -0.35em;
+  font-size: 0.3em;
+  vertical-align: 0.84em;
+}
+.cm-solve-page dl {
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr);
+  align-items: center;
+  gap: 0.4rem 1rem;
+  margin: 0;
+  text-align: left;
+}
+.cm-solve-page dt {
+  color: var(--muted);
+}
+.cm-solve-page dd {
+  margin: 0;
+}
+.cm-solve-page input[type="text"],
+.cm-solve-page textarea {
+  display: block;
+  width: 100%;
+  padding: 0.3rem 0.45rem;
+  font: inherit;
+  line-height: 1.35;
+  text-align: left;
+  color: var(--font);
+  background: var(--board);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  resize: none;
+}
+.cm-solve-date {
+  display: flex;
+  gap: 0.9rem;
+  white-space: nowrap;
+}
+.cm-solve-date span {
+  margin-right: auto;
+}
+.cm-solve-video {
+  display: flex;
+  gap: 0.4rem;
+}
+.cm-solve-video button {
+  padding: 0.15rem 0.6rem;
+}
+
+.cm-analysis {
+  display: flex;
+  flex-direction: column;
+  gap: var(--apart);
+  padding: 0.4rem 0 1.2rem;
+  text-align: left;
 }
 .cm-solve-player {
   display: block;
-  width: 100%;
-  max-height: 40vh;
+  align-self: center;
+  width: min(100%, 26rem, calc(var(--free) * 1.45));
+  aspect-ratio: 16 / 9;
   background: #000;
 }
-.cm-fix {
+.cm-analysis[data-bare] {
+  padding-block: 2.25rem;
+}
+.cm-start-note {
+  margin: 0;
+  text-align: center;
+  color: var(--muted);
+}
+.cm-pair {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
+  justify-content: center;
+  gap: 2.2rem;
+}
+.cm-player {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 15rem;
+}
+.cm-player-cube {
+  width: 100%;
+  cursor: pointer;
+}
+.cm-player-cube .cm-cube3d {
+  height: clamp(7.5rem, calc(var(--free) * 0.5), 15rem);
+}
+.cm-plays {
+  display: flex;
   gap: 0.4rem;
+  margin-top: 0.3rem;
 }
-.cm-fix-label {
-  margin-right: 0.4rem;
+.cm-plays button {
+  width: 4.8rem;
+  padding-inline: 0;
+}
+.cm-plays .cm-play {
+  display: grid;
+  place-items: center;
+  width: 2.4rem;
+}
+.cm-play svg {
+  width: 0.75rem;
+  fill: currentColor;
+}
+.cm-tps {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 0.25rem;
+  font-size: 0.85rem;
+  line-height: 1.2;
+}
+.cm-tps > div {
+  position: relative;
+}
+/* The speed the solve was done at, where the 8px handle's middle sits. */
+.cm-tps-real {
+  position: absolute;
+  top: 5px;
+  left: calc(4px + (100% - 8px) * var(--at));
+  width: 1px;
+  height: 8px;
+  margin-left: -0.5px;
+  background: var(--muted);
+}
+.cm-tps input {
+  position: relative;
+  display: block;
+  appearance: none;
+  width: 12.8rem;
+  height: 18px;
+  margin: 0;
+  background: none;
+  cursor: pointer;
+}
+.cm-tps input::-webkit-slider-runnable-track {
+  height: 2px;
+  background: var(--line);
+}
+.cm-tps input::-webkit-slider-thumb {
+  appearance: none;
+  width: 8px;
+  height: 16px;
+  margin-top: -7px;
+  background: var(--picked);
+}
+.cm-step {
+  width: 21rem;
+}
+.cm-step h3,
+.cm-lists h3 {
+  display: flex;
+  justify-content: space-between;
+  margin: 0 0 0.4rem;
+  font-size: 1.05rem;
+}
+.cm-step dl {
+  display: grid;
+  grid-template-columns: 6.4rem minmax(0, 1fr);
+  gap: 0.15rem 0.6rem;
+  margin: 0;
+  font-size: 0.95rem;
+}
+.cm-step dl + dl {
+  margin-top: 0.9rem;
+}
+.cm-step dt {
+  color: var(--muted);
+}
+.cm-step dd {
+  margin: 0;
+}
+.cm-speed-group {
+  display: flex;
+  flex-direction: column;
+  gap: 0.7rem;
+}
+.cm-fix,
+.cm-fix [role="group"] {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+.cm-fix [role="group"] span {
+  margin-right: 0.3rem;
   font-weight: 700;
-}
-.cm-graph-card,
-.cm-cube-panel,
-.cm-step-panel,
-.cm-list {
-  background: var(--board);
-  border: 1px solid var(--line);
-}
-.cm-graph-card {
-  padding: 0.6rem 0.9rem 0.4rem;
 }
 .cm-pace {
   display: flex;
-  gap: 2.2rem;
-  padding-bottom: 0.5rem;
-  margin-bottom: 0.5rem;
-  border-bottom: 1px solid var(--line);
-  font-size: 0.8em;
+  gap: 1.2rem;
+  margin-left: auto;
+  font-size: 0.9rem;
   color: var(--muted);
 }
-.cm-pace b {
-  display: block;
-  font-family: lcd, "Schibsted Grotesk", sans-serif;
-  font-weight: normal;
-  font-size: 2em;
-  color: var(--font);
+.cm-pace [role="note"] {
+  font-weight: 500;
+  color: #c62828;
 }
-.cm-graph-steps .cm-split-row {
-  height: 2.4rem;
-  font-size: 0.8rem;
+.cm-lists {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  align-items: start;
+  gap: 3.2rem;
 }
-.cm-graph-plot {
-  position: relative;
+.cm-lists h3 {
+  justify-content: flex-start;
+  gap: 0.6rem;
+  font-size: 1rem;
 }
-.cm-graph svg {
-  display: block;
-  width: 100%;
-  height: auto;
-  cursor: pointer;
-}
-.cm-graph svg:focus {
-  outline: none;
-}
-.cm-graph svg:focus-visible {
-  outline: 2px solid var(--link);
-}
-.cm-graph line,
-.cm-graph path {
-  vector-effect: non-scaling-stroke;
-}
-.cm-graph text {
-  font:
-    11px "Schibsted Grotesk",
-    sans-serif;
-  fill: var(--ink-2);
-}
-.cm-graph-picked {
-  fill: color-mix(in srgb, var(--font) 10%, transparent);
-}
-.cm-grid line {
-  stroke: var(--line);
-  stroke-width: 1;
-}
-.cm-graph-edge {
-  stroke: color-mix(in srgb, var(--font) 45%, transparent);
-  stroke-width: 2;
-}
-.cm-graph-average {
-  stroke: var(--link);
-  stroke-width: 1;
-  stroke-dasharray: 4 4;
-}
-.cm-graph-pause {
-  fill: var(--link);
-  fill-opacity: 0.6;
-}
-.cm-speed {
-  fill: none;
-  stroke: var(--font);
-  stroke-width: 2;
-  stroke-linejoin: round;
-  stroke-linecap: round;
-}
-.cm-move {
-  stroke: var(--ink-2);
-  stroke-width: 1;
-}
-.cm-rotation {
-  stroke-opacity: 0.4;
-}
-.cm-crosshair {
-  stroke: var(--ink-2);
-  stroke-width: 1;
-}
-.cm-playhead {
-  stroke: var(--link);
-  stroke-width: 2;
-}
-.cm-graph-tip {
-  position: absolute;
-  top: 0;
-  transform: translateX(-50%);
-  padding: 0.15rem 0.4rem;
-  font:
-    0.8rem "Schibsted Grotesk",
-    sans-serif;
-  white-space: nowrap;
-  pointer-events: none;
-  background: var(--field);
-  border: 0.1rem solid var(--line);
-  border-radius: 0;
-}
-.cm-graph-note {
-  margin: 0.2rem 0 0;
-  font-size: 0.75rem;
+.cm-lists h3 span + span {
+  font-weight: 400;
   color: var(--muted);
-  text-align: right;
 }
-.cm-panels {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
+.cm-lists ol {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  font-size: 0.88rem;
 }
-.cm-cube-panel {
-  flex: 0 0 16rem;
-  display: flex;
-  flex-direction: column;
+.cm-lists section:first-child ol {
+  columns: 2;
+  column-gap: 1.2rem;
 }
-.cm-cube-panel .cm-cube3d {
+.cm-lists li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  padding: 0.05rem 0;
+  break-inside: avoid;
+}
+.cm-lists section:first-child li {
+  grid-template-columns: 2.8rem minmax(0, 1fr);
+}
+.cm-lists p {
+  margin: 0;
+  font-size: 0.88rem;
+  color: var(--muted);
+}
+
+/* ---------- 3D cube ---------- */
+.cm-cube3d > * {
   width: 100%;
-  height: 15rem;
-}
-.cm-cube-plays {
-  display: flex;
-  border-top: 1px solid var(--line);
-  border-bottom: 1px solid var(--line);
-}
-.cm-cube-plays button {
-  flex: 1 1 auto;
-  border: 0;
-  padding: 0.5rem 0.4rem;
-  white-space: nowrap;
-}
-.cm-cube-plays button + button {
-  border-left: 1px solid var(--line);
-}
-.cm-cube-hide {
-  align-self: center;
-  margin: 0.5rem;
+  height: 100%;
 }
 .cm-net .cm-cube3d {
   width: 100%;
   height: 100%;
   min-height: 12rem;
-}
-.cm-cube3d > * {
-  width: 100%;
-  height: 100%;
-}
-.cm-step-panel {
-  flex: 1 1 20rem;
-  display: flex;
-  flex-direction: column;
-  gap: 0.6rem;
-  padding: 0.8rem 1rem;
-}
-.cm-step-panel h3,
-.cm-list h3 {
-  display: flex;
-  justify-content: space-between;
-  gap: 1rem;
-  margin: 0;
-}
-.cm-step-panel h3 {
-  font-size: 1.1em;
-}
-.cm-step-panel dl {
-  display: grid;
-  grid-template-columns: 6rem minmax(0, 1fr);
-  gap: 0.25rem 0.8rem;
-  margin: 0;
-  font-size: 0.9em;
-}
-.cm-step-panel dt {
-  color: var(--muted);
-}
-.cm-step-panel dd {
-  margin: 0;
-}
-.cm-step-panel .cm-step-moves {
-  padding-top: 0.6rem;
-  border-top: 1px solid var(--line);
-}
-.cm-step-panel .cm-step-moves dt {
-  color: var(--font);
-  font-weight: 700;
-}
-.cm-step-panel p {
-  margin: 0;
-  font-size: 0.9em;
-}
-.cm-step-panel .cm-step-average {
-  color: var(--muted);
-}
-.cm-lists {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 1rem;
-  margin-bottom: 0.4rem;
-}
-.cm-list {
-  flex: 1 1 18rem;
-  padding: 0.7rem 1rem;
-  scroll-margin: 0.5rem;
-}
-.cm-list h3 {
-  margin-bottom: 0.4rem;
-  font-size: 1em;
-}
-.cm-list ol {
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  font-size: 0.85em;
-}
-.cm-list li {
-  display: grid;
-  grid-template-columns: 5.5rem minmax(0, 1fr);
-  gap: 0.6rem;
-  padding: 0.1rem 0;
-}
-.cm-list p {
-  margin: 0;
-  font-size: 0.85em;
-  color: var(--muted);
 }
 
 .cm-failure {

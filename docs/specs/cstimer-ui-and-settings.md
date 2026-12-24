@@ -45,15 +45,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 **Popups.**
 
 - Clicking any value in current vs best opens cstimer's "Current Round Statistics" popup. It holds read-only, pre-selected text of those solves, with OK, Export CSV and Copy.
-- Clicking a solve row opens cstimer's solve popup:
-  - the title "Solves No. N" and the time;
-  - a copy icon, then OK | +2 | DNF, then the X that deletes the solve;
-  - a comment box, the scramble and the date;
-  - the buttons OK, 1-solve stat. and Retry scramble.
-- The solve popup has three sizes:
-  - a solve timed without the camera keeps cstimer's small popup;
-  - a solve with turns or steps to show opens at full size, with the analysis described in `analysis-screen.md`;
-  - a solve with only a failure message or a saved video opens in a compact, centred popup that fits its content. The reason and the advice sit in one centred box. A saved video sits beside the solve's details, above that box, with Download video and Hide video under it.
+- Clicking a solve row opens the solve window, described in `analysis-screen.md`. Stories 62 to 77 below are the first version; where they differ, `analysis-screen.md` holds.
 
 ## User Stories
 
@@ -272,7 +264,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 - **Timer size.**
   - "Timer size (1~100)" sets the digit height; 20 is the default and gives about the current size on a typical window.
   - Whatever the size, the time stays centred between the left column and the net, with equal gaps.
-  - If a size would make the time wider than that gap, it shrinks to fit.
+  - If a size would make the time wider than that gap, it shrinks to fit. It also shrinks in a short window, so the last solve's strip fits under it ([last-solve-strip.md](last-solve-strip.md)).
 - **Stats take trimming as a parameter.** `computeStats` takes the trimming settings, still defaulting to the WCA 5%, so mo3/ao5/ao12/ao100, best values and the per-row values all follow the settings. "Auto" on the worse side means "same as the better side".
 - **Solves gain an optional comment.**
   - The `Solve` shape gets an optional `comment` string. Older saved solves without one load as having none.
@@ -324,9 +316,16 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
   - The left column is fixed at about cstimer's width, about 240 px instead of 290 px. I read "the right column should be narrower" as meaning this stats and solve-list column, since that's the narrow one in the screenshot.
   - The time is centred in the box between that column's right edge and the cube net panel's left edge.
   - The comparison label is positioned outside the time's box, so it doesn't move the centre.
-  - The average lines are centred under the time and comparison together.
+  - The ao5 and ao12 sit close under the time, centred on it, as one block: names in the text font in one column, times in the lcd font in another, so the digits line up.
+  - The lcd font has no letters and no plus, so those come from the text font, which looks far larger at the same size. The "+" of a +2 is about a third of the digits' size and hangs beside them, so the digits stay centred. "DNF" is under half the digits' height. The same holds for the "+2" and "DNF" of the inspection, and "DNF" in an average is made smaller to match its digits.
+  - A time of eight characters or more, such as 1:04.34+, is drawn smaller, so its comparison stays clear of the camera.
+- **Notices.**
+  - Every notice is a small box at the top right, in the empty corner above the camera, newest first. They never cover the scramble or the time, and never move the layout. Each has a × that closes it, and screen readers read each one out when it appears.
+  - At most three show at once. A fourth pushes the oldest out for good.
+  - A notice about times, changes or videos that were not saved, or that may be lost, is not pushed out. It keeps its place ahead of the others until it is closed. If there are more than three of these, the rest wait and appear as places open up.
+  - They are hidden while the screen is cleared for timing, and come back after.
   - The ☰ icon sits in the top-left corner, over the left column.
-  - The scramble is centred vertically in the bar.
+  - The scramble is centred vertically in the bar. A quarter of a letter's height is added between moves. The longest scrambles, 21 moves, still fit on one line in a window 1366 px wide.
 - **Settings not shown, because they don't apply to a single-session 3x3 timer or need things this app doesn't have:**
   - **Global:** Language, Show advertisements, Auto export (it needs a cstimer account), Import non-latest data, hint messages in logo.
   - **Display:** UI design, UI style, the three panel display styles, and background image and opacity.
@@ -345,7 +344,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
   1. **The App, rendered with injected dependencies (existing seam).** It covers:
      - the menu, the settings dialog and every working setting's visible effect;
      - saved settings and the old-key migration;
-     - the solve popup (all controls, comment saving, the "1-solve stat." button, Retry);
+     - the solve window (all controls, comment saving, Retry);
      - the round statistics popup (opens from each current/best value, OK/Copy/Export CSV);
      - search, sort, row clicks in every timer phase, and keys never leaking from open dialogs.
 

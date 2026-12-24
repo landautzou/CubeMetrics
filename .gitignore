@@ -10,3 +10,4 @@ clips/
 *.webm
 __pycache__/
 public/models/
+jperm.json

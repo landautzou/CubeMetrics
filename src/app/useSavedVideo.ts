@@ -8,6 +8,7 @@ import type { PopupVideo } from "../viz/SolvePopup";
 import type { StorageInfo } from "../viz/OptionDialog";
 import type { CaptureProblem, CaptureSource, useCapture } from "./useCapture";
 import { useFootage } from "./useFootage";
+import type { Notify } from "./useNotices";
 
 const GB = 1_000_000_000;
 const NOT_PERSISTENT =
@@ -46,7 +47,7 @@ export function useSavedVideo(options: {
   solves: SavedSolve[];
   findSolve: (id: number) => SavedSolve | null;
   changeSolve: (id: number, update: (solve: SavedSolve) => SavedSolve) => void;
-  notify: (text: string) => void;
+  notify: Notify;
 }) {
   const { deps, store, camera, capGb, solves, findSolve, changeSolve, notify } = options;
   const { capture } = camera;
@@ -81,7 +82,7 @@ export function useSavedVideo(options: {
     void checkPersistence(store, deps.storage).then(({ granted, firstAsk }) => {
       if (!live) return;
       setPersistence(granted ? "granted" : "not granted");
-      if (!granted && firstAsk) notify(NOT_PERSISTENT);
+      if (!granted && firstAsk) notify(NOT_PERSISTENT, { keep: true });
     });
     return () => {
       live = false;
@@ -99,7 +100,8 @@ export function useSavedVideo(options: {
     if (capture.status !== "accepted" && capture.status !== "rejected") return;
     attach.current = null;
     if (capture.status === "accepted") offer(solveId, file, `${file.name} for solve No. ${number}`);
-    else notify(`${file.name} was not saved to solve No. ${number}: ${frameRateRefusal(capture.problem)}`);
+    else
+      notify(`${file.name} was not saved to solve No. ${number}: ${frameRateRefusal(capture.problem)}`, { keep: true });
     if (target.cameraWasOn) camera.camera();
   }, [capture, camera, offer, notify]);
 
@@ -111,7 +113,7 @@ export function useSavedVideo(options: {
       footage.saving(true);
       void keep(shown.solveId, shown.video).then((result) => {
         if (result.ok) return footage.discard();
-        notify(result.message);
+        notify(result.message, { keep: true });
         footage.saving(false);
       });
     },
