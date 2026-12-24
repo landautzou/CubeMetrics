@@ -397,7 +397,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           settings.showAvg
             ? (["ao5", "ao12"] as const)
                 .filter((k) => stats.current[k] !== null)
-                .map((k) => ({ kind: k, text: `${k}: ${formatAverage(stats.current[k], format)}` }))
+                .map((k) => ({ kind: k, time: formatAverage(stats.current[k], format) }))
             : []
         }
         inspectionIcon={settings.useIns !== "n" && settings.showIns}

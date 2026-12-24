@@ -8,7 +8,7 @@ After a solve, the analysis was only in the solve window, two clicks away. Its g
 
 ## What the owner sees
 
-When the last solve has been analysed and the timer is idle, a strip sits under the time, as wide as the space between the solve list and the net:
+When the last solve has been analysed and the timer is idle, a strip sits under the time, centred, four fifths as wide as the space between the solve list and the net:
 
 ```
  Cross    Pair 1    Pair 2    Pair 3  | Pair 4  |  OLL      PLL
