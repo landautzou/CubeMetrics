@@ -27,6 +27,9 @@ const SOLVE_READINGS = simulateReadings({
 const blindFrom = (readings: Reading[], from: number): Reading[] =>
   readings.map((r) => (r.at < from ? r : { ...r, present: new Float32Array(6) }));
 
+const covered = (readings: Reading[], from: number, to: number): Reading[] =>
+  readings.map((r) => (r.at < from || r.at >= to ? r : { ...r, present: new Float32Array(6) }));
+
 describe("findTurns", () => {
   it("joins both ends of a simulated solve that ends solved", () => {
     const found = findTurns(SOLVE_READINGS, SOLVE_SCRAMBLE, { expectSolved: true });
@@ -81,6 +84,37 @@ describe("findTurns", () => {
     expect(found.outcome.kind).toBe("partial");
     expect(found.outcome.kind === "partial" && Math.abs(found.outcome.until - 9000)).toBeLessThanOrEqual(1000);
     expect(found.turns.filter((t) => t.at > 9000)).toEqual([]);
+  });
+
+  it.each([true, false])(
+    "carries on after a second with the cube covered, and says when it was not seen (ends solved: %s)",
+    (expectSolved) => {
+      const found = findTurns(covered(SOLVE_READINGS, 9000, 10_000), SOLVE_SCRAMBLE, { expectSolved });
+      expect(found.outcome).toEqual({ kind: "full" });
+      expect(turnErrors(found.turns, SOLVE_TURNS)).toBe(0);
+      expect(found.gaps).toHaveLength(1);
+      expect(Math.abs(found.gaps![0]!.from - 9000)).toBeLessThanOrEqual(500);
+      expect(Math.abs(found.gaps![0]!.to - 10_000)).toBeLessThanOrEqual(500);
+    },
+  );
+
+  it("names every stretch it did not see", () => {
+    const twice = covered(covered(SOLVE_READINGS, 5000, 6000), 12_000, 13_000);
+    const found = findTurns(twice, SOLVE_SCRAMBLE, { expectSolved: false });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(found.gaps).toHaveLength(2);
+  });
+
+  it("stops at the last stretch it did not see when what follows does not fit", () => {
+    const lost = blindFrom(covered(SOLVE_READINGS, 5000, 6000), 12_000);
+    const found = findTurns(lost, SOLVE_SCRAMBLE, { expectSolved: false });
+    expect(found.outcome.kind).toBe("partial");
+    expect(found.outcome.kind === "partial" && Math.abs(found.outcome.until - 12_000)).toBeLessThanOrEqual(1000);
+    expect(found.gaps).toHaveLength(1);
+  });
+
+  it("names no gap in a solve seen all the way through", () => {
+    expect(findTurns(SOLVE_READINGS, SOLVE_SCRAMBLE, { expectSolved: true }).gaps).toBeUndefined();
   });
 
   it("searches wider when the first search does not recover the whole solve", () => {
@@ -158,9 +192,9 @@ describe("a fast burst of turns", () => {
 describe("streamTurns", () => {
   it("takes a solve one reading at a time and finds the same turns as the whole clip", () => {
     const clip = unpackClip(solve3at60);
-    const stream = streamTurns(clip.scramble, { expectSolved: true });
+    const stream = streamTurns(clip.scramble);
     for (const reading of clip.readings) stream.push(reading);
-    const streamed = stream.finish();
+    const streamed = stream.finish({ ending: "solved" });
     expect(streamed).toEqual(findTurns(clip.readings, clip.scramble, { expectSolved: true }));
     expect(streamed.outcome).toEqual({ kind: "full" });
     expect(turnErrors(streamed.turns, solve3at60.turns as FaceTurn[])).toBe(0);
@@ -186,6 +220,56 @@ describe("streamTurns", () => {
     expect(found.outcome).toEqual({ kind: "full" });
     expect(turnErrors(found.turns, SOLVE_TURNS)).toBe(0);
   }, 60_000);
+});
+
+describe("finishing a solve by how it ended", () => {
+  const solve = (short: number) => {
+    const turns = SOLVE_TURNS.slice(0, SOLVE_TURNS.length - short);
+    const readings = simulateReadings({
+      start: recentre(scrambleToFacelets(SOLVE_SCRAMBLE)),
+      turns,
+      end: turns.at(-1)!.at + 200,
+      fps: 30,
+      wrong: 0.05,
+      hidden: 0.1,
+      seed: 4,
+    });
+    const stream = streamTurns(SOLVE_SCRAMBLE, { anyStart: true, settings: { ...SETTINGS, beam: 200 } });
+    const began = performance.now();
+    for (const reading of readings) stream.push(reading);
+    return { turns, stream, searchedFor: performance.now() - began };
+  };
+
+  it.each([
+    ["+2", 1],
+    ["DNF", 5],
+  ] as const)("keeps every turn of a %s, in less time than one more search would take", (ending, short) => {
+    const { turns, stream, searchedFor } = solve(short);
+    const began = performance.now();
+    const found = stream.finish({ ending });
+    expect(performance.now() - began).toBeLessThan(searchedFor);
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(found.turns, turns)).toBe(0);
+  });
+
+  it.each([
+    ["one turn short of solved", 1],
+    ["five turns short of solved", 5],
+  ])("keeps every turn of a solve left %s when the ending is unsure", (_, short) => {
+    const { turns, stream } = solve(short);
+    const found = stream.finish({ ending: "unsure" });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(found.turns, turns)).toBe(0);
+  });
+
+  it("still recovers a hard solve from solved when the ending is unsure", () => {
+    const clip = unpackClip(solve9);
+    const stream = streamTurns(clip.scramble);
+    for (const reading of clip.readings) stream.push(reading);
+    const found = stream.finish({ ending: "unsure" });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(found.turns).toEqual(stream.finish({ ending: "solved" }).turns);
+  }, 120_000);
 });
 
 describe("reconstructSolve", () => {

@@ -110,7 +110,7 @@ Built on 2026-12-23. When the timer stops, the app compares the cube on camera w
 
 - **One turn from solved, half turns included:** the solve becomes a +2.
 - **More than one turn:** the solve becomes a DNF.
-- **Unsure:** the time is left alone. The check is unsure when the picture is unclear, or when the picture and the tracked turns disagree.
+- **Unsure:** the time is left alone, and one line says "Couldn't tell if this was solved". The check is unsure when the picture is unclear, or when the picture and the tracked turns disagree.
 - A notice says what changed. The owner can change the penalty back in the solve's window. A penalty the owner has already changed is never overwritten.
 - A solve that already has a +2 from inspection keeps one +2, because the app cannot store a +4. The notice says so.
 
@@ -125,6 +125,10 @@ The rule is `judgeEnding` in `src/tracking/ending.ts`. It uses frames from 50 ms
 | 400 ms                   | 17 of 17 correct | 17 of 17 correct     | 17 of 17 correct     |
 
 These solves were also used to train the cube reader, so new solves may do worse.
+
+**Measured on eight filmed endings (2026-12-23, Windows Camera app).** The stop is the frame where the hand reaches the spacebar. Two solved cubes read as solved, three +2s as +2, and a stop after F2L as a DNF. Two DNFs stay unsure: one where the tracked turns were lost, and one stopped halfway through a middle-slice turn.
+
+The picture had to favour an ending by 1.5 a frame. Real +2s favour theirs by only 1.0 to 5, so a +2 now needs 0.75 when the tracked turns end on the same state. On 17 solved cubes at 404 stop times, no state one turn from solved came closer than 3.4 behind solved. A DNF still needs 1.5. The new figure was chosen after seeing filmed solves 3 and 5.
 
 - [ ] Live: film 3 solves stopped one turn short and 3 stopped several turns short. Each gets the right penalty or none.
 - [ ] Live: 20 ordinary solves get no penalty.

@@ -1,6 +1,8 @@
 import { FACE_ORDER, parseMoves, type Face } from "../cube/moves";
 import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
 import type { CaseKey, StepRecord } from "../tracking/cases";
+import type { Ending } from "../tracking/ending";
+import type { Gap } from "../tracking/reconstruct";
 import type { StepName } from "../tracking/steps";
 
 export type Store = Pick<Storage, "getItem" | "setItem" | "removeItem">;
@@ -42,6 +44,8 @@ export interface AnalysisRecord {
   colour: Face | null;
   hold: string[];
   start?: string;
+  ending?: Ending;
+  gaps?: Gap[];
   reason: string | null;
   read: ReadStats | null;
   moves: MoveEvent[];
@@ -67,6 +71,8 @@ const OUTCOMES: Record<AnalysisRecord["outcome"], true> = {
   none: true,
 };
 
+const ENDINGS: Record<Ending, true> = { solved: true, "+2": true, DNF: true, unsure: true };
+
 type Fields = Record<string, unknown>;
 export const isId = (value: unknown): value is number => Number.isSafeInteger(value) && (value as number) > 0;
 const isFields = (value: unknown): value is Fields => typeof value === "object" && value !== null;
@@ -88,6 +94,11 @@ function parseStep(value: unknown): StepRecord | null {
 function parseMove(value: unknown): MoveEvent | null {
   if (!isFields(value) || typeof value.move !== "string" || !isTime(value.at)) return null;
   return { move: value.move, at: value.at };
+}
+
+function parseGap(value: unknown): Gap | null {
+  if (!isFields(value) || !isTime(value.from) || !isTime(value.to)) return null;
+  return { from: value.from, to: value.to };
 }
 
 const isRotation = (value: unknown): value is string => typeof value === "string" && /^[xyz]['2]?$/.test(value);
@@ -124,7 +135,7 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
   if (!isFields(value)) return null;
   const { id, solveStart, inspectionStart, ms, penalty } = value;
   const { videoStart = null, outcome = "none", colour = null, steps = [], hold = [], reason = null } = value;
-  const { start } = value;
+  const { start, ending } = value;
   const read = parseRead(value.read ?? null);
   if (!isId(id) || !isTime(solveStart) || !isTimeOrNull(inspectionStart) || !isTime(ms) || !isTimeOrNull(videoStart))
     return null;
@@ -132,9 +143,11 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
     return null;
   const parsedMoves = parseAll(value.moves, parseMove);
   const parsedSteps = parseAll(steps, parseStep);
-  if (parsedMoves === null || parsedSteps === null) return null;
+  const parsedGaps = value.gaps === undefined ? undefined : parseAll(value.gaps, parseGap);
+  if (parsedMoves === null || parsedSteps === null || parsedGaps === null) return null;
   if (!Array.isArray(hold) || !hold.every(isRotation)) return null;
   if (start !== undefined && !isAlgorithm(start)) return null;
+  if (ending !== undefined && !isKey(ENDINGS, ending)) return null;
   if (read === undefined || !(reason === null || typeof reason === "string")) return null;
   return {
     id,
@@ -147,6 +160,8 @@ export function parseAnalysis(value: unknown): AnalysisRecord | null {
     colour,
     hold: [...hold],
     ...(start === undefined ? {} : { start }),
+    ...(ending === undefined ? {} : { ending }),
+    ...(parsedGaps === undefined ? {} : { gaps: parsedGaps }),
     reason,
     read,
     moves: parsedMoves,

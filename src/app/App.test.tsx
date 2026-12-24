@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
-import type { AnalysisPlatform, Platform } from "../platform/browser";
+import type { AnalysisPlatform, Platform, Recording } from "../platform/browser";
 import type { FromSearch } from "../analysis/protocol";
 import type { FromReader } from "../reading/protocol";
 import { CAMERA } from "../tracking/naming";
@@ -1121,6 +1121,22 @@ describe("camera panel", () => {
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === "1")!);
     const popup = screen.getByRole("dialog", { name: "Solves No. 1" });
     await act(async () => {});
+    const seen = {
+      at: 1_000,
+      present: new Float32Array(6),
+      stickers: new Float32Array(378),
+      pose: new Float32Array(9),
+    };
+    act(() =>
+      heard.reader({
+        type: "readings",
+        readings: [seen],
+        boxes: [null],
+        size: { width: 1280, height: 720 },
+        lag: 0,
+        gpuMs: 0,
+      }),
+    );
     act(() => heard.reader({ type: "finished" }));
     return { ...ready, heard, popup };
   }
@@ -1201,14 +1217,22 @@ describe("camera panel", () => {
     expect((await deps.solveStore.load())[0]!.penalty).toBe(ending);
   });
 
-  it("leaves the time alone when the cube was solved, the camera was unsure, or the penalty was already changed", async () => {
+  it("leaves the time alone and says so in one line when the camera could not tell how the solve ended", async () => {
+    const { deps, heard, popup } = await analysedSolve();
+    act(() => heard.search({ type: "ending", ending: "unsure" }));
+    expect(screen.getByRole("alert")).toHaveTextContent("Couldn't tell if this was solved");
+    expect(within(popup).getByRole("button", { name: "OK", pressed: true })).toBeInTheDocument();
+    expect((await deps.solveStore.load())[0]!.penalty).toBe("OK");
+  });
+
+  it("leaves the time alone when the cube was solved or the penalty was already changed", async () => {
     const { heard, popup } = await analysedSolve();
     const pressed = (name: string) => within(popup).getByRole("button", { name, pressed: true });
     act(() => heard.search({ type: "ending", ending: "solved" }));
-    act(() => heard.search({ type: "ending", ending: "unsure" }));
     expect(pressed("OK")).toBeInTheDocument();
     fireEvent.click(within(popup).getByRole("button", { name: "+2" }));
     act(() => heard.search({ type: "ending", ending: "DNF" }));
+    act(() => heard.search({ type: "ending", ending: "unsure" }));
     expect(pressed("+2")).toBeInTheDocument();
     expect(screen.queryByRole("alert")).toBeNull();
   });
@@ -1749,6 +1773,86 @@ describe("saved video", () => {
     ).toBeInTheDocument();
     expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
   });
+
+  const takes = () => {
+    const made: { stop: Recording["stop"]; cancel: Recording["cancel"] }[] = [];
+    const record = vi.fn<Platform["record"]>(() => {
+      const size = (made.length + 1) * 1_000_000;
+      const take = {
+        stop: vi.fn<Recording["stop"]>(async () => footageOf(size)),
+        cancel: vi.fn<Recording["cancel"]>(),
+      };
+      made.push(take);
+      return take;
+    });
+    return { made, record };
+  };
+  const inTime = async (
+    run: (app: Awaited<ReturnType<typeof setup>>, made: ReturnType<typeof takes>["made"]) => Promise<void>,
+  ) => {
+    const { made, record } = takes();
+    const app = await setup({ ...camera(fakeStream().stream), record });
+    await screen.findByText("R U R' U'");
+    await acceptWebcam();
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    try {
+      await run(app, made);
+    } finally {
+      vi.useRealTimers();
+    }
+  };
+  const later = (ms: number) => act(async () => void vi.advanceTimersByTime(ms));
+
+  it("records half a second past the stop, so the video shows how the solve ended, without holding up the time", () =>
+    inTime(async ({ solve }, made) => {
+      solve(1_000, 9_000);
+      expect(listRows()).toHaveLength(1);
+      expect(screen.getByTestId("time")).toHaveTextContent("9.00");
+      await later(450);
+      expect(made[0]!.stop).not.toHaveBeenCalled();
+      expect(choice()).toBeNull();
+      await later(100);
+      expect(made[0]!.stop).toHaveBeenCalledTimes(1);
+      expect(choice()).toHaveTextContent("Keep this solve's video (1.0 MB)?");
+    }));
+
+  it("records the next solve in full when it is started within that half second, and offers only its own video", () =>
+    inTime(async ({ solve, deps }, made) => {
+      solve(1_000, 9_000);
+      await later(200);
+      solve(10_300, 8_000);
+      expect(made).toHaveLength(2);
+      expect(made[0]!.cancel).toHaveBeenCalledTimes(1);
+      expect(made[1]!.cancel).not.toHaveBeenCalled();
+      await later(600);
+      expect(made[0]!.stop).not.toHaveBeenCalled();
+      expect(choice()).toHaveTextContent("Keep this solve's video (2.0 MB)?");
+      fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
+      await later(50);
+      expect((await deps.solveStore.loadVideo("solve-2"))?.size).toBe(2_000_000);
+      expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
+    }));
+
+  it("still offers the last solve's video when the next start, made within that half second, is a false one", () =>
+    inTime(async ({ solve, key }, made) => {
+      solve(1_000, 9_000);
+      await later(200);
+      key("keyDown", 10_300);
+      await later(400);
+      key("keyUp", 10_350);
+      expect(made[0]!.cancel).not.toHaveBeenCalled();
+      expect(made[1]!.cancel).toHaveBeenCalledTimes(1);
+      expect(choice()).toHaveTextContent("Keep this solve's video (1.0 MB)?");
+    }));
+
+  it("drops the video of a solve deleted within that half second", () =>
+    inTime(async ({ solve }, made) => {
+      solve(1_000, 9_000);
+      fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
+      await later(600);
+      expect(made[0]!.cancel).toHaveBeenCalledTimes(1);
+      expect(choice()).toBeNull();
+    }));
 
   it("stops recording a start that was cancelled", async () => {
     const { stream } = fakeStream();

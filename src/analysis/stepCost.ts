@@ -38,7 +38,7 @@ export interface Pace {
   perSecond: number;
 }
 
-type Timed = Pick<AnalysisRecord, "moves" | "steps">;
+type Timed = Pick<AnalysisRecord, "moves" | "steps" | "gaps">;
 
 const isRotation = (move: string) => /^[xyz]/.test(move);
 
@@ -116,26 +116,47 @@ export function costliest(costs: readonly StepCost[]): number | null {
   return best?.index ?? null;
 }
 
+function outside(from: number, to: number, gaps: AnalysisRecord["gaps"] = []): { from: number; to: number }[] {
+  const left: { from: number; to: number }[] = [];
+  let at = from;
+  for (const gap of gaps) {
+    if (gap.to <= at || gap.from >= to) continue;
+    if (gap.from > at) left.push({ from: at, to: gap.from });
+    at = gap.to;
+  }
+  if (to > at) left.push({ from: at, to });
+  return left;
+}
+
 export function pauses(record: Timed): Pause[] {
   const found: Pause[] = [];
   let last = 0;
   eventsByStep(record).forEach((events, step) => {
     const names = events.map((event) => event.move);
     events.forEach(({ move, at }, k) => {
-      const ms = at - last;
+      const still = outside(last, at, record.gaps).filter((part) => part.to - part.from >= PAUSE_MS);
       last = at;
-      if (ms < PAUSE_MS) return;
+      if (still.length === 0) return;
       const nth = names.slice(0, k + 1).filter((name) => name === move).length;
       const of = names.filter((name) => name === move).length;
-      found.push({ at: at - ms, ms, step, before: move, nth, of, startsStep: k === 0 });
+      for (const { from, to } of still)
+        found.push({ at: from, ms: to - from, step, before: move, nth, of, startsStep: k === 0 });
     });
   });
   return found;
 }
 
+export const isSeen = (at: number, gaps: AnalysisRecord["gaps"] = []) =>
+  !gaps.some(({ from, to }) => at >= from && at <= to);
+
+export const turnsSeen = ({ moves, gaps }: Timed): number[] =>
+  moves.filter(({ move, at }) => !isRotation(move) && isSeen(at, gaps)).map((event) => event.at);
+
 export function pace(record: Timed): Pace {
   const { moves, steps } = record;
   const turns = turnCount(moves.map((event) => event.move));
-  const span = steps.length > 0 ? steps.at(-1)!.end - steps[0]!.start : 0;
-  return { turns, rotations: moves.length - turns, perSecond: span > 0 ? (turns / span) * 1000 : 0 };
+  const seen = steps.length > 0 ? outside(steps[0]!.start, steps.at(-1)!.end, record.gaps) : [];
+  const span = seen.reduce((sum, { from, to }) => sum + to - from, 0);
+  const perSecond = span > 0 ? (turnsSeen(record).length / span) * 1000 : 0;
+  return { turns, rotations: moves.length - turns, perSecond };
 }

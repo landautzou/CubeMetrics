@@ -4,6 +4,7 @@ import { simulateReadings, turnsByCentre } from "./simulate";
 import { tidyTurns, type FaceTurn } from "./search";
 import { scrambleToFacelets } from "../cube/cube";
 import { invertMoves, parseMoves, recentre } from "../cube/moves";
+import filmed from "../fixtures/readings/endings.json";
 import solve3at60 from "../fixtures/readings/solve-3-60.json";
 
 const SOLUTION = "R U R' U R U2 R' F R";
@@ -43,6 +44,42 @@ describe("how a solve ended", () => {
     const early = waits.slice(0, -1).map((stop) => judgeEnding(readings, stop, scramble, turns));
     expect(early).toContain("DNF");
     expect(early.filter((ending) => ending === "solved" || ending === "+2")).toEqual([]);
+  });
+
+  describe("on filmed endings", () => {
+    const endings = filmed.map(({ ending, stop, turns, clip }) => ({
+      ending,
+      name: clip.name,
+      judged: judgeEnding(unpackClip(clip).readings, stop, clip.scramble, turns as FaceTurn[]),
+    }));
+
+    it("tells a solved cube, a +2 and a DNF apart", () => {
+      expect(endings.filter(({ judged }) => judged !== "unsure").map(({ name, judged }) => [name, judged])).toEqual([
+        ["ending-1", "solved"],
+        ["ending-2", "solved"],
+        ["ending-3", "+2"],
+        ["ending-4", "+2"],
+        ["ending-5", "+2"],
+        ["ending-8", "DNF"],
+      ]);
+    });
+
+    it("is never wrong, only unsure, when the track was lost or a turn was half made", () => {
+      expect(endings.filter(({ ending, judged }) => judged !== ending && judged !== "unsure")).toEqual([]);
+    });
+
+    it("gives a solved cube no +2 whatever one turn the tracking wrongly ends on", () => {
+      const turns = ["U", "R", "F", "D", "L", "B"].flatMap((face) =>
+        [1, 2, 3].map((quarters) => ({ face, quarters, at: 0 })),
+      );
+      const judged = filmed
+        .filter(({ ending }) => ending === "solved")
+        .flatMap(({ stop, clip }) =>
+          turns.map((turn) => judgeEnding(unpackClip(clip).readings, stop, "", [turn as FaceTurn])),
+        );
+      expect(judged).toHaveLength(36);
+      expect(new Set(judged)).toEqual(new Set(["solved"]));
+    });
   });
 
   it("is unsure when the tracked turns disagree with the picture, so a lost track gives no penalty", () => {
