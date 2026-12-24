@@ -36,6 +36,9 @@ import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
 import { useAnalysis } from "./useAnalysis";
 import { penaltyFor } from "./endingPenalty";
+import { startedRight } from "../analysis/scrambleMatch";
+import { withScramble, withScrambleMark } from "./solveScramble";
+import { ScrambleNote } from "../viz/ScrambleNote";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
 import { Splits } from "../viz/Splits";
 
@@ -184,6 +187,8 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         ? camera.capture.source.stream
         : null,
     setupOpen: dialog?.type === "analysis",
+    scramble,
+    checkScramble: settings.scrCheck,
     notify,
     onFault: (fault) => {
       const solve = findSolve(fault.id);
@@ -192,22 +197,35 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       if (penalty !== solve.penalty) changeSolve(solve.id, (s) => ({ ...s, penalty }));
       if (text) notify(text);
     },
+    onAnalysed: (record) => {
+      const solve = findSolve(record.id);
+      const right = startedRight(record);
+      if (!solve || solve.firstScramble !== undefined || right === null || right !== (solve.wrongScramble === true))
+        return;
+      changeSolve(solve.id, (s) => withScrambleMark(s, !right));
+    },
   });
   const { finishFootage } = video;
-  const { stop: stopAnalysis } = analysis;
+  const { stop: stopAnalysis, startedFrom } = analysis;
   const onFinish = useCallback(
     (ms: number, penalty: Penalty, inspectionMs: number | null, stoppedAt: number) => {
       const finishedAt = deps.today().getTime();
-      const scramble = scrambleRef.current ?? "";
+      const { made, wrong } = startedFrom();
       const solve = addSolve(
-        { ms, penalty, scramble, date: Math.floor(finishedAt / 1000) },
+        {
+          ms,
+          penalty,
+          scramble: made ?? scrambleRef.current ?? "",
+          date: Math.floor(finishedAt / 1000),
+          ...(wrong ? { wrongScramble: true as const } : {}),
+        },
         { finishedAt, inspectionMs },
       );
       finishFootage(solve.id);
       stopAnalysis(solve, { finishedAt, inspectionMs, stoppedAt });
       newScramble();
     },
-    [addSolve, finishFootage, stopAnalysis, newScramble, deps],
+    [addSolve, finishFootage, stopAnalysis, startedFrom, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
   const { startFootage, cancelFootage, discardFootage } = video;
@@ -314,6 +332,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const vars = {
     "--timer-size": String(settings.timerSize),
   } as CSSProperties;
+  const scrambleNote = solving ? null : analysis.scrambleNote;
   const hide: CSSProperties | undefined = cleared ? { visibility: "hidden", opacity: 0 } : undefined;
 
   return (
@@ -321,10 +340,12 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       <Topbar
         scramble={scramble}
         settings={settings}
+        note={scrambleNote}
         style={hide}
         menuOpen={menu}
         onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))}
       />
+      {scrambleNote && <ScrambleNote note={scrambleNote} />}
       {menu && (
         <Menu
           cameraOn={cameraOn}
@@ -465,6 +486,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           {...(dialog.step === undefined ? {} : { opensOn: dialog.step })}
           onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
           onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}
+          onScramble={(scramble) => changeSolve(solves[dialog.index]!.id, (s) => withScramble(s, scramble))}
           onDelete={() => remove(dialog.index)}
           onCopy={copy}
           onOpenUrl={deps.openUrl}

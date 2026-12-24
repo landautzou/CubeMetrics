@@ -2,8 +2,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import type { AnalysisPlatform, Platform, Recording } from "../platform/browser";
-import type { FromSearch } from "../analysis/protocol";
+import type { FromSearch, ToSearch } from "../analysis/protocol";
+import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromReader } from "../reading/protocol";
+import type { ScrambleState } from "../tracking/follow";
 import { CAMERA } from "../tracking/naming";
 import { unpackClip } from "../tracking/readings";
 import solve2at60 from "../fixtures/readings/solve-2-60.json";
@@ -398,6 +400,7 @@ describe("menu", () => {
         stop: () => {},
       }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      startFollow: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
       setupFolder: async () => null,
@@ -613,7 +616,7 @@ describe("solve popup", () => {
     await twoSolves();
     const popup = openRow(1);
     expect(within(popup).getByTestId("popup-time")).toHaveTextContent("12.00");
-    expect(within(popup).getByDisplayValue("S1")).toHaveAttribute("readonly");
+    expect(within(popup).getByRole("textbox", { name: "Scramble" })).toHaveValue("S1");
     expect(within(popup).getByText(formatDate(1_797_484_800))).toBeInTheDocument();
     const penalty = within(popup).getByRole("group", { name: "Penalty" });
     fireEvent.click(within(penalty).getByRole("button", { name: "+2" }));
@@ -778,6 +781,7 @@ describe("solve analysis", () => {
       },
       startReader: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      startFollow: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
       setupFolder: async () => null,
@@ -1038,6 +1042,7 @@ describe("camera panel", () => {
         listen: (listener) => void (heard.search = listener),
         stop: () => {},
       }),
+      startFollow: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
       setupFolder: async () => null,
@@ -1079,7 +1084,7 @@ describe("camera panel", () => {
       }),
     );
     await waitFor(() => expect(live()).toBeNull());
-    expect(cube.at(-1)).toBe("stop");
+    await waitFor(() => expect(cube.at(-1)).toBe("stop"));
     expect(screen.getByTestId("cube-net")).toBeInTheDocument();
   });
 
@@ -1091,11 +1096,18 @@ describe("camera panel", () => {
   };
 
   function fakeAnalysis(kept: Record<string, string> = KIT, site: Record<string, string> = {}) {
-    const heard: { reader: (message: FromReader) => void; search: (message: FromSearch) => void } = {
+    const heard: {
+      reader: (message: FromReader) => void;
+      search: (message: FromSearch) => void;
+      follow: (message: FromFollow) => void;
+    } = {
       reader: () => {},
       search: () => {},
+      follow: () => {},
     };
     const posted: string[] = [];
+    const followed: ToFollow[] = [];
+    const searched: ToSearch[] = [];
     const written = new Map<string, Blob>();
     const frames: { seen: (frame: VideoFrame, at: number, arrivedAt: number) => void } = { seen: () => {} };
     const analysis: AnalysisPlatform = {
@@ -1112,8 +1124,16 @@ describe("camera panel", () => {
         stop: () => {},
       }),
       startSearch: () => ({
-        post: (message) => void posted.push(`search ${message.type}`),
+        post: (message) => {
+          posted.push(`search ${message.type}`);
+          searched.push(message);
+        },
         listen: (listener) => void (heard.search = listener),
+        stop: () => {},
+      }),
+      startFollow: () => ({
+        post: (message) => void followed.push(message),
+        listen: (listener) => void (heard.follow = listener),
         stop: () => {},
       }),
       watchFrames: (_, seen) => {
@@ -1121,8 +1141,211 @@ describe("camera panel", () => {
         return () => {};
       },
     };
-    return { analysis, heard, posted, written, frames };
+    return { analysis, heard, posted, searched, followed, written, frames };
   }
+
+  describe("scramble check", () => {
+    const wrong = (scramble: string): FromFollow => ({
+      type: "scramble",
+      scramble,
+      state: {
+        kind: "wrong",
+        slip: { number: 2, expected: "U", did: "U'", fix: ["U2"], next: 2, made: ["R", "U'"] },
+      },
+    });
+    const frameOf = () => ({ close: vi.fn<() => void>() }) as unknown as VideoFrame;
+    const alert = () => screen.queryByRole("alert");
+
+    async function scrambling(settings: { clearScreen?: boolean } = {}) {
+      const fake = fakeAnalysis();
+      const app = await setup(
+        { ...camera(fakeStream().stream), analysis: fake.analysis },
+        { [SETTINGS_KEY]: JSON.stringify(settings) },
+      );
+      await within(panel()).findByText(/Measuring frame rate/);
+      for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+      await waitFor(() => expect(fake.posted).toContain("reader start"));
+      act(() => fake.heard.reader({ type: "ready", adapter: "test" }));
+      return { ...fake, ...app };
+    }
+
+    it("reads the camera between solves and hands the readings to the scramble follower", async () => {
+      const { posted, followed, frames, heard } = await scrambling();
+      expect(followed).toContainEqual({ type: "start", scramble: "R U R' U'" });
+      act(() => frames.seen(frameOf(), 100, 100));
+      expect(posted.at(-1)).toBe("reader frame");
+      const reading = {
+        at: 100,
+        present: new Float32Array(6),
+        stickers: new Float32Array(378),
+        pose: new Float32Array(9),
+      };
+      const size = { width: 1280, height: 720 };
+      act(() => heard.reader({ type: "readings", readings: [reading], boxes: [null], size, lag: 0, gpuMs: 1 }));
+      expect(followed.at(-1)).toEqual({ type: "readings", readings: [reading] });
+    });
+
+    it("says which move went wrong and how to fix it, marks it in the scramble, and stops once it is fixed", async () => {
+      const { heard } = await scrambling();
+      act(() => heard.follow(wrong("R U R' U'")));
+      expect(alert()).toHaveTextContent(/^Move 2 was U', not U\. To fix: U2, then go on from move 3$/);
+      expect(screen.getByTestId("scramble")).toHaveTextContent(/^R U R' U'$/);
+      expect(screen.getByTestId("scramble").querySelector("mark")).toHaveTextContent(/^U$/);
+      act(() =>
+        heard.follow({ type: "scramble", scramble: "R U R' U'", state: { kind: "following", done: 2, total: 4 } }),
+      );
+      expect(alert()).toBeNull();
+    });
+
+    const SEEN = { hold: [], colour: null, steps: [], moves: [{ move: "U" as const, at: 500 }] };
+    const say = (heard: { follow: (message: FromFollow) => void }, state: ScrambleState) =>
+      act(() => heard.follow({ type: "scramble", scramble: "R U R' U'", state }));
+
+    it("keeps the warning when Enter is pressed", async () => {
+      const { heard, press } = await scrambling();
+      act(() => heard.follow(wrong("R U R' U'")));
+      press("Enter", 500, "Enter");
+      expect(alert()).toHaveTextContent("Move 2");
+    });
+
+    it("saves and analyses a solve started on a wrong scramble from the moves really made", async () => {
+      const { heard, searched, solve, deps } = await scrambling();
+      act(() => heard.follow(wrong("R U R' U'")));
+      solve(1_000, 9_000);
+      expect(searched).toContainEqual(expect.objectContaining({ type: "start", scramble: "R U'" }));
+      await screen.findByText("F2 D L'");
+      expect(alert()).toBeNull();
+      const [saved] = await deps.solveStore.load();
+      expect(saved).toMatchObject({ scramble: "R U'" });
+      expect(saved).not.toHaveProperty("wrongScramble");
+    });
+
+    it("hides the warning once the timer runs", async () => {
+      const { heard, key } = await scrambling({ clearScreen: false });
+      act(() => heard.follow(wrong("R U R' U'")));
+      key("keyDown", 1_000);
+      expect(alert()).not.toBeNull();
+      key("keyUp", 2_000);
+      expect(alert()).toBeNull();
+    });
+
+    it.each<[string, ScrambleState[], boolean]>([
+      ["the camera lost track of a wrong scramble", [{ kind: "lost" }], true],
+      ["only part of the scramble was seen", [{ kind: "following", done: 3, total: 4 }, { kind: "unsure" }], true],
+      ["none of the scramble was seen", [{ kind: "following", done: 0, total: 4 }], false],
+      ["the scramble was right", [{ kind: "following", done: 4, total: 4 }], false],
+    ])("when %s, keeps the scramble it gave", async (_, states, marked) => {
+      const { heard, solve, deps } = await scrambling();
+      for (const state of states) say(heard, state);
+      solve(1_000, 9_000);
+      await screen.findByText("F2 D L'");
+      const [saved] = await deps.solveStore.load();
+      expect(saved!.scramble).toBe("R U R' U'");
+      expect(saved!.wrongScramble).toBe(marked ? true : undefined);
+      expect(within(listRows()[0]!).queryByTitle("Wrong scramble") !== null).toBe(marked);
+    });
+
+    async function analysedAs(state: ScrambleState, found: { start?: string }) {
+      const { heard, solve, deps } = await scrambling();
+      say(heard, state);
+      solve(1_000, 9_000);
+      await screen.findByText("F2 D L'");
+      act(() => heard.reader({ type: "finished" }));
+      act(() => heard.search({ type: "ending", ending: "solved" }));
+      act(() =>
+        heard.search({ type: "analysed", result: { ok: true, found: { outcome: "full", ...SEEN, ...found } } }),
+      );
+      const { id } = (await deps.solveStore.load())[0]!;
+      await waitFor(async () => expect(await deps.solveStore.loadAnalysis(id)).not.toBeNull());
+      await act(async () => {});
+      return (await deps.solveStore.load())[0]!;
+    }
+
+    it("takes the wrong scramble mark back once the solve is seen to fit its scramble", async () => {
+      expect(await analysedAs({ kind: "following", done: 3, total: 4 }, {})).not.toHaveProperty("wrongScramble");
+    });
+
+    it("marks a scramble the analysis finds was wrong, though the check never saw it", async () => {
+      expect(await analysedAs({ kind: "following", done: 0, total: 4 }, { start: "R" })).toMatchObject({
+        wrongScramble: true,
+      });
+    });
+
+    it("saves an edited scramble with the solve", async () => {
+      const { solve, deps } = await scrambling();
+      solve(1_000, 9_000);
+      await screen.findByText("F2 D L'");
+      fireEvent.click(listRows()[0]!);
+      const popup = screen.getByRole("dialog", { name: "Solve No. 1" });
+      const box = within(popup).getByRole("textbox", { name: "Scramble" });
+      fireEvent.change(box, { target: { value: "R U2" } });
+      fireEvent.click(within(popup).getByRole("button", { name: "Save scramble" }));
+      await waitFor(async () =>
+        expect((await deps.solveStore.load())[0]).toMatchObject({ scramble: "R U2", firstScramble: "R U R' U'" }),
+      );
+    });
+
+    it("says when the camera could not follow, only once a solve is being started", async () => {
+      const { key } = await scrambling();
+      expect(screen.queryByText(/not checked/)).toBeNull();
+      key("keyDown", 1_000);
+      expect(screen.getByText(/Scramble not checked/)).toBeVisible();
+    });
+
+    it("says nothing about a right scramble, even if the cube is then lost from view", async () => {
+      const { heard, key } = await scrambling();
+      const say = (state: Extract<FromFollow, { type: "scramble" }>["state"]) =>
+        act(() => heard.follow({ type: "scramble", scramble: "R U R' U'", state }));
+      say({ kind: "following", done: 4, total: 4 });
+      say({ kind: "unsure" });
+      key("keyDown", 1_000);
+      expect(alert()).toBeNull();
+      expect(screen.queryByText(/not checked/)).toBeNull();
+    });
+
+    it("warns when a solve is started partway through the scramble", async () => {
+      const { heard, key } = await scrambling();
+      act(() =>
+        heard.follow({ type: "scramble", scramble: "R U R' U'", state: { kind: "following", done: 3, total: 4 } }),
+      );
+      expect(alert()).toBeNull();
+      key("keyDown", 1_000);
+      expect(alert()).toHaveTextContent("Saw 3 of 4 moves");
+    });
+
+    it("sends the reader nothing more once a camera check has asked it to finish, so the check can end", async () => {
+      const { posted, followed, frames, heard } = await scrambling();
+      act(() => frames.seen(frameOf(), 100, 100));
+      fireEvent.click(screen.getByRole("button", { name: "Recalibrate" }));
+      act(() => frames.seen(frameOf(), 200, 200));
+      act(() => frames.seen(frameOf(), 2_300, 2_300));
+      expect(posted.at(-1)).toBe("reader finish");
+      act(() => frames.seen(frameOf(), 2_400, 2_400));
+      expect(posted.at(-1)).toBe("reader finish");
+      const reading = {
+        at: 200,
+        present: new Float32Array(6),
+        stickers: new Float32Array(378),
+        pose: new Float32Array(9),
+      };
+      const size = { width: 1280, height: 720 };
+      act(() => heard.reader({ type: "readings", readings: [reading], boxes: [null], size, lag: 0, gpuMs: 1 }));
+      expect(followed.at(-1)).toMatchObject({ type: "start" });
+      act(() => heard.reader({ type: "finished" }));
+      expect(screen.getByRole("list", { name: "Camera check" })).toBeInTheDocument();
+      act(() => frames.seen(frameOf(), 2_500, 2_500));
+      expect(posted.at(-1)).toBe("reader frame");
+    });
+
+    it("leaves the camera alone between solves when the setting is off", async () => {
+      const { posted, frames } = await scrambling();
+      setOption("Check my scramble with the camera", false);
+      const unread = frameOf();
+      act(() => frames.seen(unread, 100, 100));
+      expect(posted).not.toContain("reader frame");
+      expect(unread.close).toHaveBeenCalled();
+    });
+  });
 
   async function analysedSolve() {
     const { analysis, heard, posted } = fakeAnalysis();

@@ -62,7 +62,14 @@ export const SolveList = memo(function SolveList(props: {
         <tbody data-testid="solve-list">
           {props.order.map((i) => (
             <tr key={i} onClick={() => props.onOpen(i)}>
-              <td>{i + 1}</td>
+              <td>
+                {i + 1}
+                {solves[i]!.wrongScramble && (
+                  <span className="cm-wrong-mark" title="Wrong scramble">
+                    !
+                  </span>
+                )}
+              </td>
               <td className={props.pbs.has(i) ? "cm-pb" : undefined}>{formatSolve(solves[i]!, format)}</td>
               <td>{formatAverage(rows[i]!.ao5, format)}</td>
               <td>{formatAverage(rows[i]!.ao12, format)}</td>

@@ -20,6 +20,7 @@ export const DEFAULTS = {
   scrASize: true,
   scrAlign: "c" as "c" | "l" | "r",
   scrWrap: "b" as "b" | "n",
+  scrCheck: true,
   trimBetter: "5%",
   trimWorse: "auto",
   statSum: true,
@@ -172,6 +173,12 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
         help: "Where the scramble sits in its bar.",
       },
       { kind: "select", key: "scrWrap", label: "Scramble wrap:", choices: choices("Balanced|Normal", ["b", "n"]) },
+      {
+        kind: "check",
+        key: "scrCheck",
+        label: "Check my scramble with the camera",
+        help: "Follows the cube while you scramble and warns when a move goes wrong. Uses the graphics card between solves.",
+      },
     ],
   },
   {

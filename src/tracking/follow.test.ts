@@ -1,0 +1,180 @@
+import { scrambleToFacelets } from "../cube/cube";
+import { parseMoves, recentre } from "../cube/moves";
+import { followScramble, type ScrambleState } from "./follow";
+import { simulateReadings, turnsByCentre } from "./simulate";
+
+const SCRAMBLE = "R U2 F' L D2 B R' U L2 F";
+const SOLVED = recentre(scrambleToFacelets(""));
+const TOP_AND_BACK = [1, 0, 0, 0, 0, 1];
+const THREE_FACES = [1, 1, 0, 0, 0, 1];
+
+function follow(made: string, options: { scramble?: string; present?: number[]; wrong?: number } = {}) {
+  const turns = turnsByCentre("", parseMoves(made), 1000, 400);
+  const readings = simulateReadings({
+    start: SOLVED,
+    turns,
+    end: (turns.at(-1)?.at ?? 0) + 4000,
+    fps: 30,
+    wrong: options.wrong ?? 0.05,
+    hidden: 0.1,
+    seed: 5,
+    present: options.present ?? TOP_AND_BACK,
+  });
+  const follower = followScramble(options.scramble ?? SCRAMBLE);
+  const states: ScrambleState[] = readings.map((reading) => follower.push(reading));
+  return { last: states.at(-1)!, warned: states.some((s) => s.kind === "wrong") };
+}
+
+describe("followScramble", () => {
+  it("follows a right scramble to its end with only the top and back in view, and never warns", () => {
+    expect(follow(SCRAMBLE)).toEqual({ last: { kind: "following", done: 10, total: 10 }, warned: false });
+  });
+
+  it("counts the moves made so far", () => {
+    expect(follow("R U2 F' L").last).toEqual({ kind: "following", done: 4, total: 10 });
+  });
+
+  it("accepts a half turn made as two quarters, and opposite faces turned in either order", () => {
+    expect(follow("R U U F' L D' D' B R' U L2 F").warned).toBe(false);
+    expect(follow("L' R U", { scramble: "R L' U" })).toEqual({
+      last: { kind: "following", done: 3, total: 3 },
+      warned: false,
+    });
+  });
+
+  it.each([
+    ["turned the wrong way", "R U2 F", { number: 3, expected: "F'", did: "F", fix: ["F2"], next: 3, made: "R U2 F" }],
+    [
+      "the wrong face",
+      "R U2 F' L U",
+      { number: 5, expected: "D2", did: "U", fix: ["U'"], next: 4, made: "R U2 F' L U" },
+    ],
+    [
+      "left out",
+      "R U2 F' D2 B",
+      { number: 4, expected: "L", did: null, fix: ["B'", "D2", "L"], next: 4, made: "R U2 F' D2 B" },
+    ],
+    [
+      "made after the end",
+      `${SCRAMBLE} R`,
+      { number: 11, expected: null, did: "R", fix: ["R'"], next: 10, made: `${SCRAMBLE} R` },
+    ],
+  ])("names a move %s, with only the top and back in view, and the moves that fix it", (_, made, slip) => {
+    expect(follow(made).last).toEqual({ kind: "wrong", slip: { ...slip, made: slip.made.split(" ") } });
+  });
+
+  it("lists every move back however late the slip is noticed", () => {
+    const made = "R U2 F L D2 B R' U L2 F";
+    expect(follow(made).last).toMatchObject({
+      kind: "wrong",
+      slip: { number: 3, fix: "F' L2 U' R B' D2 L' F2".split(" "), next: 3, made: made.split(" ") },
+    });
+  });
+
+  it("keeps up with ten wrong moves in a row that have nothing to do with the scramble", () => {
+    const made = "R U2 B D' R2 F U' L F2 D R' B2";
+    expect(follow(made, { present: THREE_FACES }).last).toMatchObject({
+      kind: "wrong",
+      slip: { number: 3, next: 2, made: made.split(" ") },
+    });
+  });
+
+  it("keeps the moves really made through a second slip further on", () => {
+    const made = "R U2 F L D2 B R U L2 F";
+    expect(follow(made).last).toMatchObject({ kind: "wrong", slip: { number: 3, made: made.split(" ") } });
+  });
+
+  it("finds the cube again after three wrong turns made out of view", () => {
+    const made = "R U2 F U D' R B2";
+    const turns = turnsByCentre("", parseMoves(made), 1000, 400).map((turn, i) => ({
+      ...turn,
+      at: turn.at + (i >= 3 ? 2000 : 0),
+    }));
+    const follower = followScramble(SCRAMBLE);
+    const states = simulateReadings({
+      start: SOLVED,
+      turns,
+      end: 9000,
+      fps: 30,
+      wrong: 0.05,
+      hidden: 0.1,
+      seed: 5,
+      gaps: [[turns[4]!.at - 100, turns[6]!.at + 100]],
+      present: THREE_FACES,
+    }).map((reading) => follower.push(reading));
+    expect(states.at(-1)).toMatchObject({ kind: "wrong", slip: { number: 3, made: made.split(" ") } });
+  });
+
+  const seen = (start: string, moves: string, from: number, end: number, blur = 0) =>
+    simulateReadings({
+      start,
+      turns: turnsByCentre("", parseMoves(moves), 1000, 400),
+      end,
+      fps: 30,
+      wrong: blur,
+      hidden: blur,
+      seed: 5,
+      present: TOP_AND_BACK,
+    }).map((reading) => ({ ...reading, at: reading.at + from }));
+
+  it("says it lost track once a wrong cube in view fits nothing it can reach", () => {
+    const far = recentre(scrambleToFacelets("B2 D' R F2 U' L2 B D R2 F' U R2 D2 L"));
+    const follower = followScramble(SCRAMBLE);
+    const states = [...seen(SOLVED, "R U2 F", 0, 5000), ...seen(far, "", 5100, 6000)].map((r) => follower.push(r));
+    expect(states.some((s) => s.kind === "wrong")).toBe(true);
+    expect(states.at(-1)).toEqual({ kind: "lost" });
+  });
+
+  it("lists the same moves again once the cube has been turned about and held still", () => {
+    const far = recentre(scrambleToFacelets("B2 D' R F2 U' L2 B D R2 F' U R2 D2 L"));
+    const wrong = recentre(scrambleToFacelets("R U2 F"));
+    const follower = followScramble(SCRAMBLE);
+    const states = [
+      ...seen(SOLVED, "R U2 F", 0, 5000),
+      ...seen(far, "", 5100, 4500),
+      ...seen(wrong, "", 9700, 4000, 0.2),
+    ].map((r) => follower.push(r));
+    expect(states.some((s) => s.kind === "lost")).toBe(true);
+    expect(states.at(-1)).toMatchObject({ kind: "wrong", slip: { number: 3, made: ["R", "U2", "F"] } });
+  });
+
+  it("does not warn about a cube still one turn from solved when the scramble appears", () => {
+    const follower = followScramble(SCRAMBLE);
+    const states = seen(recentre(scrambleToFacelets("D'")), "", 0, 5000).map((r) => follower.push(r));
+    expect(states.some((s) => s.kind === "wrong")).toBe(false);
+  });
+
+  it("keeps up for as long as the cube is played with", () => {
+    const faces = ["R", "U", "F", "L", "D", "B"];
+    const made = Array.from({ length: 80 }, (_, i) => faces[(i * 5 + Math.floor(i / 6)) % 6]!);
+    const { last } = follow(["R", "U2", ...made].join(" "), { present: THREE_FACES, wrong: 0 });
+    expect(last).toMatchObject({ kind: "wrong", slip: { number: 3 } });
+  });
+
+  it("follows on after a warning was fixed", () => {
+    const turns = turnsByCentre("", parseMoves("R U2 F F2 L D2 B R' U L2 F"), 1000, 400);
+    const late = turns.map((turn, i) => ({ ...turn, at: turn.at + (i >= 3 ? 4000 : 0) }));
+    const follower = followScramble(SCRAMBLE);
+    const kinds = simulateReadings({
+      start: SOLVED,
+      turns: late,
+      end: late.at(-1)!.at + 4000,
+      fps: 30,
+      wrong: 0,
+      hidden: 0,
+      seed: 5,
+      present: TOP_AND_BACK,
+    }).map((reading) => follower.push(reading));
+    expect(kinds.some((s) => s.kind === "wrong")).toBe(true);
+    expect(kinds.at(-1)).toEqual({ kind: "following", done: 10, total: 10 });
+  });
+
+  it("is unsure when the cube did not start solved", () => {
+    const follower = followScramble(SCRAMBLE);
+    const start = recentre(scrambleToFacelets("B2 D' R F2 U' L2 B D R2 F'"));
+    const states = simulateReadings({ start, turns: [], end: 3000, fps: 30, wrong: 0, hidden: 0, seed: 5 }).map((r) =>
+      follower.push(r),
+    );
+    expect(states.at(-1)).toEqual({ kind: "unsure" });
+  });
+});

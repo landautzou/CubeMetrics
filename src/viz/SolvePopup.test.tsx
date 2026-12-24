@@ -71,6 +71,7 @@ function open(
       {...(opensOn === undefined ? {} : { opensOn })}
       onPenalty={() => {}}
       onComment={() => {}}
+      onScramble={() => {}}
       onDelete={() => {}}
       onCopy={() => {}}
       onOpenUrl={() => {}}

@@ -1,3 +1,4 @@
+import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromSearch, ToSearch } from "../analysis/protocol";
 import type { FromReader, ToReader } from "../reading/protocol";
 import type { KitPart, KitSource } from "../analysis/kit";
@@ -35,6 +36,7 @@ export interface AnalysisPlatform {
   setupFolder: () => Promise<SetupFolder | null>;
   startReader: () => WorkerLink<ToReader, FromReader>;
   startSearch: () => WorkerLink<ToSearch, FromSearch>;
+  startFollow: () => WorkerLink<ToFollow, FromFollow>;
   watchFrames: (stream: MediaStream, seen: (frame: VideoFrame, at: number, arrivedAt: number) => void) => () => void;
 }
 
@@ -141,6 +143,7 @@ export function browserAnalysis(): AnalysisPlatform {
     setupFolder,
     startReader: () => link(new Worker(new URL("../reading/worker.ts", import.meta.url), { type: "module" })),
     startSearch: () => link(new Worker(new URL("../analysis/searchWorker.ts", import.meta.url), { type: "module" })),
+    startFollow: () => link(new Worker(new URL("../analysis/followWorker.ts", import.meta.url), { type: "module" })),
     watchFrames,
   };
 }

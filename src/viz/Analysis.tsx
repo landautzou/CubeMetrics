@@ -13,6 +13,7 @@ export interface AnalysisProps {
   record: AnalysisRecord | null;
   history: readonly AnalysisRecord[];
   scramble: string;
+  edited?: boolean;
   penalty: Penalty;
   video: string | null;
   videoShown?: boolean;
@@ -416,7 +417,8 @@ function Replay(props: AnalysisProps & { record: AnalysisRecord }) {
   const costs = useMemo(() => stepCosts(record, algorithms), [record, algorithms]);
   const held = useMemo(() => pauses(record), [record]);
   const sums = useMemo(() => averages(history, record.solveStart), [history, record]);
-  const setup = [record.start ?? props.scramble, ...record.hold].filter(Boolean).join(" ");
+  const start = props.edited ? undefined : record.start;
+  const setup = [start ?? props.scramble, ...record.hold].filter(Boolean).join(" ");
   const better = useMemo(
     () =>
       costs.map(({ alg }, index) => {
@@ -487,7 +489,7 @@ function Replay(props: AnalysisProps & { record: AnalysisRecord }) {
   );
   return (
     <>
-      {record.start !== undefined && (
+      {start !== undefined && (
         <p role="note" className="cm-start-note">
           The cube did not match this scramble when the solve started, so the solve is analysed from the state the
           camera saw.

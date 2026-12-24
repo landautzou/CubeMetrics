@@ -111,6 +111,11 @@ export const initialSession: SessionState = {
   now: { status: "idle" },
 };
 
+export function readerFree({ reader, drains, now }: SessionState): boolean {
+  if (reader.kind !== "ready" || drains > 0 || now.status === "reading") return false;
+  return now.status !== "finishing" || now.waiting.for === "search" || now.waiting.for === "save";
+}
+
 type Out = { state: SessionState; effects: SessionEffect[] };
 
 const fail = (state: SessionState, reason: string, report = true): Out => ({

@@ -2,8 +2,12 @@ import { useLayoutEffect, useRef, useState } from "react";
 import type { Penalty, Solve } from "../stats/stats";
 import { formatDate, formatStatSolve, type TimeFormat } from "../stats/format";
 import { Analysis, type AnalysisProps } from "./Analysis";
+import { ScrambleField } from "./ScrambleField";
 
-export type PopupReview = Omit<AnalysisProps, "scramble" | "penalty" | "videoShown" | "onVideoShown" | "opensOn">;
+export type PopupReview = Omit<
+  AnalysisProps,
+  "scramble" | "edited" | "penalty" | "videoShown" | "onVideoShown" | "opensOn"
+>;
 
 const LONG_TIME = 7;
 const INK_FONT = '100px lcd, "Schibsted Grotesk", sans-serif';
@@ -123,6 +127,7 @@ export function SolvePopup(props: {
   opensOn?: number;
   onPenalty: (p: Penalty) => void;
   onComment: (comment: string) => void;
+  onScramble: (scramble: string) => void;
   onDelete: () => void;
   onCopy: (text: string) => void;
   onOpenUrl: (url: string) => void;
@@ -177,6 +182,7 @@ export function SolvePopup(props: {
           <Analysis
             {...review!}
             scramble={solve.scramble}
+            edited={solve.firstScramble !== undefined}
             penalty={solve.penalty}
             videoShown={videoShown}
             onVideoShown={setVideoShown}
@@ -214,7 +220,7 @@ export function SolvePopup(props: {
 function SolvePage(
   props: Pick<
     Parameters<typeof SolvePopup>[0],
-    "solve" | "video" | "review" | "onComment" | "onDelete" | "onCopy" | "onOpenUrl"
+    "solve" | "video" | "review" | "onComment" | "onScramble" | "onDelete" | "onCopy" | "onOpenUrl"
   > & { time: string; onShowVideo: (() => void) | null },
 ) {
   const { solve, time } = props;
@@ -251,7 +257,14 @@ function SolvePage(
           </a>
         </dt>
         <dd>
-          <Copyable label="Scramble" value={solve.scramble} rows={2} />
+          <ScrambleField
+            key={solve.scramble}
+            scramble={solve.scramble}
+            first={solve.firstScramble}
+            wrong={solve.wrongScramble === true}
+            record={record ?? null}
+            onChange={props.onScramble}
+          />
         </dd>
         {reconstruction.length > 0 && (
           <>

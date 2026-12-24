@@ -143,6 +143,54 @@ body {
   word-spacing: 0.25em;
   white-space: pre-wrap;
 }
+.cm-scramble-note {
+  grid-column: 1 / -1;
+  grid-row: 2;
+  align-self: start;
+  justify-self: center;
+  margin-top: 0.4rem;
+  max-width: calc(100% - 37rem);
+  z-index: 2;
+  text-align: center;
+  text-wrap: balance;
+  font-size: 1.15rem;
+  color: #c0392b;
+}
+.cm-scramble-note[data-quiet] {
+  color: var(--muted);
+}
+.cm-slip {
+  margin: 0 -0.15em;
+  padding: 0 0.15em;
+  color: #fff;
+  background: #c0392b;
+}
+.cm-wrong-mark {
+  color: #c0392b;
+  font-weight: bold;
+}
+.cm-wrong-note,
+.cm-match-note {
+  font-size: 0.85em;
+}
+.cm-wrong-note {
+  color: #c0392b;
+}
+.cm-match-note {
+  color: var(--muted);
+}
+.cm-scramble-buttons {
+  display: flex;
+  gap: 0.4rem;
+  margin-top: 0.3rem;
+}
+.cm-scramble-match {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0 1rem;
+}
 .cm-burger {
   position: absolute;
   left: 0.5rem;
