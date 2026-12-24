@@ -30,11 +30,11 @@ The camera follows the scramble as it is made and says when it goes wrong, so a 
 - The first scramble is kept, so one button puts it back.
 - The edit is compared with what the camera recorded, the solve's moves and its ending:
 
-| The video ended | The edit agrees when |
-| --- | --- |
-| Solved | the solve's moves take the edited scramble to a solved cube |
-| +2 or DNF | the solve's moves take it to the same cube the camera tracked |
-| Unsure, or lost partway | it can't be compared, and the window says so |
+| The video ended         | The edit agrees when                                          |
+| ----------------------- | ------------------------------------------------------------- |
+| Solved                  | the solve's moves take the edited scramble to a solved cube   |
+| +2 or DNF               | the solve's moves take it to the same cube the camera tracked |
+| Unsure, or lost partway | it can't be compared, and the window says so                  |
 
 - When they do not agree: "Analysis failed: this scramble doesn't match the video."
 
@@ -59,6 +59,11 @@ It says it lost track after 3 s of seeing a cube that fits nothing it knows.
 
 Eight scrambles from the owner's recording of 2026-12-23, from the last solve's stop to the next start, read with the trained reader. All eight were made right. Slips were planted by changing the expected moves instead: 1 to 8 moves in a row changed, one skipped, one extra, and 2 or 3 slips apart. Each is judged at the moment the timer started: does the listed fix really lead back?
 
-@@TABLE@@
+- **False warnings: none** on the eight right scrambles, reading every frame, every second or every third. The version before warned in three of them, about the unfinished cube of the solve before.
+- **Slips, version before** (scrambles 1 to 3, 108 slips): 4 got a right way back. 91 were told to solve the cube and scramble again.
+- **Slips, one step before the current code** (all eight scrambles, 144 slips): 114 got a right way back, up to 21 moves long. 24 got a wrong one, 18 of those from scramble 1, where turning the cube after the scramble was read as more moves.
+- **Slips, current code: not finished.** It asks for clearer evidence before the listed moves change. Scramble 1 went from 0 of 18 right to 18 of 18, and scramble 3 has 17 of 18. Scramble 2 got worse, from 17 of 18 to 0: the check says it lost track while the cube is turned about after the scramble, and does not come back. Scrambles 4 to 8 have not been run.
+
+**To do:** let it come back from "lost track" to the last wrong position it was sure of on ordinary evidence, and ask for the stronger evidence only for new positions. Then run all eight again.
 
 Not measured: scrambles really made wrong, and the second recording, whose scrambles are not known.
