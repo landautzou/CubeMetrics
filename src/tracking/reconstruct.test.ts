@@ -4,7 +4,7 @@ import { unpackClip, type Reading } from "./readings";
 import { simulateMoves, simulateReadings, turnsByCentre } from "./simulate";
 import { SETTINGS, search, stateKey, tidyTurns, type FaceTurn } from "./search";
 import { scrambleToFacelets } from "../cube/cube";
-import { parseMoves, recentre } from "../cube/moves";
+import { applyMoves, parseMoves, recentre, type Move } from "../cube/moves";
 import solve1 from "../fixtures/readings/solve-1.json";
 import solve2 from "../fixtures/readings/solve-2.json";
 import solve3at60 from "../fixtures/readings/solve-3-60.json";
@@ -117,7 +117,7 @@ describe("findTurns", () => {
     expect(findTurns(SOLVE_READINGS, SOLVE_SCRAMBLE, { expectSolved: true }).gaps).toBeUndefined();
   });
 
-  it("searches wider when the first search does not recover the whole solve", () => {
+  it("recovers a solve the forward search alone loses", () => {
     const clip = unpackClip(solve9);
     const found = findTurns(clip.readings, clip.scramble, { expectSolved: true });
     expect(found.outcome).toEqual({ kind: "full" });
@@ -262,6 +262,14 @@ describe("finishing a solve by how it ended", () => {
     expect(turnErrors(found.turns, turns)).toBe(0);
   });
 
+  it("does not search back from solved when the ending is unsure and the cube was clearly not left solved", () => {
+    const { turns, stream, searchedFor } = solve(5);
+    const began = performance.now();
+    const found = stream.finish({ ending: "unsure" });
+    expect(performance.now() - began).toBeLessThan(searchedFor / 5);
+    expect(turnErrors(found.turns, turns)).toBe(0);
+  });
+
   it("still recovers a hard solve from solved when the ending is unsure", () => {
     const clip = unpackClip(solve9);
     const stream = streamTurns(clip.scramble);
@@ -270,6 +278,61 @@ describe("finishing a solve by how it ended", () => {
     expect(found.outcome).toEqual({ kind: "full" });
     expect(found.turns).toEqual(stream.finish({ ending: "solved" }).turns);
   }, 120_000);
+});
+
+describe("a solve whose start was not seen", () => {
+  const settings = { ...SETTINGS, beam: 200 };
+  const start = recentre(scrambleToFacelets(SOLVE_SCRAMBLE));
+  const stateAfter = (from: string, turns: readonly FaceTurn[]) =>
+    recentre(
+      applyMoves(
+        from,
+        turns.map((t) => `${t.face}${["", "", "2", "'"][t.quarters]}` as Move),
+      ),
+    );
+  const push = (readings: readonly Reading[], scramble = SOLVE_SCRAMBLE) => {
+    const stream = streamTurns(scramble, { anyStart: true, settings });
+    const began = performance.now();
+    for (const reading of readings) stream.push(reading);
+    return { stream, searchedFor: performance.now() - began };
+  };
+
+  it("keeps the turns from where the cube is seen well again to solved, and names the rest as not seen", () => {
+    const { stream } = push(covered(SOLVE_READINGS, 0, 8000));
+    const found = stream.finish({ ending: "solved" });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(found.gaps).toHaveLength(1);
+    const [gap] = found.gaps!;
+    expect(gap!.from).toBe(SOLVE_READINGS[0]!.at);
+    expect(gap!.to).toBeGreaterThanOrEqual(8000);
+    expect(gap!.to).toBeLessThan(11_000);
+    const later = SOLVE_TURNS.filter((t) => t.at > gap!.to);
+    expect(turnErrors(found.turns, later)).toBe(0);
+    expect(recentre(scrambleToFacelets(found.start!))).toBe(
+      stateAfter(
+        start,
+        SOLVE_TURNS.filter((t) => t.at <= gap!.to),
+      ),
+    );
+  });
+
+  it("says a solve cannot be worked out in less time than one more search takes", () => {
+    const short = SOLVE_TURNS.slice(0, -5);
+    const readings = simulateReadings({
+      start,
+      turns: short,
+      end: short.at(-1)!.at + 1000,
+      fps: 30,
+      wrong: 0.05,
+      hidden: 0.1,
+      seed: 4,
+    });
+    const { stream, searchedFor } = push(readings, "R U F2 D' L B2 U' R2");
+    const began = performance.now();
+    const found = stream.finish({ ending: "solved" });
+    expect(performance.now() - began).toBeLessThan(searchedFor);
+    expect(found).toMatchObject({ turns: [], outcome: { kind: "noFit" } });
+  });
 });
 
 describe("reconstructSolve", () => {
