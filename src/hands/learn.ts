@@ -1,6 +1,6 @@
 import { createCubeRest, type CubeSight } from "./cube";
 import { cut, SIDES, type Places, type Side, type Zone, type Zones } from "./places";
-import { likeness, SEARCH, WRIST_RULES, type Patch } from "./wrists";
+import { createWrist, likeness, SEARCH, WRIST_RULES, type Patch } from "./wrists";
 
 export type LearnStep = { step: "rest" | "lift"; round: number; rounds: number };
 export type Learned = { ok: true; places: Places } | { ok: false; problems: string[] };
@@ -11,6 +11,7 @@ export const LIFT_MS = 2000;
 const LOOK_MS = 800;
 const STILL = 3;
 const NO_WRIST = 0.9;
+const TIMES = ["first", "second", "third"];
 
 const median = (values: number[]) => values.sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 
@@ -23,20 +24,41 @@ function change(a: Patch, b: Patch): number {
   return a.values.reduce((sum, v, i) => sum + Math.abs(v - b.values[i]!), 0) / a.values.length;
 }
 
+interface Rest {
+  look: Patch;
+  frames: { at: number; patch: Patch }[];
+}
+
 interface Seen {
-  looks: Patch[];
+  rests: Rest[];
   gone: Patch[];
   moved: boolean;
 }
 
-function problemWith(side: Side, { looks, gone, moved }: Seen): string | null {
+const alikeBy = (a: Rest, b: Rest) => Math.min(likeness(padded(a.look), b.look), likeness(padded(b.look), a.look));
+
+function strange(rest: Rest, others: Rest[]): boolean {
+  if (others.some((other) => alikeBy(rest, other) < WRIST_RULES.alike)) return true;
+  const wrist = createWrist(others.map((other) => other.look));
+  const resting = rest.frames.filter(({ at, patch }) => wrist(at, patch).resting);
+  return resting.length <= rest.frames.length / 2;
+}
+
+function oddOne(rests: Rest[]): number | null {
+  const othersOf = (rest: Rest) => rests.filter((other) => other !== rest);
+  if (!rests.some((rest) => strange(rest, othersOf(rest)))) return null;
+  const likes = rests.map((rest) => othersOf(rest).reduce((sum, other) => sum + alikeBy(rest, other), 0));
+  return likes.indexOf(Math.min(...likes));
+}
+
+function problemWith(side: Side, { rests, gone, moved }: Seen): string | null {
+  const looks = rests.map((rest) => rest.look);
   if (moved) return `Your ${side} wrist moved while it should rest. Keep both wrists still until it says to lift.`;
   const alike = gone.filter((patch) => looks.some((look) => likeness(patch, look) >= NO_WRIST)).length;
   if (alike > 1) return `The ${side} box looks the same without your hand. Drag it onto your ${side} wrist.`;
-  const stray = looks.some(
-    (look, i) => !looks.some((other, j) => i !== j && likeness(padded(look), other) >= WRIST_RULES.alike),
-  );
-  return stray ? `Your ${side} wrist rested in a different place each time. Rest it in the same place.` : null;
+  const odd = oddOne(rests);
+  if (odd === null) return null;
+  return `Your ${side} wrist rested differently the ${TIMES[odd]} time. Rest it the same way every time.`;
 }
 
 function padded(look: Patch): Patch {
@@ -46,8 +68,8 @@ function padded(look: Patch): Patch {
 
 export function createLearner(zones: Zones) {
   const seen: Record<Side, Seen> = {
-    left: { looks: [], gone: [], moved: false },
-    right: { looks: [], gone: [], moved: false },
+    left: { rests: [], gone: [], moved: false },
+    right: { rests: [], gone: [], moved: false },
   };
   const cubeRest = createCubeRest();
   let cubeStill = false;
@@ -70,7 +92,8 @@ export function createLearner(zones: Zones) {
       else {
         const patches = lately.map((r) => cut(r.area, area, zones[side], 0));
         const moves = patches.slice(1).map((p, i) => change(p, patches[i]!));
-        seen[side].looks.push(middle(patches));
+        const frames = lately.map((r) => ({ at: r.at, patch: cut(r.area, area, zones[side], SEARCH) }));
+        seen[side].rests.push({ look: middle(patches), frames });
         if (median(moves) > STILL) seen[side].moved = true;
       }
     }
@@ -82,7 +105,8 @@ export function createLearner(zones: Zones) {
     if (!cubeStill)
       problems.push("The cube was not seen lying still. Put it down in the picture, in front of your hands.");
     if (problems.length > 0) return { ok: false, problems };
-    return { ok: true, places: { zones, looks: { left: seen.left.looks, right: seen.right.looks } } };
+    const looks = (side: Side) => seen[side].rests.map((rest) => rest.look);
+    return { ok: true, places: { zones, looks: { left: looks("left"), right: looks("right") } } };
   };
 
   return {

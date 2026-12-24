@@ -7,6 +7,7 @@ export interface Patch {
 export interface Wrist {
   resting: boolean;
   since: number;
+  faded?: true;
 }
 
 export interface WristRules {
@@ -101,9 +102,11 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
         wrist = { resting: true, since: landedAt(patch) };
         movedAt = null;
       } else if (!settled) forgetLook();
+      if (wrist.faded && moved >= rules.moving) wrist = { resting: false, since: at };
       return wrist;
     }
-    if (blind || !alike) wrist = { resting: false, since: movedAt ?? at };
+    if (blind || (!alike && calmSince !== null)) wrist = { resting: false, since: at, faded: true };
+    else if (!alike) wrist = { resting: false, since: movedAt ?? at };
     else if (moved < rules.moving) movedAt = null;
     else if (movedAt === null) movedAt = at;
     else wrist = { resting: false, since: movedAt };

@@ -41,6 +41,24 @@ describe("a wrist in its zone", () => {
     expect(said[51]).toEqual({ resting: false, since: 50 * FRAME });
   });
 
+  it("says a wrist that stops being recognised without moving has faded, not lifted, until it moves", () => {
+    const wrist = createWrist([LOOK]);
+    const other = seen(4);
+    const blend = (part: number): Patch => {
+      const values = seen(1).values.map((v, i) => part * v + (1 - part) * other.values[i]!);
+      return { ...other, values };
+    };
+    let at = 0;
+    const next = (patch: Patch) => wrist((at += FRAME), patch);
+    times(20, () => next(seen(1)));
+    const fading = times(120, (i) => next(blend(1 - i / 120)));
+    expect(fading[5]!.resting).toBe(true);
+    expect(fading.at(-1)).toMatchObject({ resting: false, faded: true });
+    const leaving = times(3, (i) => next(seen(4, 12 * (i + 1))));
+    expect(leaving.at(-1)!.resting).toBe(false);
+    expect(leaving.at(-1)).not.toHaveProperty("faded");
+  });
+
   it("does not rest on a still zone without a wrist, or lift because of one odd frame", () => {
     expect(watch(times(60, () => ({ seed: 4 }))).some((w) => w.resting)).toBe(false);
     const odd = watch([

@@ -46,6 +46,7 @@ export function createHandsFree() {
   const bothRest = () => left.resting && right.resting;
   const restingSince = () => Math.max(left.since, right.since);
 
+  const there = (wrist: Wrist) => wrist.resting || wrist.faded === true;
   const liftedAt = () => Math.min(...[left, right].filter((w) => !w.resting).map((w) => w.since));
   const wasResting = () => (bothRest() && !mustLeave ? { since: restingSince(), until: Infinity } : lastRest);
   const toLifted = (at: number, y: number): HandsSignal => {
@@ -69,9 +70,11 @@ export function createHandsFree() {
   };
 
   const wristsSeen = (at: number, before: { since: number } | null): HandsSignal[] => {
-    if (now.phase === "waiting" && before && !bothRest()) lastRest = { ...before, until: liftedAt() };
+    if (left.faded || right.faded) lastRest = null;
+    else if (now.phase === "waiting" && before && !bothRest()) lastRest = { ...before, until: liftedAt() };
     if (bothRest() || (lastRest && at - lastRest.until > LATE_MS)) lastRest = null;
-    if (!left.resting && !right.resting) mustLeave = false;
+    if (!there(left) && !there(right)) mustLeave = false;
+    if (now.phase === "ready" && (left.faded || right.faded)) return unready(at);
     if (now.phase === "ready" && !bothRest()) {
       return [toLifted(liftedAt(), now.y)];
     }
@@ -111,7 +114,7 @@ export function createHandsFree() {
       if (input.type === "release") {
         now = { phase: "waiting" };
         lastRest = null;
-        mustLeave = left.resting || right.resting;
+        mustLeave = there(left) || there(right);
         return [];
       }
       if (input.type === "wrists") {

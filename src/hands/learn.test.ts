@@ -63,11 +63,32 @@ describe("learning where the wrists rest", () => {
     [
       "each rest was somewhere else",
       (step: string, round: number, at: number) => desk(at, step === "rest" ? BOTH : NONE, 2 + 2 * round),
-      "rested in a different place each time",
+      "Your left wrist rested differently",
     ],
   ])("says what went wrong when %s", (_, during, problem) => {
     const { learned } = teach(during);
     expect(learned).toEqual({ ok: false, problems: expect.arrayContaining([expect.stringContaining(problem)]) });
+  });
+
+  it("refuses rests that drift, though each is like the one before, and says which wrist and which rest", () => {
+    const first = desk(0, BOTH, 5);
+    const grain = first.values.map((_, i) => 60 + ((i * i * 31 + i * 17) % 131));
+    const drifted = [1, 0.5, 0].map((part) => {
+      const values = first.values.map((v, i) =>
+        i % AREA.width < AREA.width / 2 ? part * v + (1 - part) * grain[i]! : v,
+      );
+      return { ...first, values };
+    });
+    const box = FIRST_ZONES.left;
+    const alike = (a: number, b: number) =>
+      likeness(cut(drifted[a]!, AREA, box, SEARCH), cut(drifted[b]!, AREA, box, 0));
+    expect(Math.min(alike(0, 1), alike(1, 2))).toBeGreaterThan(0.5);
+    expect(alike(0, 2)).toBeLessThan(0.5);
+    const { learned } = teach((step, round) => (step === "rest" ? drifted[round - 1]! : desk(0, NONE)));
+    expect(learned).toEqual({
+      ok: false,
+      problems: [expect.stringMatching(/^Your left wrist rested differently the (first|third) time/)],
+    });
   });
 
   it("accepts a box over a sleeve that still looks partly the same once the hand is gone", () => {

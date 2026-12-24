@@ -95,6 +95,39 @@ describe("a desk recording", () => {
   );
 });
 
+describe("a wrist that is no longer recognised but has not moved", () => {
+  const FADED = { resting: false, since: 1_000, faded: true } as const;
+  const RESTING = { resting: true, since: 300 };
+  const see = (
+    hands: ReturnType<typeof createHandsFree>,
+    from: number,
+    to: number,
+    right: Wrist,
+    left: Wrist = RESTING,
+  ) => {
+    const said: HandsSignal[] = [];
+    for (let at = from; at < to; at += FRAME) {
+      said.push(...hands.see({ type: "wrists", at, left, right }));
+      said.push(...hands.see({ type: "cube", at, cube: { x: 700, y: REST_Y }, turning: 0.1, plain: 0.4 }));
+    }
+    return said.map((s) => s.did);
+  };
+
+  it("drops ready at once and is not taken for a lift", () => {
+    const hands = createHandsFree();
+    expect(see(hands, 0, 1_000, RESTING)).toEqual(["ready"]);
+    expect(see(hands, 1_000, 1_200, FADED)).toEqual(["unready"]);
+  });
+
+  it("does not count as having left after Escape", () => {
+    const hands = createHandsFree();
+    see(hands, 0, 1_000, RESTING);
+    hands.see({ type: "release" });
+    see(hands, 1_000, 1_200, FADED, FADED);
+    expect(see(hands, 1_200, 3_000, { resting: true, since: 1_200 })).toEqual([]);
+  });
+});
+
 describe("getting ready", () => {
   it("takes both wrists and the cube still for half a second", () => {
     expect(scene().during(300, "still").during(480, "still", BOTH).did()).toEqual([]);

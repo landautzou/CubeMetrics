@@ -179,7 +179,9 @@ The picture had to favour an ending by 1.5 a frame. Real +2s favour theirs by on
 - **Start:** both wrists lift, then the cube is picked up and turned. The clock shows only once that is certain, counted from the lift. If it is not certain, nothing is shown or saved. Certain means at least 0.5 s after the lift, the cube 15 pixels up, and three readings in a row that say it is being turned, or 2 s in the air.
 - **Stop:** the cube lies still and both wrists are back. The time is the wrists' landing. If the wrists are not seen within 1 s, it is the cube's landing plus 64 ms, and a notice says the time may be 0.05 s off.
 - **Gaps:** the cube may be missing from the readings for up to 100 ms without dropping ready.
+- **A wrist that stops being recognised without moving is not a lift.** Ready drops and no clock starts. Without this, one lesson started a solve 208 ms early.
 - **A solved-looking cube never gets ready.**
+- **The scramble check does not stop it.** A cube with a wrong scramble gets ready and starts, as with the spacebar, and the solve is saved and marked the same way. A cube put down halfway through a scramble can get ready too.
 - **Inspection:** the first ready starts the countdown as a press of space does. With inspection counting up, it starts at the lift. The next ready is for the solve. The countdown runs on through ready and Escape, and a second Escape does what Escape did before.
 - **Spacebar:** takes over at once. Its times are never adjusted.
 - **Inactive** while a window, the menu or a text box is open, while the page is hidden, or without the camera. A running solve can always be stopped.
@@ -187,7 +189,9 @@ The picture had to favour an ending by 1.5 a frame. Real +2s favour theirs by on
 
 **Files.** `src/hands/` (rules, wrists, cube, setup), `src/platform/smallPicture.ts`, `src/reading/sight.ts`, `src/app/useHandsFree.ts`, `src/viz/HandsSetup.tsx`.
 
-**Setup.** ☰, then **Hands-free setup**, shown when the setting is on. Two boxes are dragged onto the wrists, then **Learn** asks for three rests with a lift after each. One rest was not enough: some single rests found none of the solves. The places are kept per browser address, so per port.
+**Sharing the reader.** The scramble check reads the camera between solves, and the hands need to know where the cube is. Each frame goes to the reader once: to the solve, else to the scramble check, else for the cube's place alone. Every frame read gives the cube's place. "Finished" now holds a place in the reader's line, so a steady stream of frames cannot put it off. The readings of a ready that came to nothing are handed to the scramble check afterwards, so it misses no moves.
+
+**Setup.** ☰, then **Hands-free setup**, shown when the setting is on. Two boxes are dragged onto the wrists, then **Learn** asks for three rests with a lift after each. One rest was not enough: some single rests found none of the solves. The lesson is refused, naming the wrist and which rest, unless each rest is recognised from each of the others and from the other two together. Afterwards the window shows live whether each wrist and the cube are seen as resting. The places are kept per browser address, so per port.
 
 ### Results in the real app
 
@@ -208,7 +212,7 @@ The recordings were played into the app at normal speed in Edge, with the real c
 - The two in the first recording came while the cube was being put down just before a solve. The screen was cleared for 1.1 s and 0.9 s. The nine in the second are deliberate rests, filmed as practice touches.
 - Sliding the cube aside at 46.2 s and 48.5 s starts nothing.
 - The rests before the solves lasted 0.98, 0.96, 1.01, 1.79 and 0.78 s, and 2.37, 1.27 and 1.22 s. None was under 0.5 s. The green bars came 0.16 to 0.64 s after the 0.5 s was up, so a 0.78 s rest shows them for a moment only.
-- **Setup is the weak point.** Of eight lessons taken from each recording, all eight on the second found 3 of 3. On the first, six found 5 of 5, one found 4 of 5 and one found none, because the left wrist had rested differently during that lesson. Setup had accepted it. The timer then never got ready, which is visible, and no false time was saved.
+- **Setup was the weak point.** Of eight lessons taken from each recording, setup at first accepted all sixteen, and one then found none of five solves because the left wrist had rested differently. With the rests compared, it accepts eleven (four and seven), and all eleven find every solve. Over all 49 lessons of three rests in a row it accepts 32, and 31 find every solve. The other finds four of five: the timer does not get ready for one, which is visible. No lesson, accepted or refused, gives a start more than 16 ms wrong.
 - The learner first refused a box when it looked over 0.5 alike without the hand. That refused most real lessons, because a dark sleeve and a dark jacket look alike. The limit is now 0.9, chosen on the first recording: boxes that worked stayed at 0.82 or below, and a box with no wrist in it was 0.98.
 
 **Cost.** Copying the wrist area takes 1.7 ms a frame (99th percentile 3 ms) with the reader running. The cube reader runs only while both wrists rest and during a solve: on 34% of frames in the first recording and 70% in the second. Over the three solves of the second recording it read 4,045 frames, against 4,002 when the same solves were timed with the spacebar, at 14 ms a frame both times.
