@@ -59,11 +59,25 @@ It says it lost track after 3 s of seeing a cube that fits nothing it knows.
 
 Eight scrambles from the owner's recording of 2026-12-23, from the last solve's stop to the next start, read with the trained reader. All eight were made right. Slips were planted by changing the expected moves instead: 1 to 8 moves in a row changed, one skipped, one extra, and 2 or 3 slips apart. Each is judged at the moment the timer started: does the listed fix really lead back?
 
-- **False warnings: none** on the eight right scrambles, reading every frame, every second or every third. The version before warned in three of them, about the unfinished cube of the solve before.
-- **Slips, version before** (scrambles 1 to 3, 108 slips): 4 got a right way back. 91 were told to solve the cube and scramble again.
-- **Slips, one step before the current code** (all eight scrambles, 144 slips): 114 got a right way back, up to 21 moves long. 24 got a wrong one, 18 of those from scramble 1, where turning the cube after the scramble was read as more moves.
-- **Slips, current code: not finished.** It asks for clearer evidence before the listed moves change. Scramble 1 went from 0 of 18 right to 18 of 18, and scramble 3 has 17 of 18. Scramble 2 got worse, from 17 of 18 to 0: the check says it lost track while the cube is turned about after the scramble, and does not come back. Scrambles 4 to 8 have not been run.
+**False warnings: none** on the eight right scrambles, reading every frame, every second or every third. The version before warned in three of them (5, 7 and 8), about the unfinished cube of the solve before.
 
-**To do:** let it come back from "lost track" to the last wrong position it was sure of on ordinary evidence, and ask for the stronger evidence only for new positions. Then run all eight again.
+**Slips with a right way back**, on 144 slips that were not used while tuning. The scrambles themselves were used.
+
+| Scramble | Before   | Now        |
+| -------- | -------- | ---------- |
+| 1        | 0 of 18  | 18 of 18   |
+| 2        | 2 of 18  | 17 of 18   |
+| 3        | 2 of 18  | 18 of 18   |
+| 4        | 0 of 18  | 14 of 18   |
+| 5        | 1 of 18  | 17 of 18   |
+| 6        | 1 of 18  | 17 of 18   |
+| 7        | 1 of 18  | 15 of 18   |
+| 8        | 2 of 18  | 18 of 18   |
+| All      | 9 of 144 | 134 of 144 |
+
+- Before, 124 of the 144 were told to solve the cube and scramble again. The longest right way back was 4 moves, and is now 21.
+- Of the 10 it still gets wrong, 8 raise no warning, so only "Saw 3 of 20 moves" shows when holding. One says it lost track. One lists wrong moves.
+- On the 144 slips used while tuning: 132 right, 6 wrong lists, 5 without a warning, 1 lost.
+- Scramble 2 lost every slip in one version. Turning the cube about after the scramble counted as losing track, and getting back needed a clearer view than the camera gave. The last wrong position it was sure of now needs no more evidence than before.
 
 Not measured: scrambles really made wrong, and the second recording, whose scrambles are not known.
