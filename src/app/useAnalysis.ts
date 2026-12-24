@@ -3,15 +3,15 @@ import type { AnalysisPlatform } from "../platform/browser";
 import {
   EMPTY_KIT,
   KIT_PARTS,
-  SITE_PARTS,
   checkJson,
   kitReady,
   parseTiming,
   timingVerdict,
   type KitPart,
+  type KitSource,
   type KitState,
-  type SitePart,
 } from "../analysis/kit";
+import type { SetupFolder } from "../analysis/siteFiles";
 import { CHECK_MS, checkCamera, holdFinding, type Finding } from "../analysis/cameraCheck";
 import { createSession, readerFree, type Fault, type Session } from "../analysis/session";
 import type { Box, FrameSize } from "../reading/finder";
@@ -23,28 +23,27 @@ import { useScrambleCheck } from "./useScrambleCheck";
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-async function readJson(files: AnalysisPlatform["files"], file: "algorithms" | "timing") {
-  const blob = await files.read(file);
-  return blob ? blob.text() : null;
+interface KitFile {
+  blob: Blob;
+  from: KitSource;
 }
 
 const filled = (blob: Blob | null) => (blob && blob.size > 0 ? blob : null);
 
-async function kitFile(platform: AnalysisPlatform, file: SitePart) {
+async function kitFile(platform: AnalysisPlatform, file: KitPart): Promise<KitFile | null> {
   const kept = filled(await platform.files.read(file));
-  if (kept) return { blob: kept, site: false };
-  const site = filled(await platform.siteFile(file));
-  return site && { blob: site, site: true };
+  if (kept) return { blob: kept, from: "kept" };
+  const site = await platform.siteFile(file);
+  return site && filled(site.blob) && site;
 }
 
 async function loadKit(platform: AnalysisPlatform): Promise<KitState> {
-  const { files } = platform;
   const [reader, detector, algorithms, habits, timing] = await Promise.all([
     kitFile(platform, "reader"),
     kitFile(platform, "detector"),
-    readJson(files, "algorithms"),
+    kitFile(platform, "algorithms"),
     kitFile(platform, "habits"),
-    readJson(files, "timing"),
+    platform.files.read("timing").then((blob) => blob?.text() ?? null),
   ]);
   const parsedTiming = (() => {
     try {
@@ -53,16 +52,16 @@ async function loadKit(platform: AnalysisPlatform): Promise<KitState> {
       return null;
     }
   })();
-  const list = algorithms === null ? null : checkJson("algorithms", algorithms);
+  const list = algorithms && checkJson("algorithms", await algorithms.blob.text());
   const kept = habits && checkJson("habits", await habits.blob.text());
-  const parts = { reader, detector, habits };
+  const parts = { reader, detector, algorithms, habits };
   return {
     reader: reader !== null,
     detector: detector !== null,
     algorithms: list?.ok ? list.value : null,
     habits: kept?.ok ? kept.value : null,
     timing: parsedTiming,
-    site: SITE_PARTS.filter((part) => parts[part]?.site),
+    from: Object.fromEntries(Object.entries(parts).map(([part, file]) => [part, file?.from])),
   };
 }
 
@@ -97,6 +96,7 @@ export function useAnalysis(options: {
   const { analysis, store, stream, setupOpen, scramble, checkScramble, notify, onFault, onAnalysed } = options;
   const usable = analysis && !analysis.problem ? analysis : null;
   const [kit, setKit] = useState<KitState>(EMPTY_KIT);
+  const [folder, setFolder] = useState<SetupFolder | null>(null);
   const [models, setModels] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [timingWanted, setTimingWanted] = useState(false);
@@ -129,6 +129,7 @@ export function useAnalysis(options: {
       (loaded) => live && setKit(loaded),
       (error: unknown) => live && setNote(`The kept files could not be read: ${reason(error)}`),
     );
+    void usable.setupFolder().then((found) => live && setFolder(found));
     return () => {
       live = false;
     };
@@ -216,7 +217,7 @@ export function useAnalysis(options: {
       setCheck([...findings, holdFinding(held)]);
       if (!held.ok) return;
       const learned = { uses: habits.uses, camera: held.camera };
-      setKit((k) => ({ ...k, habits: learned, site: k.site.filter((part) => part !== "habits") }));
+      setKit((k) => ({ ...k, habits: learned, from: { ...k.from, habits: "kept" } }));
       usable.files
         .write("habits", new Blob([JSON.stringify(learned)]))
         .catch((error: unknown) => setNote(`The learned camera position could not be kept: ${reason(error)}`));
@@ -313,19 +314,19 @@ export function useAnalysis(options: {
           if (file.size === 0) return setNote(`${file.name} is empty.`);
           await usable.files.write(part, file);
           await usable.files.write("timing", new Blob(["null"]));
-          setKit((k) => ({ ...k, [part]: true, timing: null, site: k.site.filter((p) => p !== part) }));
+          setKit((k) => ({ ...k, [part]: true, timing: null, from: { ...k.from, [part]: "kept" } }));
           setModels((n) => n + 1);
           setTimingWanted(true);
         } else if (part === "habits") {
           const checked = checkJson(part, await file.text());
           if (!checked.ok) return setNote(checked.problem);
           await usable.files.write(part, file);
-          setKit((k) => ({ ...k, habits: checked.value, site: k.site.filter((p) => p !== part) }));
+          setKit((k) => ({ ...k, habits: checked.value, from: { ...k.from, [part]: "kept" } }));
         } else {
           const checked = checkJson(part, await file.text());
           if (!checked.ok) return setNote(checked.problem);
           await usable.files.write(part, file);
-          setKit((k) => ({ ...k, algorithms: checked.value }));
+          setKit((k) => ({ ...k, algorithms: checked.value, from: { ...k.from, algorithms: "kept" } }));
         }
         setNote(`${label}: ${file.name} kept.`);
       } catch (error) {
@@ -375,11 +376,10 @@ export function useAnalysis(options: {
       parts: KIT_PARTS.map((p) => ({
         ...p,
         from: (p.part === "reader" || p.part === "detector" ? kit[p.part] : kit[p.part] !== null)
-          ? kit.site.includes(p.part)
-            ? ("site" as const)
-            : ("kept" as const)
+          ? (kit.from[p.part] ?? null)
           : null,
       })),
+      folder,
       timing: timingWanted ? ("timing" as const) : kit.timing && timingVerdict(kit.timing),
       canTime: kit.reader && kit.detector,
       check,

@@ -19,6 +19,7 @@ function setup(props: Partial<Parameters<typeof AnalysisSetup>[0]> = {}) {
     <AnalysisSetup
       problem={null}
       parts={parts(["reader"])}
+      folder={null}
       timing={null}
       canTime={false}
       check={null}
@@ -84,6 +85,22 @@ describe("AnalysisSetup", () => {
         .closest("tr"),
     ).toHaveTextContent("optional");
     expect(dialog).toHaveTextContent("pick your own only to replace them");
+  });
+
+  it("says which files came from the setup folder, and where that folder is", () => {
+    const { dialog } = setup({
+      parts: KIT_PARTS.map((p) => ({ ...p, from: "folder" as const })),
+      folder: { path: "C:/files", found: true },
+    });
+    for (const { label } of KIT_PARTS)
+      expect(within(dialog).getByText(label).closest("tr")).toHaveTextContent("from the setup folder");
+    expect(dialog).toHaveTextContent("Setup folder: C:/files");
+    expect(dialog).not.toHaveTextContent("not found");
+  });
+
+  it("says when the setup folder is missing", () => {
+    const { dialog } = setup({ folder: { path: "C:/files", found: false } });
+    expect(dialog).toHaveTextContent("Setup folder not found: C:/files");
   });
 
   it("times the reader on request and shows the verdict, with the setting to change when it is slow", () => {
