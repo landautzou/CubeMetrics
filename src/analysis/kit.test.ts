@@ -53,7 +53,7 @@ describe("kitReady", () => {
     algorithms: { byCase: new Map(), all: [] },
     habits: HABITS,
     timing: null,
-    site: [],
+    from: {},
   };
 
   it("is ready once both models and the habits are in, with or without the J Perm list", () => {
