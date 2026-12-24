@@ -65,20 +65,28 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
       const found = turns.finish({ ending });
       if (found.outcome.kind === "noFit") return failed(NO_FIT);
       const until = found.outcome.kind === "partial" ? found.outcome.until : Infinity;
-      const named = nameMoves(found.turns, readings, {
+      const seenFrom = found.seenFrom ?? -Infinity;
+      const seen = readings.filter((r) => r.at >= seenFrom);
+      const named = nameMoves(found.turns, seen, {
         uses: new Set(kit.habits.uses),
         camera: kit.habits.camera,
         algorithms: kit.algorithms,
       });
-      const held = named.filter((m) => m.at < start && isRotation(m.move)).map((m) => m.move);
+      const before = (at: number) => at < start || at <= seenFrom;
+      const held = named.filter((m) => before(m.at) && isRotation(m.move)).map((m) => m.move);
       const hold = holdMoves(applyMoves(SOLVED, held));
       const moves = named
-        .filter((m) => m.at <= until && !(m.at < start && isRotation(m.move)))
+        .filter((m) => m.at <= until && !(before(m.at) && isRotation(m.move)))
         .map(({ move, at }) => ({ move, at: Math.round(at - start) }));
       if (!moves.some((m) => !isRotation(m.move))) return failed(NO_TURN);
       const from = found.start ?? scramble;
       const counted = ending === "+2" ? withLastTurn(from, hold, moves) : moves;
-      const steps = cfopSteps(from, counted, { start: 0, startHold: hold });
+      const opened = Math.max(0, Math.round(seenFrom - start));
+      const steps = cfopSteps(from, counted, { start: opened, startHold: hold });
+      const cases = steps ? stepCases(from, counted, steps, hold) : [];
+      const gaps = (found.gaps ?? [])
+        .map((gap) => ({ from: Math.max(0, Math.round(gap.from - start)), to: Math.round(gap.to - start) }))
+        .filter((gap) => gap.to > 0);
       return {
         ok: true,
         found: {
@@ -86,11 +94,9 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
           colour: steps?.colour ?? null,
           hold,
           ...(found.start === undefined ? {} : { start: found.start }),
-          ...(found.gaps && {
-            gaps: found.gaps.map(({ from, to }) => ({ from: Math.round(from - start), to: Math.round(to - start) })),
-          }),
+          ...(gaps.length > 0 && { gaps }),
           moves: moves satisfies MoveEvent[],
-          steps: steps ? stepCases(from, counted, steps, hold) : [],
+          steps: found.seenFrom === undefined ? cases : cases.filter((step) => step.end > opened),
         },
       };
     },

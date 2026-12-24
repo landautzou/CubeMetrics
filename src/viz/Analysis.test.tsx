@@ -608,6 +608,11 @@ describe("the solve's cube", () => {
 
 describe("a solve that did not start from its scramble", () => {
   const NOTE = "The cube did not match this scramble";
+  it("says the start was not seen, not that the scramble was wrong, when the solve is picked up part way", () => {
+    show({ ...record(4, [step("pair 2", 1000, 1400, 2000)]), start: "R U R'", gaps: [{ from: 0, to: 1000 }] });
+    expect(screen.getByText(/The start of this solve was not seen/)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(NOTE))).toBeNull();
+  });
 
   it("says so, and replays the cube from where it really started", () => {
     const jump = vi.fn<CubeView["jump"]>();

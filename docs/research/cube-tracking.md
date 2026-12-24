@@ -172,6 +172,47 @@ In the app, one wrong scramble turn, or a first turn within 300 ms of the first 
 
 The backward search invents turns if the cube is not solved at the end, sometimes with a fit above the floor (3.95 and 5.33). So the last 300 ms must fit a solved cube: solved endings score 8.9 to 15.9, endings one, three and eight turns short score 7.2 at most, and the floor is 8.
 
+### A solve whose start was not seen (measured, 2026-12-23)
+
+Eight solves filmed that day, plus solves 19 and 21, replayed from their readings through the whole analysis. In solve 1, hands cover the cube for most of the first 6 s, nothing fits from the scramble, and the solve failed after the longest wait of all: a second search of the whole solve at double width.
+
+**No more double-width search.** No recorded solve needed it: on all 17 at a beam of 100, 16 at 200 and 6 at 400, the backward search over the last 10 s already met the forward one. When that fails now, the same backward search is carried on to the first frame, which costs at most one search of the solve. If the last 300 ms do not fit a solved cube, it is not carried on. Two solves given a wrong scramble and cut five turns short now fail in 5 s instead of 39 and 45 s, on a busy computer.
+
+**Where the solve is picked up.** Going back from solved, the picture counts as seen while every 3 s average at least 4.3, and it starts one second after the first second that does. The record then begins at the first step seen in full. Whatever step the cube is in when the picture returns is left out, along with the turn list before it: a pair being inserted breaks the cross, and the record would otherwise show a second cross and a wrong case. The solve's window says the start was not seen.
+
+Checked on 18 solves with the first 25%, 40% or 50% blanked or replaced by the badly covered start of solve 1, 54 in all:
+
+| Result                                  | Solves |
+| --------------------------------------- | ------ |
+| Picked up part way, no step wrong       | 46     |
+| No result                               | 5      |
+| Full solve with about 28 turns invented | 3      |
+
+Of the 46, 42 have every turn right, and 4 begin with one half of a slice whose other half fell before the cut. The 3 with invented turns came out before this change too. Their replaced part is real footage of another cube, which the older wrong-scramble search follows; hands over the cube should not do this, but nothing rules it out.
+
+Solve 1 now shows pair 3 to PLL. Its cross and first two pairs are listed as not seen (0 to 10.1 s). Pair 2 could have been read correctly, but it was already under way.
+
+**Unsure endings.** When the last frames fit the tracked state better than a solved cube, the backward search cannot change the answer, so it is no longer run.
+
+Time to finish after the stop, old and new code run side by side (processor time, one run each, about 4 to 6 ms a frame while the solve runs):
+
+| Solve | Ending judged | Before | After | Result                                 |
+| ----- | ------------- | ------ | ----- | -------------------------------------- |
+| 1     | solved        | 29.9 s | 8.0 s | failed before, now pair 3 to PLL       |
+| 2     | solved        | 3.3 s  | 3.3 s | same moves                             |
+| 3     | +2            | 0.2 s  | 0.3 s | same moves                             |
+| 4     | +2            | 0.3 s  | 0.3 s | same moves                             |
+| 5     | +2            | 0.3 s  | 0.4 s | same moves                             |
+| 6     | unsure        | 2.8 s  | 3.5 s | same moves, tracking lost after pair 3 |
+| 7     | unsure        | 2.5 s  | 0.2 s | same moves                             |
+| 8     | DNF           | 0.1 s  | 0.2 s | same moves                             |
+| 19    | unsure        | 2.3 s  | 0.3 s | same moves                             |
+| 21    | unsure        | 2.5 s  | 3.5 s | same moves                             |
+
+Solves 6 and 21 still pay for the backward search, because a solved cube fits their last frames better than the state tracked. Under heavy load every time is about 2.5 times longer.
+
+**Solve 6 is a reading error.** From 17.7 to 18.0 s the far row of the yellow face is in plain view as blue, green, green. The reader calls it white, yellow, yellow in most frames, so the search drops the right state at 18.05 s. Beams of 800 and 1600 lose it at the same frame, and keeping states up to 80 below the best instead of 40 changes nothing. Fixing it means training the reader on frames like these.
+
 ### Naming the moves (measured, 2026-12-19)
 
 How the cube is held is followed with the Viterbi algorithm over the 24 holds (weight 0.3, change cost 12 per quarter turn), from which faces are seen and from the reader's orientation against a stored camera viewpoint.
@@ -240,7 +281,7 @@ An Acer A640 to the solver's side, below the monitor, about 40 cm from the cube,
 The camera, the frame rate and the light all changed together, so the gain is not the angle's alone. The old routine clip also turned out to run at 22.7 fps, not 30.
 
 - **The routine.** A new one in five lines, each of which returns the cube to solved, with holds written as colours. The owner could not finish an earlier 43-move routine with `E`, `S` and wide moves; nothing showed where a slip happened. The camera viewpoint learned from it names its moves with 16 edits in 88, mostly slow `M` moves named as a rotation with `R` and `L'`.
-- **Solves.** 15 solves plus two repeats, at normal speed, 22 to 46 s each. All 17 were recovered in full, the same under four settings, and a scramble with its last move changed was refused for each. One (solve 9) needed a beam of 800; the search now doubles its beam once when the first search does not recover a solve that ends solved. Two scrambles had slips, found from the video: matching the first seconds against every one- and two-move slip of the written scramble gave `F` for `F'` in one and `L2 D` done twice in the other, and both were then recovered in full.
+- **Solves.** 15 solves plus two repeats, at normal speed, 22 to 46 s each. All 17 were recovered in full, the same under four settings, and a scramble with its last move changed was refused for each. One (solve 9) needed a beam of 800. The search used to double its beam once when it did not recover a solve that ends solved; since 2026-12-23 it searches back from solved over the whole solve instead (see below). Two scrambles had slips, found from the video: matching the first seconds against every one- and two-move slip of the written scramble gave `F` for `F'` in one and `L2 D` done twice in the other, and both were then recovered in full.
 - **Names.** The owner checked one solve's 59 named moves: all right.
 - **Speed.** Reading a 25 s clip takes about 5 minutes on the CPU and 70 s on the laptop's NVIDIA GPU (DirectML). GPU and CPU readings differ after a few frames because the box-following feeds each box into the next; single frames match exactly. Averaging pixels when shrinking, a closer detector crop and a smoothed box all changed stickers right by under ±1%.
 

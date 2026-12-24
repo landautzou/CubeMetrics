@@ -1,5 +1,5 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { recentre } from "../cube/moves";
+import { recentre, type Move } from "../cube/moves";
 import type { Ending } from "./ending";
 import { nameMoves, type NamedMove } from "./naming";
 import type { Reading } from "./readings";
@@ -13,6 +13,7 @@ import {
   type SearchRun,
   type SearchSettings,
 } from "./search";
+import { cfopSteps } from "./steps";
 
 export type Outcome = { kind: "full" } | { kind: "partial"; until: number } | { kind: "noFit" };
 
@@ -27,6 +28,7 @@ export interface TurnSearch {
   fit: number;
   gaps?: Gap[];
   start?: string;
+  seenFrom?: number;
 }
 
 export const FIT_FLOOR = 2.94;
@@ -210,11 +212,16 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
       if (seen?.outcome.kind === "full" && !looksSolved) return seen;
       const solved = { ...options, expectSolved: true };
       const back = searchBackward(readings, settings);
-      back.reach(Math.max(0, readings.findIndex((r) => r.at >= readings.at(-1)!.at - TAIL)));
+      back.reach(
+        Math.max(
+          0,
+          readings.findIndex((r) => r.at >= readings.at(-1)!.at - TAIL),
+        ),
+      );
       const first = settle(forward, readings, start, solved, settings, back);
       if (first.outcome.kind === "full") return first;
       if (seen?.outcome.kind === "full") return seen;
-      if (!endFits(readings, back, settings)) return seen ?? first;
+      if (readings.length === 0 || endFit(readings, SOLVED, [], settings) < SOLVED_FLOOR) return seen ?? first;
       back.reach(0);
       const anyStart = first.outcome.kind === "noFit" && options.anyStart;
       const other = anyStart ? fromSolved(readings, start, solved, settings, back) : null;
@@ -222,7 +229,9 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
       if (seen !== null && !looksSolved) return seen;
       const whole = settle(forward, readings, start, solved, settings, back);
       if (whole.outcome.kind === "full") return whole;
-      return seen ?? first;
+      const later =
+        options.anyStart && first.turns.length === 0 ? fromFirstStepSeen(readings, solved, settings, back) : null;
+      return later ?? seen ?? first;
     },
   };
 }
@@ -236,14 +245,6 @@ function endsSolved(
   if (readings.length === 0) return false;
   const tracked = endFit(readings, start, turns, settings);
   return endFit(readings, SOLVED, [], settings) >= tracked;
-}
-
-function endFits(readings: readonly Reading[], back: Backward, settings: SearchSettings): boolean {
-  if (readings.length === 0) return false;
-  const setup = back.run.best();
-  const end = readings.at(-1)!.at - SEEN_AGAIN;
-  const fits = frameFits(readings.slice(back.from()), stateOf(setup), undo(setup, readings), settings);
-  return meanFit(fits.filter((f) => f.at >= end)) >= SEEN_AGAIN_FLOOR;
 }
 
 const SUFFIX = { 1: "", 2: "2", 3: "'" } as const;
@@ -262,7 +263,6 @@ function fromSolved(
   settings: SearchSettings,
   back: Backward,
 ): TurnSearch | null {
-  if (readings.length === 0 || endFit(readings, SOLVED, [], settings) < SOLVED_FLOOR) return null;
   const setup = back.run.best();
   const start = written(setup);
   const from = stateOf(setup);
@@ -270,6 +270,53 @@ function fromSolved(
   const { fit, gaps, lost, late } = judge(turns, readings, from, options, settings);
   if (fit < (options.floor ?? FIT_FLOOR) || gaps.length > 0 || lost !== null || late !== undefined) return null;
   return { turns, outcome: { kind: "full" }, fit, ...(from === scrambled ? {} : { start }) };
+}
+
+function seenAgainFrom(fits: readonly Fit[]): number | null {
+  const last = fits.at(-1)!.at;
+  const over = (from: number, span: number) => meanFit(fits.filter((f) => f.at >= from && f.at < from + span));
+  let from: number | null = null;
+  for (let i = fits.length - 1; i >= 0; i--) {
+    const { at } = fits[i]!;
+    if (last - at < SEEN_AGAIN) continue;
+    if (over(at, SEEN_AGAIN) < SEEN_AGAIN_FLOOR) break;
+    if (over(at, STRETCH) >= SEEN_AGAIN_FLOOR) from = at;
+  }
+  return from === null ? null : from + STRETCH;
+}
+
+function fromFirstStepSeen(
+  readings: readonly Reading[],
+  options: TurnOptions,
+  settings: SearchSettings,
+  back: Backward,
+): TurnSearch | null {
+  const setup = back.run.best();
+  const all = undo(setup, readings);
+  const seenAgain = seenAgainFrom(frameFits(readings, stateOf(setup), all, settings));
+  if (seenAgain === null) return null;
+  const after = all.filter((turn) => turn.at > seenAgain);
+  const moves = after.map((turn) => ({ move: `${turn.face}${SUFFIX[turn.quarters]}` as Move, at: turn.at }));
+  const steps = cfopSteps(written(setup.slice(0, after.length)), moves, { start: seenAgain })?.steps ?? [];
+  const seenFrom = steps.find((step) => step.end > steps[0]!.end)?.end;
+  if (seenFrom === undefined) return null;
+  const turns = all.filter((turn) => turn.at > seenFrom);
+  if (tidyTurns(turns).length === 0) return null;
+  const kept = setup.slice(0, turns.length);
+  const seen = readings.filter((r) => r.at >= seenFrom);
+  const { fit, gaps, lost, late } = judge(turns, seen, stateOf(kept), options, settings);
+  if (fit < (options.floor ?? FIT_FLOOR) || lost !== null || late !== undefined) return null;
+  return {
+    turns,
+    outcome: { kind: "full" },
+    fit,
+    gaps: [
+      { from: readings[0]!.at, to: seenFrom },
+      ...gaps.map((gap) => ({ from: seen[gap.first]!.at, to: seen[gap.last]!.at })),
+    ],
+    start: written(kept),
+    seenFrom,
+  };
 }
 
 function endFit(

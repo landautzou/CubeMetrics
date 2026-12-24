@@ -713,8 +713,9 @@ export function Analysis(props: AnalysisProps) {
       {record?.outcome === "failed" && <Failure record={record} onReadings={props.onReadings ?? null} />}
       {record?.start !== undefined && (
         <p role="note" className="cm-start-note">
-          The cube did not match this scramble when the solve started, so the solve is analysed from the state the
-          camera saw.
+          {record.gaps?.[0]?.from === 0
+            ? "The start of this solve was not seen, so it is analysed from the first step the camera saw in full."
+            : "The cube did not match this scramble when the solve started, so the solve is analysed from the state the camera saw."}
         </p>
       )}
       {record?.gaps && (

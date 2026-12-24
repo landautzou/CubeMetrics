@@ -305,7 +305,8 @@ describe("a solve whose start was not seen", () => {
     const [gap] = found.gaps!;
     expect(gap!.from).toBe(SOLVE_READINGS[0]!.at);
     expect(gap!.to).toBeGreaterThanOrEqual(8000);
-    expect(gap!.to).toBeLessThan(11_000);
+    expect(gap!.to).toBeLessThan(SOLVE_TURNS.at(-1)!.at - 5000);
+    expect(found.seenFrom).toBe(gap!.to);
     const later = SOLVE_TURNS.filter((t) => t.at > gap!.to);
     expect(turnErrors(found.turns, later)).toBe(0);
     expect(recentre(scrambleToFacelets(found.start!))).toBe(
