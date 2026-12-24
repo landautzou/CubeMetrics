@@ -58,6 +58,9 @@ export function analysisFor(solve: SavedSolve, finishedAt: number, inspectionMs:
   };
 }
 
+export const byDate = (solves: readonly SavedSolve[]): SavedSolve[] =>
+  [...solves].sort((a, b) => a.date - b.date || a.id - b.id);
+
 const totalMs = (solves: SavedSolve[]) => solves.reduce((sum, s) => sum + s.ms, 0);
 
 function renumbered(storage: Store, firstId: number): StoredSolve[] {
@@ -85,7 +88,7 @@ async function moveLocalSolves(storage: Store, store: SolveStore, existing: Save
 
 function stayLocal(storage: Store, primary: SolveStore, notice: string, videoProblem: string): Library {
   const store = localSolveStore(storage, primary, videoProblem);
-  return { store, solves: loadLocalSolves(storage), notices: [notice] };
+  return { store, solves: byDate(loadLocalSolves(storage)), notices: [notice] };
 }
 
 export async function openLibrary(primary: SolveStore, storage: Store): Promise<Library> {
@@ -104,7 +107,7 @@ export async function openLibrary(primary: SolveStore, storage: Store): Promise<
     }
   }
   tryStorage(() => storage.setItem(MIGRATED_KEY, "1"));
-  return { store: primary, solves, notices: [] };
+  return { store: primary, solves: byDate(solves), notices: [] };
 }
 
 export function formatBytes(bytes: number): string {

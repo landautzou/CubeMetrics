@@ -67,6 +67,7 @@ export function Menu({
   onGuide,
   onAnalysis,
   onHands,
+  onImport,
   onExport,
   onSettings,
 }: {
@@ -76,6 +77,7 @@ export function Menu({
   onGuide: () => void;
   onAnalysis: () => void;
   onHands: (() => void) | null;
+  onImport: () => void;
   onExport: () => void;
   onSettings: () => void;
 }) {
@@ -113,6 +115,12 @@ export function Menu({
           Hands-free setup
         </button>
       )}
+      <button type="button" className="cm-menu-item" onClick={onImport}>
+        <svg className="icon" viewBox="0 0 32 32" width="1em" height="1em" fill="currentColor" aria-hidden="true">
+          <path d="M13 3h6v9h6l-9 10-9-10h6zM5 20h3l8 8.5 8-8.5h3l4 7v3H1v-3z" />
+        </svg>{" "}
+        Import
+      </button>
       <button type="button" className="cm-menu-item" onClick={onExport}>
         <span className="icon" aria-hidden="true">
           {""}

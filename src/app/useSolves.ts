@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Solve } from "../stats/stats";
 import type { Platform } from "../platform/browser";
-import { analysisFor, openLibrary, removeSolve, type Library } from "../storage/library";
+import { analysisFor, byDate, openLibrary, removeSolve, type Library } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
 import type { Notify } from "./useNotices";
 
@@ -50,6 +50,23 @@ export function useSolves(store: SolveStore, initial: SavedSolve[], report: Noti
     },
     [store, commit, failed],
   );
+  const addAll = useCallback(
+    async (more: readonly Solve[]): Promise<boolean> => {
+      const first = nextId(current.current);
+      const saved = more.map((solve, i): SavedSolve => ({ ...solve, id: first + i }));
+      const added = new Set(saved.map(({ id }) => id));
+      commit(byDate([...current.current, ...saved]));
+      try {
+        await store.addAll(saved.map((solve) => ({ solve, analysis: analysisFor(solve, solve.date * 1000, null) })));
+        return true;
+      } catch (error) {
+        commit(current.current.filter(({ id }) => !added.has(id)));
+        failed("The times could not be imported")(error);
+        return false;
+      }
+    },
+    [store, commit, failed],
+  );
   const change = useCallback(
     (id: number, update: (solve: SavedSolve) => SavedSolve) => {
       const solve = current.current.find((s) => s.id === id);
@@ -69,5 +86,5 @@ export function useSolves(store: SolveStore, initial: SavedSolve[], report: Noti
   );
   const find = useCallback((id: number) => current.current.find((s) => s.id === id) ?? null, []);
 
-  return { solves, add, change, remove, find };
+  return { solves, add, addAll, change, remove, find };
 }

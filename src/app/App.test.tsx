@@ -628,6 +628,65 @@ describe("solve popup", () => {
     expect(screen.getByTestId("best-single")).toHaveTextContent("9.00");
   });
 
+  describe("importing a cstimer file", () => {
+    const choose = async (text: string) => {
+      const file = new File([text], "cstimer_1.txt", { type: "text/plain" });
+      file.text = async () => text;
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText("cstimer file"), { target: { files: [file] } });
+      });
+    };
+    const theirs = (...solves: [ms: number, date: number][]) =>
+      JSON.stringify({ session1: solves.map(([ms, date]) => [[0, ms], "R U F", "", date]) });
+
+    it("adds the solves in date order after asking, and keeps them", async () => {
+      const { deps } = await twoSolves();
+      const mine = await deps.solveStore.load();
+      await choose(theirs([20_000, mine[0]!.date - 50], [30_000, mine[0]!.date - 100]));
+      expect(deps.confirm).toHaveBeenLastCalledWith("Add 2 solves from cstimer_1.txt?");
+      expect(listRows().map((r) => within(r).getAllByRole("cell")[1]!.textContent)).toEqual([
+        "9.00",
+        "12.00",
+        "20.00",
+        "30.00",
+      ]);
+      expect(screen.getByRole("alert")).toHaveTextContent("2 solves imported.");
+      const kept = await deps.solveStore.load();
+      expect(kept).toHaveLength(4);
+      expect(new Set(kept.map((s) => s.id)).size).toBe(4);
+      cleanup();
+      await setup({ solveStore: deps.solveStore });
+      expect(within(listRows()[0]!).getAllByRole("cell")[1]).toHaveTextContent("9.00");
+    });
+
+    it("adds nothing twice when the same file is chosen again", async () => {
+      const { deps } = await twoSolves();
+      await choose(theirs([20_000, 100]));
+      await choose(theirs([20_000, 100]));
+      expect(listRows()).toHaveLength(3);
+      expect(deps.confirm).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("Nothing new to import. 1 solve already in your list.")).toBeInTheDocument();
+    });
+
+    it("changes nothing when the answer is no, or the file is something else", async () => {
+      const { deps } = await twoSolves();
+      vi.mocked(deps.confirm).mockReturnValueOnce(false);
+      await choose(theirs([20_000, 100]));
+      await choose("my shopping list");
+      expect(listRows()).toHaveLength(2);
+      expect(screen.getByRole("alert")).toHaveTextContent("cstimer_1.txt is not a cstimer export");
+    });
+
+    it("takes the solves back out of the list when they could not be saved", async () => {
+      const store = memorySolveStore();
+      await setup({ solveStore: store }, { [SOLVES_KEY]: savedSolves(12_000, 9_000) });
+      store.failAfterAdds(0);
+      await choose(theirs([20_000, 100]));
+      expect(listRows()).toHaveLength(2);
+      expect(screen.getByRole("alert")).toHaveTextContent("The times could not be imported");
+    });
+  });
+
   it("saves a comment, which goes into the export", async () => {
     const { deps } = await twoSolves();
     const popup = openRow(2);
@@ -2057,6 +2116,7 @@ describe("camera panel", () => {
       "Upload video",
       "Set up camera",
       "Solve analysis",
+      "Import",
       "Export",
       "Settings",
     ]);
@@ -2066,7 +2126,15 @@ describe("camera panel", () => {
     const { deps } = await setup({}, { [SETTINGS_KEY]: JSON.stringify({ camera: false }) });
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
-    expect(menuItems()).toEqual(["Camera on", "Upload video", "Set up camera", "Solve analysis", "Export", "Settings"]);
+    expect(menuItems()).toEqual([
+      "Camera on",
+      "Upload video",
+      "Set up camera",
+      "Solve analysis",
+      "Import",
+      "Export",
+      "Settings",
+    ]);
   });
 
   it("turns off from the menu, stopping the webcam, stays off after a reload, and turns back on", async () => {
