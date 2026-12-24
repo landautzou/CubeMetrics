@@ -1,15 +1,30 @@
-import { useRef } from "react";
-import { PENALTIES, type Penalty, type Solve } from "../stats/stats";
-import { formatDate, formatSolve, type TimeFormat } from "../stats/format";
+import { useLayoutEffect, useRef, useState } from "react";
+import type { Penalty, Solve } from "../stats/stats";
+import { formatDate, formatStatSolve, type TimeFormat } from "../stats/format";
 import { Analysis, type AnalysisProps } from "./Analysis";
+import { ScrambleField } from "./ScrambleField";
 
-export type PopupReview = Omit<AnalysisProps, "scramble" | "onDownloadVideo">;
+export type PopupReview = Omit<
+  AnalysisProps,
+  "scramble" | "edited" | "penalty" | "videoShown" | "onVideoShown" | "opensOn"
+>;
 
-const selectAll = (e: { currentTarget: HTMLInputElement }) => e.currentTarget.select();
+const LONG_TIME = 7;
+const INK_FONT = '100px lcd, "Schibsted Grotesk", sans-serif';
 
-function Copyable(props: { label: string; value: string }) {
+const selectAll = (e: { currentTarget: HTMLTextAreaElement }) => e.currentTarget.select();
+
+function Copyable(props: { label: string; value: string; rows: number }) {
   return (
-    <input type="text" readOnly value={props.value} aria-label={props.label} onClick={selectAll} onFocus={selectAll} />
+    <textarea
+      readOnly
+      rows={props.rows}
+      value={props.value}
+      aria-label={props.label}
+      spellCheck={false}
+      onClick={selectAll}
+      onFocus={selectAll}
+    />
   );
 }
 
@@ -21,43 +36,87 @@ export interface PopupVideo {
   onDelete: () => void;
 }
 
-function VideoField({ video, shown }: { video: PopupVideo; shown: boolean }) {
+function AttachVideo({ onAttach }: { onAttach: (file: File) => void }) {
   const picker = useRef<HTMLInputElement>(null);
-  if (video.size !== null)
+  return (
+    <>
+      <button type="button" onClick={() => picker.current?.click()}>
+        Attach video
+      </button>
+      <input
+        ref={picker}
+        type="file"
+        accept="video/*"
+        hidden
+        onChange={(e) => {
+          const file = e.currentTarget.files?.[0];
+          e.currentTarget.value = "";
+          if (file) onAttach(file);
+        }}
+      />
+    </>
+  );
+}
+
+function VideoField({ video, onShow }: { video: PopupVideo; onShow: (() => void) | null }) {
+  if (video.size === null)
     return (
       <>
-        <span aria-label="Video">{video.size}</span>{" "}
-        {!shown && (
-          <>
-            <input type="button" value="Download" onClick={video.onDownload} />{" "}
-          </>
-        )}
-        <input type="button" value="Delete video" onClick={video.onDelete} />
+        <dt>Video</dt>
+        <dd className="cm-solve-video">{video.canAttach ? <AttachVideo onAttach={video.onAttach} /> : "none"}</dd>
       </>
     );
   return (
     <>
-      <span aria-label="Video">none</span>
-      {video.canAttach && (
-        <>
-          {" "}
-          <input type="button" value="Attach video" onClick={() => picker.current?.click()} />
-          <input
-            ref={picker}
-            type="file"
-            accept="video/*"
-            hidden
-            onChange={(e) => {
-              const file = e.currentTarget.files?.[0];
-              e.currentTarget.value = "";
-              if (file) video.onAttach(file);
-            }}
-          />
-        </>
-      )}
+      <dt>Video ({video.size})</dt>
+      <dd className="cm-solve-video">
+        <button type="button" disabled={!onShow} onClick={() => onShow?.()}>
+          Show
+        </button>
+        <button type="button" onClick={video.onDownload}>
+          Download
+        </button>
+        <button type="button" aria-label="Delete video" onClick={video.onDelete}>
+          Delete
+        </button>
+      </dd>
     </>
   );
 }
+
+function inkShift(digits: string): number {
+  const pen = document.createElement("canvas").getContext("2d");
+  if (!pen) return 0;
+  pen.font = INK_FONT;
+  const ink = pen.measureText(digits);
+  return (ink.width - ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft) / 200;
+}
+
+function BigTime({ text }: { text: string }) {
+  const [shift, setShift] = useState(0);
+  const digits = text.replace(/[^\d.:]/g, "");
+  useLayoutEffect(() => {
+    let live = true;
+    const centre = () => live && setShift(inkShift(digits));
+    centre();
+    document.fonts?.load(INK_FONT, digits).then(centre, () => {});
+    return () => {
+      live = false;
+    };
+  }, [digits]);
+  return (
+    <div className="cm-solve-time" data-testid="popup-time" data-long={digits.length > LONG_TIME || undefined}>
+      <span style={{ left: `${shift}em` }}>
+        {text.startsWith("DNF") && <span className="cm-dnf">DNF</span>}
+        {digits}
+        {text.endsWith("+") && <span className="cm-plus">+</span>}
+      </span>
+    </div>
+  );
+}
+
+const PAGES = { solve: "Solve", analysis: "Analysis" } as const;
+type Page = keyof typeof PAGES;
 
 export function SolvePopup(props: {
   number: number;
@@ -65,135 +124,173 @@ export function SolvePopup(props: {
   video: PopupVideo;
   review: PopupReview | null;
   format: TimeFormat;
+  opensOn?: number;
   onPenalty: (p: Penalty) => void;
   onComment: (comment: string) => void;
+  onScramble: (scramble: string) => void;
   onDelete: () => void;
   onCopy: (text: string) => void;
   onOpenUrl: (url: string) => void;
-  onOneSolve: () => void;
   onRetry: () => void;
   onClose: () => void;
 }) {
-  const { solve, format } = props;
-  const time = formatSolve(solve, format);
-  const date = formatDate(solve.date);
-  const algUrl = `https://alg.cubing.net/?setup=${encodeURIComponent(solve.scramble)}`;
-  const { review } = props;
-  const reconstruction =
-    review?.record && review.record.moves.length > 0
-      ? [...review.record.hold, ...review.record.moves.map((m) => m.move)].join(" ")
-      : null;
+  const { solve, format, review } = props;
+  const [asked, setAsked] = useState<Page>(props.opensOn === undefined ? "solve" : "analysis");
+  const [videoShown, setVideoShown] = useState(false);
   const record = review?.record ?? null;
-  const drawn = record !== null && record.moves.length + record.steps.length > 0;
-  const reviewed = review !== null && (drawn || review.video !== null || record?.outcome === "failed");
-  const size = drawn ? " cm-dialog-review" : reviewed ? " cm-dialog-compact" : "";
+  const analysed =
+    review !== null && ((record?.steps.length ?? 0) > 0 || review.video !== null || record?.outcome === "failed");
+  const page: Page = analysed ? asked : "solve";
   return (
     <div
-      className={`cm-dialog cm-dialog-solve${size}`}
+      className="cm-dialog cm-dialog-solve"
+      data-page={page}
       role="dialog"
       aria-modal="true"
-      aria-label={`Solves No. ${props.number}`}
+      aria-label={`Solve No. ${props.number}`}
     >
-      <div className="cm-title">Solves No. {props.number}</div>
+      <div className="cm-title">Solve No. {props.number}</div>
+      <div className="cm-pages" role="tablist">
+        {(Object.keys(PAGES) as Page[]).map((name) => (
+          <button
+            key={name}
+            type="button"
+            role="tab"
+            aria-selected={page === name}
+            disabled={name === "analysis" && !analysed}
+            onClick={() => setAsked(name)}
+          >
+            {PAGES[name]}
+          </button>
+        ))}
+      </div>
       <div className="cm-solve-body">
-        <div className="cm-solve-time" data-testid="popup-time">
-          {time}
+        {page === "solve" ? (
+          <SolvePage
+            {...props}
+            time={formatStatSolve(solve, format)}
+            onShowVideo={
+              review?.video
+                ? () => {
+                    setVideoShown(true);
+                    setAsked("analysis");
+                  }
+                : null
+            }
+          />
+        ) : (
+          <Analysis
+            {...review!}
+            scramble={solve.scramble}
+            edited={solve.firstScramble !== undefined}
+            penalty={solve.penalty}
+            videoShown={videoShown}
+            onVideoShown={setVideoShown}
+            opensOn={props.opensOn ?? null}
+          />
+        )}
+      </div>
+      <div className="cm-solve-foot">
+        <button type="button" className="cm-solve-ok" onClick={props.onClose}>
+          OK
+        </button>
+        <div role="group" aria-label="Penalty">
+          {(["+2", "DNF"] as const).map((penalty) => {
+            const on = solve.penalty === penalty;
+            return (
+              <button
+                key={penalty}
+                type="button"
+                aria-pressed={on}
+                onClick={() => props.onPenalty(on ? "OK" : penalty)}
+              >
+                {penalty}
+              </button>
+            );
+          })}
         </div>
-        <div className="cm-solve-penalties">
+        <button type="button" title="Time this scramble again as a new solve" onClick={props.onRetry}>
+          Retry scramble
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function SolvePage(
+  props: Pick<
+    Parameters<typeof SolvePopup>[0],
+    "solve" | "video" | "review" | "onComment" | "onScramble" | "onDelete" | "onCopy" | "onOpenUrl"
+  > & { time: string; onShowVideo: (() => void) | null },
+) {
+  const { solve, time } = props;
+  const date = formatDate(solve.date);
+  const algUrl = `https://alg.cubing.net/?setup=${encodeURIComponent(solve.scramble)}`;
+  const record = props.review?.record;
+  const reconstruction = record && record.moves.length > 0 ? [...record.hold, ...record.moves.map((m) => m.move)] : [];
+  return (
+    <div className="cm-solve-page">
+      <BigTime text={time} />
+      <dl>
+        <dt>
+          <label htmlFor="cm-comment">Comment</label>
+        </dt>
+        <dd>
+          <input
+            id="cm-comment"
+            type="text"
+            value={solve.comment ?? ""}
+            onChange={(e) => props.onComment(e.target.value)}
+          />
+        </dd>
+        <dt>
+          <a
+            className="cm-link"
+            href={algUrl}
+            title="Open it on alg.cubing.net"
+            onClick={(e) => {
+              e.preventDefault();
+              props.onOpenUrl(algUrl);
+            }}
+          >
+            Scramble
+          </a>
+        </dt>
+        <dd>
+          <ScrambleField
+            key={solve.scramble}
+            scramble={solve.scramble}
+            first={solve.firstScramble}
+            wrong={solve.wrongScramble === true}
+            record={record ?? null}
+            onChange={props.onScramble}
+          />
+        </dd>
+        {reconstruction.length > 0 && (
+          <>
+            <dt>Reconstruction</dt>
+            <dd>
+              <Copyable label="Reconstruction" value={reconstruction.join(" ")} rows={1} />
+            </dd>
+          </>
+        )}
+        <dt>Date</dt>
+        <dd className="cm-solve-date">
+          <span>{date}</span>
           <button
             type="button"
-            className="cm-linkbtn cm-copy"
+            className="cm-linkbtn cm-link"
             aria-label="Copy"
-            title="Copy"
             onClick={() => props.onCopy(`${time}   ${solve.scramble}   @${date}`)}
           >
-            📋
+            Copy
           </button>
-          <span role="group" aria-label="Penalty">
-            {PENALTIES.map((p) => (
-              <span key={p}>
-                {" | "}
-                <button
-                  type="button"
-                  className={`cm-linkbtn cm-link${solve.penalty === p ? " cm-active" : ""}`}
-                  aria-pressed={solve.penalty === p}
-                  onClick={() => props.onPenalty(p)}
-                >
-                  {p}
-                </button>
-              </span>
-            ))}
-          </span>
-          {" | "}
-          <input type="button" value="X" aria-label="Delete" title="Delete this solve" onClick={props.onDelete} />
-        </div>
-        <table className="cm-solve-fields">
-          <tbody>
-            <tr>
-              <td>
-                <label htmlFor="cm-comment">Comment</label>
-              </td>
-              <td>
-                <input
-                  id="cm-comment"
-                  type="text"
-                  value={solve.comment ?? ""}
-                  onChange={(e) => props.onComment(e.target.value)}
-                />
-              </td>
-            </tr>
-            <tr>
-              <td>
-                <a
-                  className="cm-link"
-                  href={algUrl}
-                  onClick={(e) => {
-                    e.preventDefault();
-                    props.onOpenUrl(algUrl);
-                  }}
-                >
-                  scramble
-                </a>
-              </td>
-              <td>
-                <Copyable label="Scramble" value={solve.scramble} />
-              </td>
-            </tr>
-            {reconstruction !== null && (
-              <tr>
-                <td>Reconstruction</td>
-                <td>
-                  <Copyable label="Reconstruction" value={reconstruction} />
-                </td>
-              </tr>
-            )}
-            <tr>
-              <td>Date</td>
-              <td>
-                <Copyable label="Date" value={date} />
-              </td>
-            </tr>
-            <tr>
-              <td>Video</td>
-              <td className="cm-solve-video">
-                <VideoField video={props.video} shown={reviewed && review.video !== null} />
-              </td>
-            </tr>
-          </tbody>
-        </table>
-        {reviewed && <Analysis {...review} scramble={solve.scramble} onDownloadVideo={props.video.onDownload} />}
-      </div>
-      <div className="cm-buttons">
-        <input type="button" value="OK" onClick={props.onClose} />
-        <input type="button" value="1-solve stat." onClick={props.onOneSolve} />
-        <input
-          type="button"
-          className="cm-retry"
-          value="Retry scramble"
-          title="Time this scramble again as a new solve"
-          onClick={props.onRetry}
-        />
-      </div>
+          <button type="button" className="cm-linkbtn cm-link" aria-label="Delete" onClick={props.onDelete}>
+            Delete solve
+          </button>
+        </dd>
+        <VideoField video={props.video} onShow={props.onShowVideo} />
+      </dl>
     </div>
   );
 }

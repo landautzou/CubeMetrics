@@ -1,7 +1,7 @@
 import type { SolveStore, Store } from "../storage/solveStore";
 import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
-import type { CubeView } from "../cube/view";
+import type { CubeView, ReplayView } from "../cube/view";
 import { MOVE_MS, createTurnQueue } from "../cube/turnQueue";
 
 export type { Store, AnalysisPlatform };
@@ -29,6 +29,7 @@ export interface Platform {
   openCamera: () => Promise<MediaStream>;
   openVideoFile: (file: File) => { url: string; release: () => void };
   showCube: (host: HTMLElement) => CubeView;
+  showReplay: (host: HTMLElement) => ReplayView;
   analysis?: AnalysisPlatform;
 }
 
@@ -49,6 +50,7 @@ export function createBrowserPlatform(): Platform {
     openCamera,
     openVideoFile,
     showCube,
+    showReplay,
     analysis: browserAnalysis(),
   };
 }
@@ -151,10 +153,13 @@ type Player = HTMLElement & {
   tempoScale: number;
   experimentalAddMove: (move: string, options: { cancel: boolean }) => void;
   experimentalCurrentThreeJSPuzzleObject: () => Promise<ThreeObject>;
-  play: () => void;
+  experimentalCurrentVantages: () => Promise<Iterable<{ scheduleRender: () => void }>>;
+  timestamp: number;
 };
 
 interface ThreeObject {
+  quaternion: { set: (x: number, y: number, z: number, w: number) => void };
+  rotateOnWorldAxis: (axis: { x: number; y: number; z: number }, angle: number) => void;
   material?: { color?: { getHex: () => number }; opacity: number; transparent: boolean; needsUpdate: boolean };
   traverse: (visit: (object: ThreeObject) => void) => void;
 }
@@ -162,8 +167,26 @@ interface ThreeObject {
 const TURN_TEMPO = 500 / MOVE_MS;
 const SOLVER_EYES = { cameraLongitude: 0, cameraLatitude: 35 };
 const MAX_BEHIND = 6;
+const PLAIN = {
+  background: "none",
+  controlPanel: "none",
+  hintFacelets: "none",
+  viewerLink: "none",
+} as const;
 
-const turnM2Upward = (alg: string) => alg.replace(/\bM2(?!')/g, "M2'");
+const FRONT_LEFT = { cameraLongitude: -27, cameraLatitude: 30 };
+const radians = (degrees: number) => (degrees * Math.PI) / 180;
+const [LONGITUDE, LATITUDE] = [radians(FRONT_LEFT.cameraLongitude), radians(FRONT_LEFT.cameraLatitude)];
+const SCREEN_RIGHT = { x: Math.cos(LONGITUDE), y: 0, z: -Math.sin(LONGITUDE) };
+const SCREEN_UP = {
+  x: -Math.sin(LATITUDE) * Math.sin(LONGITUDE),
+  y: Math.cos(LATITUDE),
+  z: -Math.sin(LATITUDE) * Math.cos(LONGITUDE),
+};
+const RADIANS_PER_PX = 0.01;
+const QUARTER_TURN_MS = 1000;
+
+const turnM2Upward = (move: string) => (move === "M2" ? "M2'" : move);
 
 function solidBody(puzzle: ThreeObject) {
   puzzle.traverse(({ material }) => {
@@ -179,7 +202,6 @@ function showCube(host: HTMLElement): CubeView {
   let stopped = false;
   let setup = "";
   let done: string[] = [];
-  let pending: { setup: string; alg: string } | null = null;
   const state = () => [setup, ...done].filter(Boolean).join(" ");
   const queue = createTurnQueue({
     apply: (move) => {
@@ -207,10 +229,7 @@ function showCube(host: HTMLElement): CubeView {
     const made = new TwistyPlayer({
       experimentalSetupAlg: state(),
       alg: "",
-      background: "none",
-      controlPanel: "none",
-      hintFacelets: "none",
-      viewerLink: "none",
+      ...PLAIN,
       ...SOLVER_EYES,
     }) as unknown as Player;
     player = made;
@@ -218,15 +237,9 @@ function showCube(host: HTMLElement): CubeView {
     done = [];
     host.append(made);
     made.experimentalCurrentThreeJSPuzzleObject().then(solidBody, () => {});
-    if (pending) {
-      made.experimentalSetupAlg = pending.setup;
-      made.alg = turnM2Upward(pending.alg);
-      made.play();
-    }
   });
   return {
     jump: (alg) => {
-      pending = null;
       queue.clear();
       setup = alg;
       done = [];
@@ -235,19 +248,77 @@ function showCube(host: HTMLElement): CubeView {
       player.alg = "";
     },
     turn: (move) => queue.push(move),
-    play: (playSetup, alg) => {
-      queue.clear();
-      if (!player) pending = { setup: playSetup, alg };
-      else {
-        player.tempoScale = 1;
-        player.experimentalSetupAlg = playSetup;
-        player.alg = turnM2Upward(alg);
-        player.play();
-      }
-    },
     stop: () => {
       stopped = true;
       queue.clear();
+      player?.remove();
+    },
+  };
+}
+
+function freeDrag(host: HTMLElement, turnView: (right: number, down: number) => void) {
+  let from: { x: number; y: number } | null = null;
+  host.style.touchAction = "none";
+  host.addEventListener("pointerdown", (e) => {
+    from = { x: e.clientX, y: e.clientY };
+    host.setPointerCapture(e.pointerId);
+  });
+  host.addEventListener("pointermove", (e) => {
+    if (!from) return;
+    turnView((e.clientX - from.x) * RADIANS_PER_PX, (e.clientY - from.y) * RADIANS_PER_PX);
+    from = { x: e.clientX, y: e.clientY };
+  });
+  for (const end of ["pointerup", "pointercancel"]) host.addEventListener(end, () => (from = null));
+}
+
+function showReplay(host: HTMLElement): ReplayView {
+  let player: Player | null = null;
+  let puzzle: ThreeObject | null = null;
+  let draw = () => {};
+  let stopped = false;
+  let [setup, alg, timestamp] = ["", "", 0];
+  freeDrag(host, (right, down) => {
+    puzzle?.rotateOnWorldAxis(SCREEN_UP, right);
+    puzzle?.rotateOnWorldAxis(SCREEN_RIGHT, down);
+    draw();
+  });
+  void import("cubing/twisty").then(async ({ TwistyPlayer }) => {
+    if (stopped) return;
+    const made = new TwistyPlayer({
+      experimentalSetupAlg: setup,
+      alg,
+      ...PLAIN,
+      ...FRONT_LEFT,
+      experimentalDragInput: "none",
+    }) as unknown as Player;
+    made.timestamp = timestamp;
+    player = made;
+    host.append(made);
+    try {
+      puzzle = await made.experimentalCurrentThreeJSPuzzleObject();
+      solidBody(puzzle);
+      const views = Array.from(await made.experimentalCurrentVantages());
+      draw = () => views.forEach((view) => view.scheduleRender());
+      draw();
+    } catch {
+      puzzle = null;
+    }
+  });
+  return {
+    load: (from, turns) => {
+      [setup, alg] = [from, turns.join(" ")];
+      if (player) Object.assign(player, { experimentalSetupAlg: setup, alg });
+    },
+    at: (turn) => {
+      timestamp = turn * QUARTER_TURN_MS;
+      if (player) player.timestamp = timestamp;
+    },
+    turnBack: () => {
+      puzzle?.quaternion.set(0, 0, 0, 1);
+      draw();
+    },
+    stop: () => {
+      stopped = true;
       player?.remove();
     },
   };

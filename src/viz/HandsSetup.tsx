@@ -1,4 +1,5 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
+import type { SeenNow } from "../hands/live";
 import type { Learned, LearnStep } from "../hands/learn";
 import { moveZone, SIDES, SMALL_HEIGHT, SMALL_WIDTH, type Side, type Zone, type Zones } from "../hands/places";
 
@@ -8,9 +9,11 @@ const STEP: Partial<Record<string, [number, number]>> = {
   ArrowUp: [0, -2],
   ArrowDown: [0, 2],
 };
+const CUBE = { still: "lying still", solved: "looks solved, so scramble it", away: "not lying still" };
 const percent = (part: number, whole: number) => `${(100 * part) / whole}%`;
 
-function ZoneBox({ side, zone, onMove }: { side: Side; zone: Zone; onMove: (zone: Zone) => void }) {
+function ZoneBox(props: { side: Side; zone: Zone; resting: boolean; onMove: (zone: Zone) => void }) {
+  const { side, zone, onMove } = props;
   const held = useRef<{ x: number; y: number; zone: Zone } | null>(null);
   const drag = (e: PointerEvent<HTMLElement>) => {
     if (!held.current) return;
@@ -30,6 +33,7 @@ function ZoneBox({ side, zone, onMove }: { side: Side; zone: Zone; onMove: (zone
       type="button"
       className="cm-wrist-box"
       aria-label={`${side} wrist box`}
+      data-resting={props.resting || undefined}
       style={{
         left: percent(zone.x, SMALL_WIDTH),
         top: percent(zone.y, SMALL_HEIGHT),
@@ -68,11 +72,12 @@ export function HandsSetup(props: {
   stream: MediaStream | null;
   zones: Zones;
   lesson: LearnStep | Learned | null;
+  seen: SeenNow | null;
   onZones: (zones: Zones) => void;
   onLearn: () => void;
   onClose: () => void;
 }) {
-  const { stream, zones, lesson } = props;
+  const { stream, zones, lesson, seen } = props;
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (video.current) video.current.srcObject = stream;
@@ -85,7 +90,13 @@ export function HandsSetup(props: {
         <div className="cm-hands-picture">
           <video ref={video} autoPlay muted playsInline />
           {SIDES.map((side) => (
-            <ZoneBox key={side} side={side} zone={zones[side]} onMove={(z) => props.onZones({ ...zones, [side]: z })} />
+            <ZoneBox
+              key={side}
+              side={side}
+              zone={zones[side]}
+              resting={seen?.[side] ?? false}
+              onMove={(z) => props.onZones({ ...zones, [side]: z })}
+            />
           ))}
         </div>
       ) : (
@@ -95,6 +106,13 @@ export function HandsSetup(props: {
         <p className={learning ? "cm-hands-step" : undefined} role="status">
           {told(lesson)}
         </p>
+      )}
+      {stream && seen && (
+        <ul className="cm-hands-now" aria-label="What it sees now">
+          <li data-ok={seen.left || undefined}>Left wrist: {seen.left ? "resting" : "not resting"}</li>
+          <li data-ok={seen.right || undefined}>Right wrist: {seen.right ? "resting" : "not resting"}</li>
+          <li data-ok={seen.cube === "still" || undefined}>Cube: {CUBE[seen.cube]}</li>
+        </ul>
       )}
       <div className="cm-buttons">
         <input type="button" value="OK" onClick={props.onClose} />

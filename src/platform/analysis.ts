@@ -1,9 +1,11 @@
+import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromSearch, ToSearch } from "../analysis/protocol";
 import type { FromReader, ToReader } from "../reading/protocol";
-import type { SitePart } from "../analysis/kit";
 import type { Zone } from "../hands/places";
 import type { Patch } from "../hands/wrists";
 import { smallPicture } from "./smallPicture";
+import type { KitPart, KitSource } from "../analysis/kit";
+import { FROM_FOLDER, SETUP_FOLDER, SITE_NAMES, type SetupFolder } from "../analysis/siteFiles";
 
 export type KitFile = "reader" | "detector" | "algorithms" | "habits" | "timing";
 
@@ -22,15 +24,22 @@ export interface WorkerLink<In, Out> {
   stop: () => void;
 }
 
+export interface SiteFile {
+  blob: Blob;
+  from: Exclude<KitSource, "kept">;
+}
+
 export interface AnalysisPlatform {
   problem: string | null;
   files: {
     read: (file: KitFile) => Promise<Blob | null>;
     write: (file: KitFile, data: Blob) => Promise<void>;
   };
-  siteFile: (file: SitePart) => Promise<Blob | null>;
+  siteFile: (file: KitPart) => Promise<SiteFile | null>;
+  setupFolder: () => Promise<SetupFolder | null>;
   startReader: () => WorkerLink<ToReader, FromReader>;
   startSearch: () => WorkerLink<ToSearch, FromSearch>;
+  startFollow: () => WorkerLink<ToFollow, FromFollow>;
   watchFrames: (stream: MediaStream, seen: (frame: VideoFrame, at: number, arrivedAt: number) => void) => () => void;
   smallPicture?: (frame: VideoFrame, area: Zone) => Promise<Patch | null>;
 }
@@ -43,20 +52,29 @@ type TrackProcessorClass = new (init: { track: MediaStreamTrack }) => TrackProce
 const trackProcessor = () =>
   (globalThis as unknown as { MediaStreamTrackProcessor?: TrackProcessorClass }).MediaStreamTrackProcessor;
 
-const SITE_NAMES: Record<SitePart, string> = {
-  reader: "models/reader.onnx",
-  detector: "models/detector.onnx",
-  habits: "habits.json",
-};
+const onThisComputer = () => ["localhost", "127.0.0.1", "[::1]"].includes(location.hostname);
 
-async function siteFile(file: SitePart): Promise<Blob | null> {
+async function fromSite<T>(name: string, take: (response: Response) => Promise<T>): Promise<T | null> {
   try {
-    const response = await fetch(`${import.meta.env.BASE_URL}${SITE_NAMES[file]}`);
+    const response = await fetch(`${import.meta.env.BASE_URL}${name}`);
     if (!response.ok || response.headers.get("content-type")?.includes("text/html")) return null;
-    return await response.blob();
+    return await take(response);
   } catch {
     return null;
   }
+}
+
+async function siteFile(file: KitPart): Promise<SiteFile | null> {
+  if (file === "algorithms" && !onThisComputer()) return null;
+  return fromSite(SITE_NAMES[file], async (response) => ({
+    blob: await response.blob(),
+    from: response.headers.has(FROM_FOLDER) ? "folder" : "site",
+  }));
+}
+
+async function setupFolder(): Promise<SetupFolder | null> {
+  if (!onThisComputer()) return null;
+  return fromSite(SETUP_FOLDER, (response) => response.json() as Promise<SetupFolder>);
 }
 
 const isNotFound = (error: unknown) => error instanceof DOMException && error.name === "NotFoundError";
@@ -126,8 +144,10 @@ export function browserAnalysis(): AnalysisPlatform {
       },
     },
     siteFile,
+    setupFolder,
     startReader: () => link(new Worker(new URL("../reading/worker.ts", import.meta.url), { type: "module" })),
     startSearch: () => link(new Worker(new URL("../analysis/searchWorker.ts", import.meta.url), { type: "module" })),
+    startFollow: () => link(new Worker(new URL("../analysis/followWorker.ts", import.meta.url), { type: "module" })),
     watchFrames,
     smallPicture,
   };

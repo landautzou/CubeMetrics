@@ -1,4 +1,4 @@
-import { useLayoutEffect, useMemo, useRef } from "react";
+import { useLayoutEffect, useMemo, useRef, type CSSProperties } from "react";
 import { averageTps, seenParts, speedAt, turnsSeen, type Timed } from "../analysis/speed";
 import { STEPS, seconds } from "./Analysis";
 
@@ -6,6 +6,7 @@ export interface SpeedGraphProps {
   record: Timed;
   picked: number | null;
   onPick: (index: number) => void;
+  onSeek?: (at: number) => void;
   now?: number | null;
   height?: number;
   strip?: boolean;
@@ -19,6 +20,8 @@ const TICK_UNIT = 1000;
 const TICK_CHARACTER = 6.5;
 const INSET = 24;
 const NEAR = 0.002;
+const NUDGE = 500;
+const NUDGES: Record<string, number> = { ArrowLeft: -NUDGE, ArrowDown: -NUDGE, ArrowRight: NUDGE, ArrowUp: NUDGE };
 
 function fitNames(plot: HTMLElement) {
   for (const button of plot.querySelectorAll("button")) {
@@ -33,7 +36,8 @@ function roomForLastTick(tick: number, shareAfter: number): string {
   return `calc(${INSET}px + max(0px, ${half}px - ${shareAfter * 90}%))`;
 }
 
-export function SpeedGraph({ record, picked, onPick, now = null, height = 170, strip = false }: SpeedGraphProps) {
+export function SpeedGraph(props: SpeedGraphProps) {
+  const { record, picked, onPick, onSeek, now = null, height = 170, strip = false } = props;
   const plot = useRef<HTMLDivElement>(null);
   const { steps, gaps = [] } = record;
   const start = steps[0]!.start;
@@ -169,8 +173,34 @@ export function SpeedGraph({ record, picked, onPick, now = null, height = 170, s
               </span>
             ))}
         </div>
+        {onSeek && <PlaceInSolve start={start} end={end} now={now ?? start} onSeek={onSeek} />}
       </div>
     </div>
+  );
+}
+
+function PlaceInSolve(props: { start: number; end: number; now: number; onSeek: (at: number) => void }) {
+  const { start, end, onSeek } = props;
+  const now = Math.min(end, Math.max(start, props.now));
+  return (
+    <input
+      type="range"
+      className="cm-place"
+      aria-label="Move through the solve"
+      aria-valuetext={`${seconds(now)} s`}
+      min={start}
+      max={end}
+      step={1}
+      value={Math.round(now)}
+      style={{ "--done": (now - start) / (end - start) } as CSSProperties}
+      onChange={(e) => onSeek(Number(e.target.value))}
+      onKeyDown={(e) => {
+        const nudge = NUDGES[e.key];
+        if (nudge === undefined) return;
+        e.preventDefault();
+        onSeek(Math.min(end, Math.max(start, now + nudge)));
+      }}
+    />
   );
 }
 

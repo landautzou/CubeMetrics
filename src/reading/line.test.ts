@@ -1,0 +1,45 @@
+import { BATCH } from "./gate";
+import { CATCH_UP, createLine } from "./line";
+
+const frames = (from: number, count: number) => Array.from({ length: count }, (_, i) => from + i);
+
+function line(...items: (number | "finish")[]) {
+  const made = createLine<number>();
+  for (const item of items)
+    if (item === "finish") made.finish();
+    else made.push(item);
+  return made;
+}
+
+describe("the reader's line of waiting frames", () => {
+  it("waits for a full batch, then takes what is there up to the most it can read at once", () => {
+    const made = line(...frames(0, BATCH - 1));
+    expect(made.next()).toBeNull();
+    made.push(7);
+    expect(made.next()).toEqual(frames(0, BATCH));
+    expect(line(...frames(0, 40)).next()).toEqual(frames(0, CATCH_UP));
+  });
+
+  it("reads the last few frames before a finish, then says finished once", () => {
+    const made = line(0, 1, 2, "finish");
+    expect(made.next()).toEqual([0, 1, 2]);
+    expect(made.next()).toBe("finished");
+    expect(made.next()).toBeNull();
+    expect(line("finish").next()).toBe("finished");
+  });
+
+  it("finishes even if frames keep coming, and never reads frames from both sides of a finish together", () => {
+    const made = line(0, 1, "finish", ...frames(2, 20));
+    expect(made.next()).toEqual([0, 1]);
+    made.push(22);
+    expect(made.next()).toBe("finished");
+    expect(made.next()).toEqual(frames(2, 21));
+  });
+
+  it("keeps two finishes apart, and counts only frames as waiting", () => {
+    const made = line(0, "finish", 1, "finish");
+    expect(made.waiting()).toBe(2);
+    expect([made.next(), made.next(), made.next(), made.next()]).toEqual([[0], "finished", [1], "finished"]);
+    expect(made.waiting()).toBe(0);
+  });
+});

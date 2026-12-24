@@ -1,6 +1,6 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { Analysis } from "./Analysis";
-import type { CubeView } from "../cube/view";
+import type { ReplayView } from "../cube/view";
 import type { AnalysisRecord, MoveEvent, StepRecord } from "../storage/solveStore";
 
 const SUNE = "R U R' U R U2 R'";
@@ -17,7 +17,7 @@ const step = (
 const record = (
   id: number,
   steps: StepRecord[],
-  options: { moves?: MoveEvent[]; videoStart?: number | null; solveStart?: number; hold?: string[] } = {},
+  options: Partial<Pick<AnalysisRecord, "moves" | "videoStart" | "solveStart" | "hold">> = {},
 ): AnalysisRecord => ({
   id,
   solveStart: options.solveStart ?? 1_000_000 + id * 60_000,
@@ -38,17 +38,23 @@ const oneLook = (id: number, pll: StepRecord, extra: StepRecord[] = []) =>
   record(id, [step("cross", 0, 400, 2000), ...extra, pll]);
 
 function fakeCube() {
-  const calls: string[] = [];
-  const view: CubeView = {
-    jump: (alg) => void calls.push(`jump ${alg}`),
-    turn: (move) => void calls.push(`turn ${move}`),
-    play: (setup, alg) => void calls.push(`play ${setup} | ${alg}`),
+  let [setup, turns, turn]: [string, readonly string[], number] = ["", [], 0];
+  const turnedBack = vi.fn<() => void>();
+  const view: ReplayView = {
+    load: (from, all) => void ([setup, turns] = [from, all]),
+    at: (at) => void (turn = at),
+    turnBack: turnedBack,
     stop: () => {},
   };
-  return { calls, show: () => view };
+  return {
+    show: () => view,
+    turnedBack,
+    turn: () => turn,
+    cube: () => [setup, ...turns.slice(0, Math.floor(turn + 1e-6))].join(" "),
+  };
 }
 
-const quietCube = () => ({ jump: () => {}, turn: () => {}, play: () => {}, stop: () => {} });
+const quietCube = () => ({ load: () => {}, at: () => {}, turnBack: () => {}, stop: () => {} });
 
 function show(
   current: AnalysisRecord,
@@ -60,9 +66,12 @@ function show(
       record={current}
       history={history}
       scramble="F2 D L'"
+      penalty={current.penalty}
       video={null}
       algorithms={null}
-      showCube={quietCube}
+      showReplay={quietCube}
+      tps={5}
+      onTps={() => {}}
       {...more}
     />,
   );
@@ -72,7 +81,6 @@ const box = (title: string) => screen.getByRole("button", { name: new RegExp(`^$
 const panel = () => screen.getByRole("region", { name: "Picked step" });
 const heading = () => within(panel()).getByRole("heading").textContent;
 const fact = (term: string) => within(panel()).getByText(term, { selector: "dt" }).nextElementSibling?.textContent;
-const averagesShown = () => Array.from(panel().querySelectorAll(".cm-step-average"), (line) => line.textContent);
 const chips = () => within(screen.getByRole("group", { name: "Fix first" })).getAllByRole("button");
 const list = (name: string) => screen.getByRole("region", { name });
 const items = (name: string) =>
@@ -114,29 +122,27 @@ describe("the picked step", () => {
     expect(box("Pair 1")).toHaveAttribute("aria-pressed", "true");
     expect(box("Cross")).toHaveAttribute("aria-pressed", "false");
     expect(heading()).toBe("Pair 1 F2L 3 1.80");
-    expect(fact("Look")).toBe("0.20");
-    expect(fact("Turning")).toBe("1.60 · 9 turns, 1 rotation");
-    expect(fact("Held still")).toBe("0.70 before the third U'");
-    expect(fact("Undone")).toBe("U' U' U' is one U · R R' cancel");
-    expect(fact("You")).toBe("U' U' U' R R' U y' R' U' R");
-    expect(fact("J Perm")).toBe("F' U' F");
-    expect(panel()).toHaveTextContent("At your pace: 0.5 instead of 1.6, 1.1 s faster");
+    expect(fact("Recognition")).toBe("0.20");
+    expect(fact("Turning")).toBe("1.60, 9 turns");
+    expect(fact("Idle")).toBe("0.70 before the third U'");
+    expect(fact("Unnecessary")).toBe("U' U' U' is one U, R R' cancel");
+    expect(fact("Yours")).toBe("U' U' U' R R' U y' R' U' R");
+    expect(fact("Better")).toBe("F' U' F");
   });
 
-  it("says when a step had no stillness and no undone turns, and leaves J Perm out when his list has no algorithm", () => {
+  it("says when a step had no idle time, no unnecessary moves and nothing better", () => {
     show(SOLVE, [SOLVE], { algorithms: ALGS });
     fireEvent.click(box("PLL"));
     expect(heading()).toBe("PLL T perm 1.10");
-    expect(fact("Turning")).toBe("0.30 · 4 turns");
-    expect(fact("Held still")).toBe("none");
-    expect(fact("Undone")).toBe("none");
-    expect(within(panel()).queryByText("J Perm")).toBeNull();
-    expect(panel()).not.toHaveTextContent("At your pace");
+    expect(fact("Turning")).toBe("0.30, 4 turns");
+    expect(fact("Idle")).toBe("none");
+    expect(fact("Unnecessary")).toBe("none");
+    expect(fact("Better")).toBe("none");
   });
 
-  it("names a stillness before a move the step makes once without counting", () => {
+  it("names an idle stretch before a move the step makes once without counting", () => {
     show(record(8, [step("cross", 0, 100, 1400)], { moves: timed("D R F", [100, 300, 1400]) }));
-    expect(fact("Held still")).toBe("1.10 before F");
+    expect(fact("Idle")).toBe("1.10 before F");
   });
 
   it("names the parts of a two-look last layer and the skips", () => {
@@ -176,7 +182,7 @@ describe("the picked step", () => {
     ];
     show(current, history);
     fireEvent.click(box("PLL"));
-    expect(averagesShown()).toEqual(["average: look: 0.90, turn 1.60 (2 solves)"]);
+    expect(fact("Average of 2")).toBe("0.90 recognition, 1.60 turning");
   });
 
   it("counts a case solved in any pair slot, and averages every earlier cross", () => {
@@ -184,16 +190,16 @@ describe("the picked step", () => {
     const earlier = record(1, [step("cross", 0, 600, 2600), step("pair 3", 5000, 5300, 6300, "F2L 12")]);
     show(current, [earlier, current]);
     fireEvent.click(box("Cross"));
-    expect(averagesShown()).toEqual(["average: look: 0.60, turn 2.00 (1 solve)"]);
+    expect(fact("Average of 1")).toBe("0.60 recognition, 2.00 turning");
     fireEvent.click(box("Pair 1"));
-    expect(averagesShown()).toEqual(["average: look: 0.30, turn 1.00 (1 solve)"]);
+    expect(fact("Average of 1")).toBe("0.30 recognition, 1.00 turning");
   });
 
   it("shows no average for a case with no earlier solves", () => {
     const current = oneLook(4, step("pll", 20000, 20900, 22700, "PLL T"));
     show(current, [current, oneLook(9, step("pll", 9000, 10000, 11000, "PLL T"))]);
     fireEvent.click(box("PLL"));
-    expect(averagesShown()).toEqual([]);
+    expect(within(panel()).queryByText(/^Average/)).toBeNull();
   });
 
   it("shows the one-look average of the whole case under a two-look part", () => {
@@ -211,49 +217,26 @@ describe("the picked step", () => {
     ]);
     show(current, [earlier, current]);
     fireEvent.click(box("OLL edges"));
-    expect(averagesShown()).toEqual(["one-look OLL 45 average: look: 0.70, turn 1.10 (1 solve)"]);
+    expect(fact("One-look")).toBe("OLL 45: 0.70 recognition, 1.10 turning, 1 solve");
     fireEvent.click(box("PLL corners"));
-    expect(averagesShown()).toEqual(["one-look PLL T perm average: look: 0.80, turn 1.60 (1 solve)"]);
+    expect(fact("One-look")).toBe("PLL T perm: 0.80 recognition, 1.60 turning, 1 solve");
     fireEvent.click(box("OLL"));
-    expect(averagesShown()).toEqual([]);
-  });
-
-  it("opens the next solve on its own costliest step", () => {
-    const { rerender } = show(SOLVE, [SOLVE], { algorithms: ALGS });
-    fireEvent.click(box("Cross"));
-    const slowCross = record(9, [step("cross", 0, 2000, 2400), step("pll", 2400, 2700, 3400)], {
-      moves: timed("D R U", [2000, 2400, 3400]),
-    });
-    rerender(
-      <Analysis
-        record={slowCross}
-        history={[slowCross]}
-        scramble="F2 D L'"
-        video={null}
-        algorithms={null}
-        showCube={quietCube}
-      />,
-    );
-    expect(box("Cross")).toHaveAttribute("aria-pressed", "true");
-    expect(heading()).toBe("Cross 2.40");
+    expect(within(panel()).queryByText("One-look")).toBeNull();
   });
 });
 
 describe("pace and where the time went", () => {
   it("gives the solve's turns a second and its rotations", () => {
     show(SOLVE);
-    expect(screen.getByText("turns a second")).toHaveTextContent(/^4\.6 turns a second$/);
-    expect(screen.getByText("rotation")).toHaveTextContent(/^1 rotation$/);
+    expect(screen.getByText("4.6 TPS, 1 rotation")).toBeInTheDocument();
   });
 
-  it("puts up to three steps first, most costly first, then the stillness and the undone turns", () => {
+  it("puts up to three steps first, most costly first, and nothing else", () => {
     show(SOLVE, [SOLVE], { algorithms: ALGS });
     expect(chips().map((chip) => chip.textContent)).toEqual([
       "Pair 1 \u22121.1 s",
       "PLL \u22120.5 s",
       "Cross \u22120.3 s",
-      "Holding still 2.1 s",
-      "Undone turns 4",
     ]);
     expect(chips()[0]).toHaveAttribute("aria-pressed", "true");
   });
@@ -266,398 +249,493 @@ describe("pace and where the time went", () => {
     expect(chips()[1]).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("leaves out chips that would read nothing", () => {
+  it("says nothing to fix first when no step cost anything", () => {
     const smooth = record(5, [step("cross", 0, 300, 900), step("pair 1", 900, 1100, 1500)], {
       moves: timed("D R F U R U' R'", [300, 500, 900, 1100, 1300, 1400, 1500]),
     });
     show(smooth);
-    expect(screen.queryByRole("group", { name: "Fix first" })).toBeNull();
-    expect(within(list("Holding still")).getByText("none")).toBeInTheDocument();
+    expect(screen.queryByText("Fix first")).toBeNull();
+    expect(within(list("Idle")).getByText("none")).toBeInTheDocument();
+    expect(within(list("Unnecessary moves")).getByText("none")).toBeInTheDocument();
   });
 
-  it("brings the list a stillness or undone-turns chip names into view", () => {
-    const scrolled: Element[] = [];
-    const before = Element.prototype.scrollIntoView;
-    Element.prototype.scrollIntoView = function (this: Element) {
-      scrolled.push(this);
-    };
-    try {
-      show(SOLVE, [SOLVE], { algorithms: ALGS });
-      fireEvent.click(screen.getByRole("button", { name: "Holding still 2.1 s" }));
-      fireEvent.click(screen.getByRole("button", { name: "Undone turns 4" }));
-      expect(scrolled).toEqual([list("Holding still"), list("Turns that undid each other")]);
-    } finally {
-      Element.prototype.scrollIntoView = before;
-    }
-  });
-
-  it("lists each stillness longest first, and each run of turns that undid each other", () => {
+  it("lists each idle stretch longest first, and each run of unnecessary moves", () => {
     show(SOLVE, [SOLVE], { algorithms: ALGS });
-    expect(within(list("Holding still")).getByRole("heading")).toHaveTextContent("Holding still 2.1 s");
-    expect(items("Holding still")).toEqual([
-      "0.80 Start of PLL",
-      "0.70 Pair 1, before the third U'",
-      "0.60 Start of Cross",
-    ]);
-    expect(within(list("Turns that undid each other")).getByRole("heading")).toHaveTextContent(
-      "Turns that undid each other 4",
-    );
-    expect(items("Turns that undid each other")).toEqual(["Pair 1 U' U' U' is one U", "Pair 1 R R' cancel"]);
+    expect(within(list("Idle")).getByRole("heading")).toHaveTextContent("Idle 2.1 s");
+    expect(items("Idle")).toEqual(["0.80 Start of PLL", "0.70 Pair 1, before the third U'", "0.60 Start of Cross"]);
+    expect(within(list("Unnecessary moves")).getByRole("heading")).toHaveTextContent("Unnecessary moves 4");
+    expect(items("Unnecessary moves")).toEqual(["Pair 1 U' U' U' is one U", "Pair 1 R R' cancel"]);
   });
 });
 
-const burst = (from: number, count: number, every: number): MoveEvent[] =>
-  Array.from({ length: count }, (_, i) => ({ move: i % 2 ? "U" : "R", at: from + i * every }));
+const PAIR = "R U' R'";
+const REPLAYED = record(
+  4,
+  [step("cross", 0, 400, 400), step("pair 1", 400, 2500, 2900, "F2L 1"), step("oll", 2900, 5000, 5600, "OLL 27")],
+  {
+    hold: ["x2"],
+    videoStart: -500,
+    moves: [
+      at("D", 400),
+      ...timed(PAIR, [2500, 2700, 2900]),
+      ...timed(SUNE, [5000, 5100, 5200, 5300, 5400, 5500, 5600]),
+    ],
+  },
+);
+const BUFFER = 300;
+const TURN = 150;
+const SUNE_BEFORE = "x2 R U2 R' U' R U' R'";
+const SUNE_TURNS = "R U R' U R U U R'";
 
-describe("speed graph", () => {
-  const moves = [...burst(500, 4, 400), ...burst(3000, 12, 100)];
-  const solve = (videoStart: number | null = null) =>
-    record(4, [step("cross", 0, 500, 1700), step("pair 1", 1700, 3000, 4100, "F2L 12")], { moves, videoStart });
+function slowed(from: AnalysisRecord, tps: number) {
+  const turns = from.moves.length;
+  const scale = (turns * 1000) / tps / from.steps.at(-1)!.end;
+  return {
+    ms: from.ms * scale,
+    moves: from.moves.map((event) => ({ ...event, at: event.at * scale })),
+    steps: from.steps.map((s) => ({ ...s, start: s.start * scale, first: s.first * scale, end: s.end * scale })),
+  };
+}
 
-  function graph(current = solve(), video: string | null = "blob:solve-4") {
-    const { container } = show(current, [current], { video });
-    const svg = screen.getByRole("slider", { name: "Turns per second" });
-    vi.spyOn(svg, "getBoundingClientRect").mockReturnValue(DOMRect.fromRect({ x: 100, y: 0, width: 760, height: 170 }));
-    return { svg, video: container.querySelector("video") };
+const yours = () => screen.getByRole("button", { name: "Yours" });
+const better = () => screen.getByRole("button", { name: "Better" });
+const play = () => screen.getByRole("button", { name: /^(Play|Pause)$/ });
+const cubeBox = () => screen.getByRole("button", { name: "Turn the cube back" });
+const place = () => screen.getByRole("slider", { name: "Move through the solve" });
+const SLICE = 10;
+const wait = (ms: number) => {
+  for (let passed = 0; passed < ms; passed += SLICE) act(() => vi.advanceTimersByTime(SLICE));
+};
+
+describe("playing the solve on the cube", () => {
+  beforeEach(() => {
+    vi.useFakeTimers({
+      toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance", "setTimeout", "clearTimeout"],
+    });
+  });
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+
+  function replay(more: Partial<Parameters<typeof Analysis>[0]> = {}, current = REPLAYED) {
+    const { show: showReplay, ...cube } = fakeCube();
+    const { container } = show(current, [current], { showReplay, ...more });
+    return { ...cube, container };
   }
+  const BEFORE_PAIR = "F2 D L' x2 D";
+  const BEFORE_OLL = `${BEFORE_PAIR} ${PAIR}`;
 
-  const xOf = (element: Element) => Number(element.getAttribute("x1"));
-
-  it("draws a tick per move, a line where each step starts, and shades the picked step up to the next line", () => {
-    const { svg } = graph();
-    expect(within(svg).getAllByTestId("move")).toHaveLength(moves.length);
-    const edges = svg.querySelectorAll("[data-edge]");
-    expect(edges).toHaveLength(1);
-    const band = () => {
-      const shaded = within(svg).getByTestId("picked");
-      const left = Number(shaded.getAttribute("x"));
-      return [left, left + Number(shaded.getAttribute("width"))];
-    };
-    expect(band()[0]).toBeCloseTo(xOf(edges[0]!), 3);
-    fireEvent.click(box("Cross"));
-    expect(band()[1]).toBeCloseTo(xOf(edges[0]!), 3);
-  });
-
-  it("marks each stillness along the top, as long as it lasted, and the solve's average turns a second", () => {
-    const { svg } = graph();
-    const widths = within(svg)
-      .getAllByTestId("pause")
-      .map((mark) => Number(mark.getAttribute("width")));
-    expect(widths).toHaveLength(2);
-    expect(widths[0]! / widths[1]!).toBeCloseTo(500 / 1300, 3);
-    const lineAt = (label: string) =>
-      Number(
-        within(svg).getByText(label, { selector: "text" }).parentElement!.querySelector("line")!.getAttribute("y1"),
-      );
-    const average = Number(within(svg).getByTestId("average").getAttribute("y1"));
-    expect(screen.getByText("turns a second")).toHaveTextContent("3.9 turns a second");
-    expect(average).toBeGreaterThan(lineAt("4"));
-    expect(average).toBeLessThan(lineAt("2"));
-  });
-
-  it("reads higher turns per second inside a burst than in a slow stretch", () => {
-    const { svg } = graph();
-    const tps = (clientX: number) => {
-      fireEvent.pointerMove(svg, { clientX, clientY: 50 });
-      return Number(/([\d.]+) turns\/s/.exec(screen.getByRole("tooltip").textContent ?? "")![1]);
-    };
-    const slow = tps(100 + 760 * 0.25);
-    const fast = tps(100 + 760 * 0.8);
-    expect(fast).toBeGreaterThan(slow * 2);
-    expect(screen.getByRole("tooltip")).toHaveTextContent("Pair 1 F2L 12");
-  });
-
-  it("moves the video and the playhead to the clicked time", () => {
-    const { svg, video } = graph(solve(-500));
-    fireEvent.click(svg, { clientX: 100 + 380, clientY: 50 });
-    const time = Number(svg.getAttribute("aria-valuenow"));
-    expect(time).toBeGreaterThan(1);
-    expect(video!.currentTime).toBeCloseTo(time + 0.5, 2);
-    expect(xOf(within(svg).getByTestId("playhead"))).toBeCloseTo(380, 0);
-  });
-
-  it("keeps the playhead on the video's time as it plays", () => {
-    const { svg, video } = graph(solve(-500));
-    const before = xOf(within(svg).getByTestId("playhead"));
-    video!.currentTime = 2.5;
-    fireEvent.timeUpdate(video!);
-    expect(svg).toHaveAttribute("aria-valuenow", "2");
-    expect(xOf(within(svg).getByTestId("playhead"))).toBeGreaterThan(before);
-  });
-
-  it("treats a video with no known start as starting with the timer", () => {
-    const { svg, video } = graph(solve(null));
-    video!.currentTime = 3;
-    fireEvent.timeUpdate(video!);
-    expect(svg).toHaveAttribute("aria-valuenow", "3");
-  });
-
-  it("moves the playhead to the clicked time without a video too", () => {
-    const { svg } = graph(solve(), null);
-    expect(within(svg).queryByTestId("playhead")).toBeNull();
-    fireEvent.click(svg, { clientX: 100 + 380, clientY: 50 });
-    expect(xOf(within(svg).getByTestId("playhead"))).toBeCloseTo(380, 0);
-  });
-
-  it("picks a step from its box and takes the video to the step's start without playing it", () => {
-    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-    const { svg, video } = graph(solve(-500));
-    fireEvent.click(box("Cross"));
-    expect(box("Cross")).toHaveAttribute("aria-pressed", "true");
-    expect(video!.currentTime).toBeCloseTo(0.5, 3);
-    expect(svg).toHaveAttribute("aria-valuenow", "0");
-    expect(play).not.toHaveBeenCalled();
-  });
-});
-
-describe("the solve's cube", () => {
-  const moves: MoveEvent[] = [
-    { move: "D", at: 400 },
-    { move: "R", at: 2500 },
-    { move: "U'", at: 2700 },
-    { move: "R'", at: 2900 },
-    ...SUNE.split(" ").map((move, i) => ({ move, at: 5000 + i * 100 })),
-  ];
-  const current = (videoStart: number | null) =>
-    record(
-      4,
-      [step("cross", 0, 400, 400), step("pair 1", 400, 2500, 2900, "F2L 1"), step("oll", 2900, 5000, 5600, "OLL 27")],
-      { moves, videoStart, hold: ["x2"] },
-    );
-
-  function solveCube(
-    options: { video?: string | null; algorithms?: ReadonlyMap<string, string>; onDownloadVideo?: () => void } = {},
-  ) {
-    const { calls, show: showCube } = fakeCube();
-    const video = options.video === undefined ? "blob:solve-4" : options.video;
-    const solve = current(video === null ? null : -500);
-    const { container } = show(solve, [solve], {
-      video,
-      algorithms: options.algorithms ?? null,
-      showCube,
-      onDownloadVideo: options.onDownloadVideo ?? null,
-    });
-    return { calls, video: container.querySelector("video") };
-  }
-
-  it("replays the solve beside the video, held as it was when the timer started, turning with each move", () => {
-    const { calls, video } = solveCube();
-    expect(screen.getByRole("img", { name: "Solve cube" })).toBeInTheDocument();
-    video!.currentTime = 0.5 + 0.45;
-    fireEvent.timeUpdate(video!);
-    video!.currentTime = 0.5 + 9;
-    fireEvent.timeUpdate(video!);
-    expect(calls).toEqual(["jump F2 D L' x2", "turn D", ...`R U' R' ${SUNE}`.split(" ").map((m) => `turn ${m}`)]);
-  });
-
-  const whole = () => screen.getByRole("button", { name: "Whole solve" });
-  const turned = (calls: string[]) => calls.filter((c) => c.startsWith("turn")).map((c) => c.slice(5));
-  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
-
-  describe("without a video", () => {
-    beforeEach(() => {
-      vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame", "performance"] });
-    });
-    afterEach(() => {
-      vi.useRealTimers();
-    });
-
-    it("replays the whole solve on the cube at the speed it was solved", () => {
-      const { calls } = solveCube({ video: null });
-      fireEvent.click(whole());
-      expect(whole()).toHaveAttribute("aria-pressed", "true");
-      wait(450);
-      expect(turned(calls)).toEqual(["D"]);
-      wait(2300);
-      expect(turned(calls)).toEqual(["D", "R", "U'"]);
-      wait(3000);
-      expect(turned(calls)).toEqual(["D", ..."R U' R'".split(" "), ...SUNE.split(" ")]);
-      expect(whole()).toHaveAttribute("aria-pressed", "false");
-    });
-
-    it("pauses where it is, and goes on from there", () => {
-      const { calls } = solveCube({ video: null });
-      fireEvent.click(whole());
-      wait(450);
-      fireEvent.click(whole());
-      expect(whole()).toHaveAttribute("aria-pressed", "false");
-      wait(3000);
-      expect(turned(calls)).toEqual(["D"]);
-      fireEvent.click(whole());
-      wait(2100);
-      expect(turned(calls)).toEqual(["D", "R"]);
-    });
-
-    it("starts again from the scramble once it has reached the end", () => {
-      const { calls } = solveCube({ video: null });
-      fireEvent.click(whole());
-      wait(6000);
-      fireEvent.click(whole());
-      expect(calls.at(-1)).toBe("jump F2 D L' x2");
-      wait(450);
-      expect(calls.at(-1)).toBe("turn D");
-    });
-
-    it("goes on from a time picked on the graph", () => {
-      const { calls } = solveCube({ video: null });
-      fireEvent.click(whole());
-      wait(100);
-      fireEvent.click(box("Pair 1"));
-      expect(calls.at(-1)).toBe("turn D");
-      wait(2150);
-      expect(calls.at(-1)).toBe("turn R");
-      expect(whole()).toHaveAttribute("aria-pressed", "true");
-    });
-
-    it("stops when a step is played on its own", () => {
-      const { calls } = solveCube({ video: null });
-      fireEvent.click(whole());
-      wait(450);
-      fireEvent.click(screen.getByRole("button", { name: "Yours" }));
-      expect(whole()).toHaveAttribute("aria-pressed", "false");
-      wait(3000);
-      expect(turned(calls)).toEqual(["D"]);
-    });
-  });
-
-  it("plays the video from the whole-solve button, so the cube and the video stay together", () => {
-    const play = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
-    const pause = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
-    const { video } = solveCube();
-    fireEvent.click(whole());
-    expect(play).toHaveBeenCalledOnce();
-    fireEvent.play(video!);
-    expect(whole()).toHaveAttribute("aria-pressed", "true");
-    Object.defineProperty(video!, "paused", { configurable: true, value: false });
-    fireEvent.click(whole());
-    expect(pause).toHaveBeenCalledOnce();
-    fireEvent.pause(video!);
-    expect(whole()).toHaveAttribute("aria-pressed", "false");
-  });
-
-  it("hides the video with a button under it, and shows it again", () => {
-    const { video } = solveCube();
-    fireEvent.click(within(video!.parentElement!).getByRole("button", { name: "Hide video" }));
-    expect(video).not.toBeVisible();
-    expect(screen.getByRole("img", { name: "Solve cube" })).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Show video" }));
-    expect(video).toBeVisible();
-  });
-
-  it("downloads the video from a button under it", () => {
-    const onDownloadVideo = vi.fn<() => void>();
-    const { video } = solveCube({ onDownloadVideo });
-    fireEvent.click(within(video!.parentElement!).getByRole("button", { name: "Download video" }));
-    expect(onDownloadVideo).toHaveBeenCalledOnce();
-  });
-
-  it("hides the cube with its own button, and shows it where the solve is", () => {
-    const { calls, video } = solveCube();
-    fireEvent.click(screen.getByRole("button", { name: "Hide cube" }));
-    expect(screen.queryByRole("img", { name: "Solve cube" })).toBeNull();
-    expect(video).toBeVisible();
-    video!.currentTime = 0.5 + 0.45;
-    fireEvent.timeUpdate(video!);
-    fireEvent.click(screen.getByRole("button", { name: "Show cube" }));
-    expect(screen.getByRole("img", { name: "Solve cube" })).toBeVisible();
-    expect(calls.at(-1)).toBe("jump F2 D L' x2 D");
-  });
-
-  it("offers no video buttons when the solve has no video", () => {
-    solveCube({ video: null });
-    expect(screen.getByRole("button", { name: "Hide cube" })).toBeInTheDocument();
-    expect(screen.queryByRole("button", { name: "Hide video" })).toBeNull();
-    expect(screen.queryByRole("button", { name: "Download video" })).toBeNull();
-  });
-
-  it("plays the picked step's own moves from where the cube was when the step began", () => {
-    const { calls } = solveCube();
+  it("shows a clicked step's starting position at once, waits 0.3 s, then plays from its first turn to the end", () => {
+    const { cube } = replay();
     fireEvent.click(box("Pair 1"));
-    fireEvent.click(screen.getByRole("button", { name: "Yours" }));
-    expect(calls.at(-1)).toBe("play F2 D L' x2 D | R U' R'");
-    expect(screen.getByRole("button", { name: "Yours" })).toHaveAttribute("aria-pressed", "true");
+    expect(cube()).toBe(BEFORE_PAIR);
+    expect(play()).toHaveAccessibleName("Pause");
+    wait(BUFFER - 20);
+    expect(cube()).toBe(BEFORE_PAIR);
+    wait(TURN + 40);
+    expect(cube()).toBe(`${BEFORE_PAIR} R`);
+    wait(400);
+    expect(cube()).toBe(BEFORE_OLL);
+    wait(1900);
+    expect(cube()).toBe(BEFORE_OLL);
+    wait(1000);
+    expect(cube()).toBe(`${BEFORE_OLL} ${SUNE_TURNS}`);
+    expect(play()).toHaveAccessibleName("Play");
   });
 
-  it("plays J Perm's algorithm for the picked step's case on the same cube, last layer on top", () => {
-    const { calls } = solveCube({ algorithms: new Map([["OLL 27", SUNE]]) });
+  it("moves on to the next step as the solve plays", () => {
+    replay();
+    fireEvent.click(box("Pair 1"));
+    wait(BUFFER + 100);
+    expect(heading()).toMatch(/^Pair 1/);
+    wait(1000);
+    expect(heading()).toMatch(/^OLL/);
+    expect(box("OLL")).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("pauses from the play button, and goes on from there 0.3 s after it is pressed again", () => {
+    const { cube } = replay();
+    fireEvent.click(box("Pair 1"));
+    wait(BUFFER + TURN + 20);
+    fireEvent.click(play());
+    expect(play()).toHaveAccessibleName("Play");
+    wait(3000);
+    expect(cube()).toBe(`${BEFORE_PAIR} R`);
+    fireEvent.click(play());
+    wait(BUFFER - 20);
+    expect(cube()).toBe(`${BEFORE_PAIR} R`);
+    wait(220);
+    expect(cube()).toBe(`${BEFORE_PAIR} R U'`);
+  });
+
+  it("turns the view back when the cube is clicked, but never after a drag, and never plays from it", () => {
+    const { turnedBack } = replay();
+    const drag = (...xs: number[]) => {
+      fireEvent.pointerDown(cubeBox(), { clientX: 50, clientY: 50 });
+      for (const clientX of xs) fireEvent.pointerMove(cubeBox(), { clientX, clientY: 50 });
+      fireEvent.pointerUp(cubeBox(), { clientX: xs.at(-1), clientY: 50 });
+    };
+    drag(90);
+    drag(90, 50);
+    expect(turnedBack).not.toHaveBeenCalled();
+    drag(51);
+    expect(turnedBack).toHaveBeenCalledOnce();
+    expect(play()).toHaveAccessibleName("Play");
+  });
+
+  it("plays only the step's better algorithm, at the chosen speed, and stops", () => {
+    const { cube } = replay({ algorithms: new Map([["OLL 27", SUNE]]), tps: 2 });
     expect(heading()).toMatch(/^OLL 27/);
-    fireEvent.click(screen.getByRole("button", { name: "J Perm's" }));
-    expect(calls.at(-1)).toBe(`play z2 R U2 R' U' R U' R' | ${SUNE}`);
-    expect(screen.getByRole("button", { name: "J Perm's" })).toHaveAttribute("aria-pressed", "true");
-    expect(screen.getByRole("button", { name: "Yours" })).toHaveAttribute("aria-pressed", "false");
+    fireEvent.click(better());
+    expect(better()).toHaveAttribute("aria-pressed", "true");
+    expect(yours()).toHaveAttribute("aria-pressed", "false");
+    expect(cube()).toBe(SUNE_BEFORE);
+    wait(BUFFER + 450);
+    expect(cube()).toBe(`${SUNE_BEFORE} R`);
+    wait(1000);
+    expect(cube()).toBe(`${SUNE_BEFORE} R U R'`);
+    wait(3000);
+    expect(cube()).toBe(`${SUNE_BEFORE} ${SUNE_TURNS}`);
+    expect(play()).toHaveAccessibleName("Play");
+    fireEvent.click(play());
+    expect(cube()).toBe(SUNE_BEFORE);
   });
 
-  it("offers J Perm's only when his list has an algorithm for the step", () => {
-    solveCube({ algorithms: new Map([["OLL 27", SUNE]]) });
+  it("goes back to your own moves from the start of the step", () => {
+    const { cube } = replay({ algorithms: new Map([["OLL 27", SUNE]]) });
+    fireEvent.click(better());
+    wait(1000);
+    fireEvent.click(yours());
+    expect(cube()).toBe(BEFORE_OLL);
+    expect(yours()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  it("offers Better only when the step has something better", () => {
+    replay({ algorithms: new Map([["OLL 27", SUNE]]) });
+    fireEvent.click(better());
     fireEvent.click(box("Pair 1"));
-    expect(screen.getByRole("button", { name: "J Perm's" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "Yours" })).toBeEnabled();
+    expect(better()).toBeDisabled();
+    expect(yours()).toHaveAttribute("aria-pressed", "true");
   });
 
-  it("goes back to the solve when the video is played after J Perm's algorithm", () => {
-    const { calls, video } = solveCube({ algorithms: new Map([["OLL 27", SUNE]]) });
-    fireEvent.click(screen.getByRole("button", { name: "J Perm's" }));
-    fireEvent.play(video!);
-    video!.currentTime = 0.5 + 0.45;
-    fireEvent.timeUpdate(video!);
-    expect(calls.filter((c) => c.startsWith("play"))).toHaveLength(1);
-    expect(calls.slice(-2)).toEqual(["jump F2 D L' x2", "turn D"]);
-    expect(screen.getByRole("button", { name: "J Perm's" })).toHaveAttribute("aria-pressed", "false");
+  it("opens on the step it was asked for with Better chosen, playing nothing until asked", () => {
+    const { turn } = replay({ algorithms: new Map([["F2L 1", PAIR]]), opensOn: 1 });
+    expect(heading()).toMatch(/^Pair 1/);
+    expect(better()).toHaveAttribute("aria-pressed", "true");
+    wait(5000);
+    expect(turn()).toBe(0);
+    fireEvent.click(play());
+    wait(BUFFER + 50);
+    expect(turn()).toBeGreaterThan(0);
+  });
+
+  it("opens on Yours when the step it was asked for has nothing better", () => {
+    replay({ opensOn: 1 });
+    expect(heading()).toMatch(/^Pair 1/);
+    expect(yours()).toHaveAttribute("aria-pressed", "true");
+  });
+
+  describe("the speed", () => {
+    const speed = (whose: "Yours" | "Better") => screen.getByRole("slider", { name: `Speed of ${whose}` });
+    const OWN = 2;
+    const SOLVED_AT_2 = { ...REPLAYED, ...slowed(REPLAYED, OWN) };
+
+    it("starts Yours at the speed it was solved, and scales the whole solve, at once while it plays", () => {
+      const { cube } = replay({}, SOLVED_AT_2);
+      expect(speed("Yours")).toHaveValue(String(OWN));
+      expect(screen.getByText("2.0 TPS", { selector: ".cm-tps span" })).toBeVisible();
+      fireEvent.click(box("Pair 1"));
+      const from = Number((place() as HTMLInputElement).value);
+      const passed = (ms: number) => {
+        const was = Number((place() as HTMLInputElement).value);
+        wait(ms);
+        return Number((place() as HTMLInputElement).value) - was;
+      };
+      wait(BUFFER);
+      expect(from).toBeGreaterThan(0);
+      expect(passed(100)).toBeCloseTo(100, -2);
+      fireEvent.change(speed("Yours"), { target: { value: "8" } });
+      expect(passed(100)).toBeCloseTo(400, -2);
+      fireEvent.change(speed("Yours"), { target: { value: "1" } });
+      expect(passed(100)).toBeCloseTo(50, -2);
+      wait(20_000);
+      expect(cube()).toBe(`${BEFORE_OLL} ${SUNE_TURNS}`);
+    });
+
+    it("snaps to the mark of the solve's own speed when dragged near it, but not from the keys", () => {
+      replay({}, SOLVED_AT_2);
+      expect(screen.getByTestId("real-speed")).toBeInTheDocument();
+      fireEvent.pointerDown(speed("Yours"));
+      fireEvent.change(speed("Yours"), { target: { value: "5" } });
+      expect(speed("Yours")).toHaveValue("5");
+      fireEvent.change(speed("Yours"), { target: { value: "2.2" } });
+      expect(speed("Yours")).toHaveValue("2");
+      fireEvent.pointerUp(speed("Yours"));
+      fireEvent.change(speed("Yours"), { target: { value: "2.1" } });
+      expect(speed("Yours")).toHaveValue("2.1");
+    });
+
+    it("keeps Better's own remembered speed", () => {
+      const onTps = vi.fn<(tps: number) => void>();
+      replay({ onTps, tps: 4, algorithms: new Map([["OLL 27", SUNE]]) });
+      fireEvent.click(better());
+      expect(speed("Better")).toHaveValue("4");
+      expect(screen.getByText("4 TPS")).toBeVisible();
+      expect(screen.queryByTestId("real-speed")).toBeNull();
+      fireEvent.change(speed("Better"), { target: { value: "7" } });
+      expect(onTps).toHaveBeenCalledWith(7);
+    });
+  });
+
+  describe("moving through the solve", () => {
+    const move = (at: number) => fireEvent.change(place(), { target: { value: String(at) } });
+
+    it("moves the cube and the picked step at once, and stays there", () => {
+      const { cube } = replay();
+      fireEvent.click(box("Pair 1"));
+      wait(BUFFER + 50);
+      move(2750);
+      expect(cube()).toBe(`${BEFORE_PAIR} R U'`);
+      expect(heading()).toMatch(/^Pair 1/);
+      expect(play()).toHaveAccessibleName("Play");
+      move(5200);
+      expect(cube()).toBe(`${BEFORE_OLL} R U R'`);
+      expect(heading()).toMatch(/^OLL/);
+      wait(3000);
+      expect(cube()).toBe(`${BEFORE_OLL} R U R'`);
+      fireEvent.click(play());
+      wait(BUFFER + 130);
+      expect(cube()).toBe(`${BEFORE_OLL} R U R' U`);
+    });
+
+    it("shows a turn part way when it is part way through it, forwards and backwards", () => {
+      const { turn } = replay();
+      const seen = [2100, 2200, 2300, 2400, 2500, 2550, 2600, 2300].map((at) => {
+        move(at);
+        return turn();
+      });
+      expect(seen).toEqual([1, 1.25, 1.5, 1.75, 2, 2.25, 2.5, 1.5].map((n) => expect.closeTo(n, 5)));
+    });
+
+    it("finishes the turn it was left in, at the same pace, when play is pressed", () => {
+      const { turn } = replay();
+      move(2300);
+      fireEvent.click(play());
+      wait(BUFFER);
+      expect(turn()).toBeCloseTo(1.5, 1);
+      wait(100);
+      expect(turn()).toBeCloseTo(1.75, 1);
+      wait(100);
+      expect(turn()).toBeGreaterThanOrEqual(1.95);
+    });
+
+    it("ends with every turn made", () => {
+      const { cube } = replay();
+      move(5600);
+      expect(cube()).toBe(`${BEFORE_OLL} ${SUNE_TURNS}`);
+    });
+
+    it("follows the solve as it plays, and moves half a second with the arrow keys", () => {
+      replay();
+      fireEvent.click(box("Pair 1"));
+      wait(BUFFER + 200);
+      expect(Number((place() as HTMLInputElement).value)).toBeGreaterThan(2500);
+      fireEvent.change(place(), { target: { value: "1000" } });
+      fireEvent.keyDown(place(), { key: "ArrowRight" });
+      expect(place()).toHaveValue("1500");
+      fireEvent.keyDown(place(), { key: "ArrowLeft" });
+      fireEvent.keyDown(place(), { key: "ArrowLeft" });
+      fireEvent.keyDown(place(), { key: "ArrowLeft" });
+      fireEvent.keyDown(place(), { key: "ArrowLeft" });
+      expect(place()).toHaveValue("0");
+    });
+
+    it("goes back to your own moves when Better was chosen", () => {
+      const { cube } = replay({ algorithms: new Map([["OLL 27", SUNE]]) });
+      fireEvent.click(better());
+      move(450);
+      expect(yours()).toHaveAttribute("aria-pressed", "true");
+      expect(cube()).toBe(BEFORE_PAIR);
+    });
+
+    it("keeps the last known position through a stretch that was not seen", () => {
+      const { turn } = replay({}, { ...REPLAYED, gaps: [{ from: 2600, to: 3500 }] });
+      const seen = [2550, 3000, 3499, 3600].map((at) => {
+        move(at);
+        return turn();
+      });
+      expect(seen).toEqual([2, 2, 2, 4]);
+    });
+  });
+
+  describe("with its video", () => {
+    function withVideo(more: Partial<Parameters<typeof Analysis>[0]> = {}, current = REPLAYED) {
+      const started = vi.spyOn(HTMLMediaElement.prototype, "play").mockResolvedValue();
+      const paused = vi.spyOn(HTMLMediaElement.prototype, "pause").mockImplementation(() => {});
+      const played = replay({ video: "blob:solve-4", videoShown: true, ...more }, current);
+      return { ...played, started, paused, video: played.container.querySelector("video")! };
+    }
+
+    it("keeps the video out of the way until it is asked for", () => {
+      const onVideoShown = vi.fn<(shown: boolean) => void>();
+      const { container } = replay({ video: "blob:solve-4", onVideoShown });
+      expect(container.querySelector("video")).toBeNull();
+      fireEvent.click(screen.getByRole("button", { name: "Show video" }));
+      expect(onVideoShown).toHaveBeenCalledWith(true);
+    });
+
+    it("offers no video button for a solve without one", () => {
+      replay();
+      expect(screen.queryByRole("button", { name: /video/ })).toBeNull();
+    });
+
+    it("opens the video where the solve is", () => {
+      const { video, started } = withVideo();
+      expect(video.currentTime).toBeCloseTo(0.5 + 4.849, 3);
+      expect(started).not.toHaveBeenCalled();
+      expect(screen.getByRole("button", { name: "Hide video" })).toBeInTheDocument();
+    });
+
+    it("moves the video to a clicked step at once and starts it 0.3 s later", () => {
+      const { video, started } = withVideo();
+      fireEvent.click(box("Pair 1"));
+      expect(video.currentTime).toBeCloseTo(0.5 + 2.349, 3);
+      wait(BUFFER - 20);
+      expect(started).not.toHaveBeenCalled();
+      wait(60);
+      expect(started).toHaveBeenCalledOnce();
+    });
+
+    it("moves the video along with the slider, paused", () => {
+      const { video, paused } = withVideo();
+      paused.mockClear();
+      fireEvent.change(place(), { target: { value: "2750" } });
+      expect(video.currentTime).toBeCloseTo(0.5 + 2.75, 3);
+      expect(paused).toHaveBeenCalled();
+    });
+
+    it("keeps the cube on the video's time", () => {
+      const { video, cube } = withVideo();
+      fireEvent.click(box("Pair 1"));
+      wait(BUFFER + 100);
+      expect(cube()).toBe(BEFORE_PAIR);
+      video.currentTime = 0.5 + 2.7;
+      wait(50);
+      expect(cube()).toBe(`${BEFORE_PAIR} R U'`);
+    });
+
+    it("plays the video at the chosen speed, within what a browser can do", () => {
+      const { video } = withVideo({}, { ...REPLAYED, ...slowed(REPLAYED, 0.5) });
+      const speed = screen.getByRole("slider", { name: "Speed of Yours" });
+      expect(video.playbackRate).toBe(1);
+      fireEvent.change(speed, { target: { value: "2" } });
+      expect(video.playbackRate).toBe(4);
+      fireEvent.change(speed, { target: { value: "9" } });
+      expect(video.playbackRate).toBe(16);
+    });
+
+    it("leaves the video still at the step while Better plays", () => {
+      const { video, started, turn } = withVideo({ algorithms: new Map([["OLL 27", SUNE]]) });
+      fireEvent.click(better());
+      fireEvent(video, new Event("seeked"));
+      wait(BUFFER + 300);
+      expect(turn()).toBeGreaterThan(0);
+      expect(started).not.toHaveBeenCalled();
+      expect(better()).toHaveAttribute("aria-pressed", "true");
+    });
+
+    it("follows the video when it is moved, played or paused from its own controls", () => {
+      const { video, cube } = withVideo();
+      video.currentTime = 0.5 + 0.45;
+      fireEvent(video, new Event("seeked"));
+      expect(heading()).toMatch(/^Pair 1/);
+      expect(cube()).toBe(BEFORE_PAIR);
+      fireEvent.play(video);
+      expect(play()).toHaveAccessibleName("Pause");
+      fireEvent.pause(video);
+      expect(play()).toHaveAccessibleName("Play");
+    });
+
+    it("treats a video with no known start as starting with the timer", () => {
+      const { container } = show({ ...REPLAYED, videoStart: null }, [], { video: "blob:solve-4", videoShown: true });
+      expect(container.querySelector("video")!.currentTime).toBeCloseTo(4.849, 3);
+    });
+  });
+});
+
+describe("a solve with the cube covered part of the way", () => {
+  const COVERED = { ...REPLAYED, gaps: [{ from: 2400, to: 2800 }] };
+
+  it("says when the cube was not seen, and what was seen of the step", () => {
+    show(COVERED);
+    expect(screen.getByRole("note")).toHaveTextContent("Not seen: 2.4 to 2.8 s");
+    fireEvent.click(box("Pair 1"));
+    expect(fact("Recognition")).toBe("not seen");
+    expect(fact("Turning")).toBe("1 turn seen");
+    expect(fact("Not seen")).toBe("2.4 to 2.8 s");
+    expect(fact("Yours")).toBe("not seen R'");
+    fireEvent.click(box("OLL"));
+    expect(within(panel()).queryByText("Not seen")).toBeNull();
+  });
+
+  it("says nothing when the cube was seen all the way", () => {
+    show(REPLAYED);
+    expect(screen.queryByText(/Not seen/)).toBeNull();
+  });
+});
+
+describe("a solve that was not finished", () => {
+  const unfinished: AnalysisRecord = { ...REPLAYED, outcome: "partial", penalty: "DNF" };
+
+  it("says which steps were left", () => {
+    show(unfinished);
+    expect(screen.getByRole("note")).toHaveTextContent("DNF: PLL not done");
+  });
+
+  it("says they were not worked out when the solve counted", () => {
+    show(unfinished, [unfinished], { penalty: "OK" });
+    expect(screen.getByRole("note")).toHaveTextContent("PLL not worked out");
   });
 });
 
 describe("a solve that did not start from its scramble", () => {
   const NOTE = "The cube did not match this scramble";
-
-  it("says so, and replays the cube from where it really started", () => {
-    const jump = vi.fn<CubeView["jump"]>();
-    const view = { jump, turn: () => {}, play: () => {}, stop: () => {} };
-    const current = { ...record(4, [step("cross", 0, 400, 2000)]), start: "R U2" };
-    show(current, [current], { showCube: () => view });
-    expect(screen.getByRole("note")).toHaveTextContent(NOTE);
-    expect(JSON.stringify(jump.mock.calls)).toContain("R U2");
-    expect(JSON.stringify(jump.mock.calls)).not.toContain("F2 D L'");
+  it("says the start was not seen, not that the scramble was wrong, when the solve is picked up part way", () => {
+    show({ ...record(4, [step("pair 2", 1000, 1400, 2000)]), start: "R U R'", gaps: [{ from: 0, to: 1000 }] });
+    expect(screen.getByText(/The start of this solve was not seen/)).toBeTruthy();
+    expect(screen.queryByText(new RegExp(NOTE))).toBeNull();
   });
 
-  it("replays your own moves for a step from where it really started", () => {
-    const { calls, show: showCube } = fakeCube();
-    const moves = [{ at: 400, move: "D" as const }];
-    const current = { ...record(4, [step("cross", 0, 400, 2000)], { moves }), start: "R U2" };
-    show(current, [current], { showCube });
-    fireEvent.click(screen.getByRole("button", { name: "Yours" }));
-    expect(calls.at(-1)).toBe("play R U2 | D");
+  it("says so, and replays the cube from where it really started", () => {
+    const { show: showReplay, cube } = fakeCube();
+    const current = { ...record(4, [step("cross", 0, 400, 2000)]), start: "R U2" };
+    show(current, [current], { showReplay });
+    expect(screen.getByRole("note")).toHaveTextContent(NOTE);
+    expect(cube()).toContain("R U2");
+    expect(cube()).not.toContain("F2 D L'");
+  });
+
+  it("starts the cube from the scramble once that was edited, and drops the note", () => {
+    const { show: showReplay, cube } = fakeCube();
+    const current = { ...record(4, [step("cross", 0, 400, 2000)]), start: "R U2" };
+    show(current, [current], { showReplay, scramble: "B2", edited: true });
+    expect(screen.queryByText(new RegExp(NOTE))).toBeNull();
+    expect(cube()).toContain("B2");
+    expect(cube()).not.toContain("R U2");
+  });
+
+  it("keeps replaying from the first step seen when the scramble is edited but the start was not seen", () => {
+    const { show: showReplay, cube } = fakeCube();
+    const current = { ...record(4, [step("pair 2", 1000, 1400, 2000)]), start: "R U2", gaps: [{ from: 0, to: 1000 }] };
+    show(current, [current], { showReplay, scramble: "B2", edited: true });
+    expect(cube()).toContain("R U2");
+    expect(cube()).not.toContain("B2");
   });
 
   it("says nothing when the scramble was right", () => {
     show(record(4, [step("cross", 0, 400, 2000)]));
     expect(screen.queryByText(new RegExp(NOTE))).toBeNull();
-  });
-});
-
-describe("a solve with the cube covered part of the way", () => {
-  it("says when the cube was not seen", () => {
-    const gaps = [
-      { from: 7_310, to: 8_480 },
-      { from: 12_000, to: 13_040 },
-    ];
-    show({ ...record(4, [step("cross", 0, 400, 2000)]), gaps });
-    expect(screen.getByRole("note")).toHaveTextContent("Not seen: 7.3 to 8.5 s, 12.0 to 13.0 s");
-  });
-
-  it("breaks the speed line where the cube was not seen", () => {
-    const moves = [500, 1000, 2500, 4000].map((at) => ({ at, move: "D" as const }));
-    const whole = record(4, [step("cross", 0, 500, 4500)], { moves });
-    const line = () => document.querySelector(".cm-speed")!.getAttribute("d")!;
-    const { unmount } = show(whole);
-    expect(line().match(/M/g)).toHaveLength(1);
-    unmount();
-    show({ ...whole, gaps: [{ from: 2000, to: 3000 }] });
-    expect(line().match(/M/g)).toHaveLength(2);
-  });
-
-  it("says nothing when the cube was seen all the way", () => {
-    show(record(4, [step("cross", 0, 400, 2000)]));
-    expect(screen.queryByText(/Not seen/)).toBeNull();
   });
 });
 
@@ -671,7 +749,7 @@ describe("a solve that could not be analysed", () => {
   });
 
   it("says why, and how much the camera gave", () => {
-    show(failed({ seconds: 10, frames: 300, read: 300, seen: 12, longestGapMs: 40 }), [], { onReadings: null });
+    show(failed({ seconds: 10, frames: 300, read: 300, seen: 12, longestGapMs: 40 }), []);
     const note = screen.getByRole("status", { name: "Not analysed" });
     expect(note).toHaveTextContent("The cube was not seen during the solve.");
     expect(note).toHaveTextContent(
@@ -682,7 +760,7 @@ describe("a solve that could not be analysed", () => {
   });
 
   it("blames a slow camera when frames were few, and a stall when frames stopped", () => {
-    show(failed({ seconds: 10, frames: 150, read: 150, seen: 150, longestGapMs: 1200 }), [], { onReadings: null });
+    show(failed({ seconds: 10, frames: 150, read: 150, seen: 150, longestGapMs: 1200 }), []);
     const note = screen.getByRole("status", { name: "Not analysed" });
     expect(note).toHaveTextContent("fewer than 25 frames a second");
     expect(note).toHaveTextContent("The camera stopped for 1.2 s");
@@ -690,7 +768,7 @@ describe("a solve that could not be analysed", () => {
   });
 
   it("says the reader skipped frames on a busy computer, not that the cube was out of view", () => {
-    show(failed({ seconds: 10, frames: 600, read: 290, seen: 285, longestGapMs: 30 }), [], { onReadings: null });
+    show(failed({ seconds: 10, frames: 600, read: 290, seen: 285, longestGapMs: 30 }), []);
     const note = screen.getByRole("status", { name: "Not analysed" });
     expect(note).toHaveTextContent("The reader read 290 of them and saw the cube in 285.");
     expect(note).toHaveTextContent("The reader skipped 310 of the camera's frames because the computer was busy");
@@ -705,7 +783,7 @@ describe("a solve that could not be analysed", () => {
   });
 
   it("still says why for a failure saved before the counts were kept", () => {
-    show(failed(null), [], { onReadings: null });
+    show(failed(null), []);
     expect(screen.getByRole("status", { name: "Not analysed" })).toHaveTextContent(
       "The cube was not seen during the solve.",
     );

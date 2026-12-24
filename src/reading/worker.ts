@@ -5,10 +5,9 @@ import { DETECTOR_SIZE, READER_SIZE, readerViews } from "./crop";
 import { findBoxes, type Box, type Detection, type Look } from "./finder";
 import { createCropper, type Crop, type Cropper } from "./gpu";
 import { BATCH, createFrameGate } from "./gate";
+import { CATCH_UP, createLine } from "./line";
 import type { FromReader, ToReader } from "./protocol";
 import { cubeSight } from "./sight";
-
-const CATCH_UP = 24;
 
 const scope = self as unknown as {
   onmessage: ((event: MessageEvent<ToReader>) => void) | null;
@@ -129,16 +128,26 @@ async function readBatch({ cropper, reader, detector }: Pipeline, batch: Waiting
 let pipeline: Promise<Pipeline> | null = null;
 let last: Box | null = null;
 let busy = false;
-let finishing = false;
-const queue: Waiting[] = [];
+let timeWanted = false;
+const line = createLine<Waiting>();
 const gate = createFrameGate();
 
 async function pump(ready: Pipeline) {
   if (busy) return;
   busy = true;
   try {
-    while (queue.length >= BATCH || (finishing && queue.length > 0)) {
-      const batch = queue.splice(0, CATCH_UP);
+    while (true) {
+      if (timeWanted) {
+        timeWanted = false;
+        scope.postMessage({ type: "timed", ms: await timeBatch(ready), frames: BATCH });
+        continue;
+      }
+      const batch = line.next();
+      if (batch === null) break;
+      if (batch === "finished") {
+        scope.postMessage({ type: "finished" });
+        continue;
+      }
       const started = performance.now();
       const read = await readBatch(ready, batch, last);
       const gpuMs = performance.now() - started;
@@ -151,11 +160,7 @@ async function pump(ready: Pipeline) {
       const { size, sights } = read;
       scope.postMessage({ type: "cube", sights });
       if (wanted.size > 0)
-        scope.postMessage({ type: "readings", readings, boxes, size, lag: queue.length, gpuMs }, transfer);
-    }
-    if (finishing) {
-      finishing = false;
-      scope.postMessage({ type: "finished" });
+        scope.postMessage({ type: "readings", readings, boxes, size, lag: line.waiting(), gpuMs }, transfer);
     }
   } catch (error) {
     fail(error);
@@ -172,16 +177,13 @@ scope.onmessage = async ({ data }) => {
   }
   const ready = pipeline && (await pipeline.catch(() => null));
   if (data.type === "time") {
-    if (ready) timeBatch(ready).then((ms) => scope.postMessage({ type: "timed", ms, frames: BATCH }), fail);
-    else if (!pipeline) fail("The reader got a message before it was started.");
-    return;
-  }
-  if (data.type === "frame") {
-    if (ready && gate(data.at, queue.length))
-      queue.push({ texture: ready.cropper.store(data.frame), at: data.at, onlySight: data.onlySight ?? false });
+    timeWanted = true;
+  } else if (data.type === "frame") {
+    if (ready && gate(data.at, line.waiting()))
+      line.push({ texture: ready.cropper.store(data.frame), at: data.at, onlySight: data.onlySight ?? false });
     data.frame.close();
   } else {
-    finishing = true;
+    line.finish();
   }
   if (ready) void pump(ready);
   else if (!pipeline) fail("The reader got a message before it was started.");

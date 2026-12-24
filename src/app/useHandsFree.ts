@@ -5,8 +5,9 @@ import type { TimerEvent, TimerState } from "../timer/timer";
 import type { CubeSight } from "../hands/cube";
 import { createHandsFree, type HandsSignal } from "../hands/handsFree";
 import { createLearner, type Learned, type LearnStep, type Learner } from "../hands/learn";
-import { around, cut, FIRST_ZONES, type Places, type Zones } from "../hands/places";
-import { createWrist, SEARCH, type Patch } from "../hands/wrists";
+import { NOTHING_SEEN, watch, wristsOf } from "../hands/live";
+import { around, FIRST_ZONES, type Places, type Zones } from "../hands/places";
+import type { Patch } from "../hands/wrists";
 import { loadPlaces, savePlaces } from "./savedData";
 import type { FrameWatcher } from "./useAnalysis";
 
@@ -16,20 +17,12 @@ const UNREADABLE = "This camera's pictures can't be read for the hands-free time
 export type Lesson = LearnStep | Learned | null;
 
 function follow(places: Places) {
-  const area = around(places.zones);
-  const left = createWrist(places.looks.left);
-  const right = createWrist(places.looks.right);
+  const wrists = wristsOf(places);
   const hands = createHandsFree();
   return {
-    area,
+    area: wrists.area,
     hands,
-    see: (at: number, picture: Patch) =>
-      hands.see({
-        type: "wrists",
-        at,
-        left: left(at, cut(picture, area, places.zones.left, SEARCH)),
-        right: right(at, cut(picture, area, places.zones.right, SEARCH)),
-      }),
+    see: (at: number, picture: Patch) => hands.see({ type: "wrists", at, ...wrists.see(at, picture) }),
   };
 }
 
@@ -49,6 +42,8 @@ export function useHandsFree(options: {
   const [places, setPlaces] = useState<Places | null>(() => loadPlaces(storage));
   const [zones, setZones] = useState<Zones>(() => places?.zones ?? FIRST_ZONES);
   const [lesson, setLesson] = useState<Lesson>(null);
+  const [seenNow, setSeenNow] = useState(NOTHING_SEEN);
+  const watching = useRef<ReturnType<typeof watch> | null>(null);
   const learner = useRef<{ learner: Learner; area: ReturnType<typeof around> } | null>(null);
   const following = useRef<ReturnType<typeof follow> | null>(null);
   const latest = useRef(options);
@@ -95,6 +90,7 @@ export function useHandsFree(options: {
     };
     const seeing = () => {
       if (learner.current) return learner.current.area;
+      if (setupOpen && places) return (watching.current ??= watch(places)).area;
       if (!timing) return null;
       const { blocked, currentPhase } = latest.current;
       if (blocked() && currentPhase() !== "solving") {
@@ -110,7 +106,12 @@ export function useHandsFree(options: {
         if (!told) latest.current.notify(UNREADABLE);
         told = true;
       } else if (learner.current?.area === area) teach(at, picture);
-      else if (following.current?.area === area) say(following.current.see(at, picture));
+      else if (watching.current?.area === area) {
+        const next = watching.current.see(at, picture);
+        setSeenNow((was) =>
+          was.left === next.left && was.right === next.right && was.cube === next.cube ? was : next,
+        );
+      } else if (following.current?.area === area) say(following.current.see(at, picture));
     };
 
     const mine: FrameWatcher = {
@@ -125,10 +126,12 @@ export function useHandsFree(options: {
           .finally(() => copy.close());
         inOrder = inOrder.then(async () => seen(await picture, at, area));
       },
-      wantsCube: () => learner.current !== null || (following.current?.hands.needsCube() ?? false),
+      wantsCube: () =>
+        learner.current !== null || watching.current !== null || (following.current?.hands.needsCube() ?? false),
       cube: (sights: CubeSight[]) => {
         for (const sight of sights) {
           learner.current?.learner.cube(sight);
+          watching.current?.cube(sight);
           if (following.current) say(following.current.hands.see({ type: "cube", ...sight }));
         }
       },
@@ -138,11 +141,14 @@ export function useHandsFree(options: {
       live = false;
       forget();
       learner.current = null;
+      watching.current = null;
+      setSeenNow(NOTHING_SEEN);
       if (watcherRef.current === mine) watcherRef.current = null;
     };
   }, [watcherRef, usable, timing, setupOpen, smallPicture, places, storage, release]);
 
   const onLearn = useCallback(() => {
+    watching.current = null;
     learner.current = { learner: createLearner(zones), area: around(zones) };
     setLesson({ step: "rest", round: 1, rounds: 3 });
   }, [zones]);
@@ -156,8 +162,11 @@ export function useHandsFree(options: {
     setLesson(null);
   }, []);
 
+  const learning = lesson !== null && "step" in lesson;
+  const seen = places !== null && places.zones === zones && !learning ? seenNow : null;
+
   return useMemo(
-    () => ({ release, taught: places !== null, setup: { stream, zones, lesson, onZones, onLearn }, stopLesson }),
-    [release, places, stream, zones, lesson, onZones, onLearn, stopLesson],
+    () => ({ release, taught: places !== null, setup: { stream, zones, lesson, seen, onZones, onLearn }, stopLesson }),
+    [release, places, stream, zones, lesson, seen, onZones, onLearn, stopLesson],
   );
 }

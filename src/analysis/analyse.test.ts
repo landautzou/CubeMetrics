@@ -4,6 +4,7 @@ import { applyMoves, parseMoves, recentre } from "../cube/moves";
 import { CAMERA, heldPose, turnsOfMove } from "../tracking/naming";
 import { simulateReadings, turnsByCentre } from "../tracking/simulate";
 import type { Ending } from "../tracking/ending";
+import solve3at60 from "../fixtures/readings/solve-3-60.json";
 import { packClip, unpackClip, type Reading } from "../tracking/readings";
 
 const SUNE = "R U R' U R U2 R'";
@@ -90,6 +91,23 @@ describe("startAnalysis", () => {
     expect(result.found.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
     expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
   });
+
+  it("lists only the steps seen in full when the start of the solve was covered", () => {
+    const clip = unpackClip(solve3at60);
+    const readings = clip.readings.map((r) => (r.at < 12_000 ? { ...r, present: new Float32Array(6) } : r));
+    const whole = analyse(clip.readings, 1000, clip.scramble);
+    const result = analyse(readings, 1000, clip.scramble);
+    if (!result.ok || !whole.ok) throw new Error("not analysed");
+    const { gaps, steps, moves } = result.found;
+    expect(gaps).toHaveLength(1);
+    expect(gaps![0]!.from).toBe(0);
+    expect(gaps![0]!.to).toBeGreaterThanOrEqual(11_000);
+    expect(steps[0]!.start).toBe(gaps![0]!.to);
+    expect(moves[0]!.at).toBeGreaterThan(gaps![0]!.to);
+    expect(steps.map((s) => [s.name, s.case])).toEqual(
+      whole.found.steps.slice(-steps.length).map((s) => [s.name, s.case]),
+    );
+  }, 120_000);
 
   it("names the steps that were finished when a solve stops before the PLL, and keeps its moves", () => {
     const made = `${SUNE} U R U R'`;

@@ -37,6 +37,9 @@ import { cameraView } from "./cameraView";
 import { useAnalysis, type FrameWatcher } from "./useAnalysis";
 import { useHandsFree } from "./useHandsFree";
 import { penaltyFor } from "./endingPenalty";
+import { startedRight } from "../analysis/scrambleMatch";
+import { withScramble, withScrambleMark } from "./solveScramble";
+import { ScrambleNote } from "../viz/ScrambleNote";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
 import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
@@ -192,6 +195,8 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     stream,
     watcherRef,
     setupOpen: dialog?.type === "analysis",
+    scramble,
+    checkScramble: settings.scrCheck,
     notify,
     onFault: (fault) => {
       const solve = findSolve(fault.id);
@@ -200,22 +205,35 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       if (penalty !== solve.penalty) changeSolve(solve.id, (s) => ({ ...s, penalty }));
       if (text) notify(text);
     },
+    onAnalysed: (record) => {
+      const solve = findSolve(record.id);
+      const right = startedRight(record);
+      if (!solve || solve.firstScramble !== undefined || right === null || right !== (solve.wrongScramble === true))
+        return;
+      changeSolve(solve.id, (s) => withScrambleMark(s, !right));
+    },
   });
   const { finishFootage } = video;
-  const { stop: stopAnalysis } = analysis;
+  const { stop: stopAnalysis, startedFrom } = analysis;
   const onFinish = useCallback(
     (ms: number, penalty: Penalty, inspectionMs: number | null, stoppedAt: number) => {
       const finishedAt = deps.today().getTime();
-      const scramble = scrambleRef.current ?? "";
+      const { made, wrong } = startedFrom();
       const solve = addSolve(
-        { ms, penalty, scramble, date: Math.floor(finishedAt / 1000) },
+        {
+          ms,
+          penalty,
+          scramble: made ?? scrambleRef.current ?? "",
+          date: Math.floor(finishedAt / 1000),
+          ...(wrong ? { wrongScramble: true as const } : {}),
+        },
         { finishedAt, inspectionMs },
       );
       finishFootage(solve.id);
       stopAnalysis(solve, { finishedAt, inspectionMs, stoppedAt });
       newScramble();
     },
-    [addSolve, finishFootage, stopAnalysis, newScramble, deps],
+    [addSolve, finishFootage, stopAnalysis, startedFrom, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
   const hands = useHandsFree({
@@ -244,15 +262,17 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     if (leftIdle) startFootage();
     else cancelFootage();
   }, [leftIdle, startFootage, cancelFootage]);
-  const { arm: armAnalysis, cancel: cancelAnalysis } = analysis;
+  const { arm: armAnalysis, started: startedAnalysis, cancel: cancelAnalysis } = analysis;
   useEffect(() => {
     if (leftIdle) armAnalysis(scrambleRef.current);
     else cancelAnalysis();
   }, [leftIdle, armAnalysis, cancelAnalysis]);
   const solving = timer.phase === "solving";
   useEffect(() => {
-    if (solving) discardFootage();
-  }, [solving, discardFootage]);
+    if (!solving) return;
+    discardFootage();
+    startedAnalysis();
+  }, [solving, discardFootage, startedAnalysis]);
   const startCamera = camera.camera;
   const cameraAtLoad = useRef(settings.camera);
   useEffect(() => {
@@ -348,6 +368,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const vars = {
     "--timer-size": String(settings.timerSize),
   } as CSSProperties;
+  const scrambleNote = solving ? null : analysis.scrambleNote;
   const hide: CSSProperties | undefined = cleared ? { visibility: "hidden", opacity: 0 } : undefined;
 
   return (
@@ -355,10 +376,12 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       <Topbar
         scramble={scramble}
         settings={settings}
+        note={scrambleNote}
         style={hide}
         menuOpen={menu}
         onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))}
       />
+      {scrambleNote && <ScrambleNote note={scrambleNote} />}
       {menu && (
         <Menu
           cameraOn={cameraOn}
@@ -478,13 +501,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           />
         )}
         {analysis.live ? (
-          <Cube3D
-            show={deps.showCube}
-            setup={analysis.live.scramble}
-            moves={analysis.live.moves}
-            demo={null}
-            label="Live cube"
-          />
+          <Cube3D show={deps.showCube} setup={analysis.live.scramble} moves={analysis.live.moves} label="Live cube" />
         ) : (
           facelets && <CubeNet facelets={facelets} />
         )}
@@ -492,7 +509,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
 
       <Notices notices={notices.shown} style={hide} onDismiss={notices.dismiss} />
       {dialog && <div className="cm-gray" data-testid="overlay" onClick={closeDialog} />}
-      {dialog?.type === "solve" && solves[dialog.index] && (
+      {dialog?.type === "solve" && solves[dialog.index] && (dialog.step === undefined || review) && (
         <SolvePopup
           number={dialog.index + 1}
           solve={solves[dialog.index]!}
@@ -501,19 +518,22 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             review && {
               ...review,
               algorithms: analysis.algorithms,
-              showCube: deps.showCube,
+              showReplay: deps.showReplay,
+              tps: settings.betterTps,
+              onTps: (betterTps) => setSettings((s) => ({ ...s, betterTps })),
               onReadings: review.readings
                 ? () => deps.download(`cubemetrics_solve${dialog.index + 1}_readings.json`, review.readings!)
                 : null,
             }
           }
           format={format}
+          {...(dialog.step === undefined ? {} : { opensOn: dialog.step })}
           onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
           onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}
+          onScramble={(scramble) => changeSolve(solves[dialog.index]!.id, (s) => withScramble(s, scramble))}
           onDelete={() => remove(dialog.index)}
           onCopy={copy}
           onOpenUrl={deps.openUrl}
-          onOneSolve={() => setDialog({ type: "stats", measure: "single", start: dialog.index })}
           onRetry={() => {
             retryScramble(solves[dialog.index]!.scramble);
             setDialog(null);

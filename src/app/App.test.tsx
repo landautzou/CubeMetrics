@@ -2,8 +2,10 @@ import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testi
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import type { AnalysisPlatform, Platform, Recording } from "../platform/browser";
-import type { FromSearch } from "../analysis/protocol";
+import type { FromSearch, ToSearch } from "../analysis/protocol";
+import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromReader, ToReader } from "../reading/protocol";
+import type { ScrambleState } from "../tracking/follow";
 import { CAMERA } from "../tracking/naming";
 import { unpackClip } from "../tracking/readings";
 import solve2at60 from "../fixtures/readings/solve-2-60.json";
@@ -35,7 +37,13 @@ async function setup(overrides: Partial<Platform> = {}, saved: Record<string, st
     toggleFullscreen: vi.fn<Platform["toggleFullscreen"]>(),
     openCamera: vi.fn<Platform["openCamera"]>(() => new Promise<MediaStream>(() => {})),
     openVideoFile: vi.fn<Platform["openVideoFile"]>((file) => ({ url: `blob:${file.name}`, release: () => {} })),
-    showCube: vi.fn<Platform["showCube"]>(() => ({ jump: () => {}, turn: () => {}, play: () => {}, stop: () => {} })),
+    showCube: vi.fn<Platform["showCube"]>(() => ({ jump: () => {}, turn: () => {}, stop: () => {} })),
+    showReplay: vi.fn<Platform["showReplay"]>(() => ({
+      load: () => {},
+      at: () => {},
+      turnBack: () => {},
+      stop: () => {},
+    })),
     solveStore: memorySolveStore(),
     record: vi.fn<Platform["record"]>(() => ({
       stop: async () => new Blob([new Uint8Array(2_400_000)], { type: "video/webm" }),
@@ -72,6 +80,11 @@ const savedSolves = (...ms: number[]) =>
 const cssVar = (name: string) => screen.getByTestId("app").style.getPropertyValue(name);
 const listRows = () => within(screen.getByTestId("solve-list")).queryAllByRole("row");
 const listedNumbers = () => listRows().map((r) => within(r).getAllByRole("cell")[0]!.textContent);
+
+async function openAnalysis(popup: HTMLElement) {
+  await waitFor(() => expect(within(popup).getByRole("tab", { name: "Analysis" })).toBeEnabled());
+  fireEvent.click(within(popup).getByRole("tab", { name: "Analysis" }));
+}
 
 function openSettings() {
   fireEvent.click(screen.getByRole("button", { name: "Menu" }));
@@ -389,8 +402,10 @@ describe("menu", () => {
         stop: () => {},
       }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      startFollow: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
+      setupFolder: async () => null,
       watchFrames: () => () => {},
     };
     await setup({ analysis });
@@ -596,15 +611,15 @@ describe("solve popup", () => {
   const twoSolves = () => setup({}, { [SOLVES_KEY]: savedSolves(12_000, 9_000) });
   const openRow = (n: number) => {
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
-    return screen.getByRole("dialog", { name: `Solves No. ${n}` });
+    return screen.getByRole("dialog", { name: `Solve No. ${n}` });
   };
 
   it("shows the solve's time, scramble and date, and sets its penalty", async () => {
     await twoSolves();
     const popup = openRow(1);
     expect(within(popup).getByTestId("popup-time")).toHaveTextContent("12.00");
-    expect(within(popup).getByDisplayValue("S1")).toHaveAttribute("readonly");
-    expect(within(popup).getByDisplayValue(formatDate(1_797_484_800))).toBeInTheDocument();
+    expect(within(popup).getByRole("textbox", { name: "Scramble" })).toHaveValue("S1");
+    expect(within(popup).getByText(formatDate(1_797_484_800))).toBeInTheDocument();
     const penalty = within(popup).getByRole("group", { name: "Penalty" });
     fireEvent.click(within(penalty).getByRole("button", { name: "+2" }));
     expect(within(popup).getByTestId("popup-time")).toHaveTextContent("14.00+");
@@ -624,7 +639,7 @@ describe("solve popup", () => {
     expect(deps.download).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('"S2","PLL skip"'));
   });
 
-  it("deletes the solve with X once confirmed", async () => {
+  it("deletes the solve once confirmed", async () => {
     const { deps } = await twoSolves();
     vi.mocked(deps.confirm).mockReturnValueOnce(false);
     fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete" }));
@@ -635,17 +650,13 @@ describe("solve popup", () => {
     expect(listedNumbers()).toEqual(["1"]);
   });
 
-  it("copies the solve, opens its scramble on alg.cubing.net, and shows its 1-solve stat.", async () => {
+  it("copies the solve and opens its scramble on alg.cubing.net", async () => {
     const { deps } = await twoSolves();
     const popup = openRow(2);
     fireEvent.click(within(popup).getByRole("button", { name: "Copy" }));
     expect(deps.clipboard).toHaveBeenCalledWith(expect.stringContaining("9.00   S2"));
-    fireEvent.click(within(popup).getByRole("link", { name: "scramble" }));
+    fireEvent.click(within(popup).getByRole("link", { name: "Scramble" }));
     expect(deps.openUrl).toHaveBeenCalledWith("https://alg.cubing.net/?setup=S2");
-    fireEvent.click(within(popup).getByRole("button", { name: "1-solve stat." }));
-    expect(screen.getByRole("textbox", { name: "Current Round Statistics" })).toHaveValue(
-      "Generated by CubeMetrics on 2026-12-17\nsingle: 9.00\n\nTime List:\n1. 9.00   S2",
-    );
   });
 
   it("retries the solve's scramble, and a scramble the net can't read doesn't break the page", async () => {
@@ -662,7 +673,7 @@ describe("solve popup", () => {
   it("closes with OK, Escape or a click outside", async () => {
     await twoSolves();
     const popup = openRow(1);
-    fireEvent.click(within(popup).getAllByRole("button", { name: "OK" }).at(-1)!);
+    fireEvent.click(within(popup).getByRole("button", { name: "OK" }));
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
     openRow(1);
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
@@ -696,7 +707,7 @@ describe("solve popup", () => {
 describe("solve analysis", () => {
   const openRow = (n: number) => {
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
-    return screen.getByRole("dialog", { name: `Solves No. ${n}` });
+    return screen.getByRole("dialog", { name: `Solve No. ${n}` });
   };
   const analysed = (id: number, first: number, end: number) => ({
     id,
@@ -743,19 +754,20 @@ describe("solve analysis", () => {
     return { ...app, release };
   }
 
-  it("plays a solve's saved video with its costliest step under it, averaged over earlier solves", async () => {
+  it("shows a solve's saved video with its costliest step, averaged over earlier solves", async () => {
     const { release } = await twoAnalysed();
     const popup = openRow(2);
-    const picked = await within(popup).findByRole("region", { name: "Picked step" });
+    await waitFor(() => expect(within(popup).getByRole("button", { name: "Show" })).toBeEnabled());
+    fireEvent.click(within(popup).getByRole("button", { name: "Show" }));
+    const picked = within(popup).getByRole("region", { name: "Picked step" });
     expect(within(picked).getByRole("heading")).toHaveTextContent("PLL T perm 2.60");
-    expect(within(picked).getByText("average: look: 1.00, turn 1.40 (1 solve)")).toBeInTheDocument();
-    await waitFor(() => expect(popup.querySelector("video")).toHaveAttribute("src", "blob:solve-2"));
-    expect(within(popup).getByRole("slider", { name: "Turns per second" })).toBeInTheDocument();
+    expect(within(picked).getByText("1.00 recognition, 1.40 turning")).toBeInTheDocument();
+    expect(popup.querySelector("video")).toHaveAttribute("src", "blob:solve-2");
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     expect(release).toHaveBeenCalledTimes(1);
   });
 
-  it("offers the J Perm algorithm for a step's case once the J Perm list is kept", async () => {
+  it("offers a better algorithm for a step's case once the J Perm list is kept, and remembers its speed", async () => {
     const solveStore = memorySolveStore();
     const record = analysed(1, 3_000, 4_400);
     await solveStore.add(
@@ -771,21 +783,32 @@ describe("solve analysis", () => {
       },
       startReader: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
       startSearch: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
+      startFollow: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
+      setupFolder: async () => null,
       watchFrames: () => () => {},
     };
-    await setup({ solveStore, analysis });
+    const { store } = await setup({ solveStore, analysis });
     const popup = openRow(1);
-    await waitFor(() => expect(within(popup).getByRole("button", { name: "J Perm's" })).toBeEnabled());
+    await openAnalysis(popup);
+    const better = () => within(popup).getByRole("button", { name: "Better" });
+    await waitFor(() => expect(better()).toBeEnabled());
     const picked = within(popup).getByRole("region", { name: "Picked step" });
-    expect(within(picked).getByText("J Perm").nextElementSibling).toHaveTextContent("R U R' U R U2 R'");
+    expect(within(picked).getByText("Better").nextElementSibling).toHaveTextContent("R U R' U R U2 R'");
+    fireEvent.click(better());
+    const speed = () => within(popup).getByRole("slider", { name: "Speed of Better" });
+    expect(speed()).toHaveValue("5");
+    fireEvent.change(speed(), { target: { value: "8" } });
+    expect(speed()).toHaveValue("8");
+    expect(JSON.parse(store.get(SETTINGS_KEY)!)).toMatchObject({ betterTps: 8 });
   });
 
   it("shows the steps without a video, and neither for a solve timed without the camera", async () => {
     const { solve } = await twoAnalysed();
     const first = openRow(1);
-    const picked = await within(first).findByRole("region", { name: "Picked step" });
+    await openAnalysis(first);
+    const picked = within(first).getByRole("region", { name: "Picked step" });
     expect(within(picked).getByRole("heading")).toHaveTextContent("PLL T perm 2.40");
     expect(first.querySelector("video")).toBeNull();
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
@@ -1021,15 +1044,16 @@ describe("camera panel", () => {
         listen: (listener) => void (heard.search = listener),
         stop: () => {},
       }),
+      startFollow: () => ({ post: () => {}, listen: () => {}, stop: () => {} }),
 
       siteFile: async () => null,
+      setupFolder: async () => null,
       watchFrames: () => () => {},
     };
     const cube: string[] = [];
     const showCube = vi.fn<Platform["showCube"]>(() => ({
       jump: (alg) => void cube.push(`jump ${alg}`),
       turn: (move) => void cube.push(`turn ${move}`),
-      play: () => {},
       stop: () => void cube.push("stop"),
     }));
     const { key } = await setup(
@@ -1062,7 +1086,7 @@ describe("camera panel", () => {
       }),
     );
     await waitFor(() => expect(live()).toBeNull());
-    expect(cube.at(-1)).toBe("stop");
+    await waitFor(() => expect(cube.at(-1)).toBe("stop"));
     expect(screen.getByTestId("cube-net")).toBeInTheDocument();
   });
 
@@ -1074,11 +1098,18 @@ describe("camera panel", () => {
   };
 
   function fakeAnalysis(kept: Record<string, string> = KIT, site: Record<string, string> = {}) {
-    const heard: { reader: (message: FromReader) => void; search: (message: FromSearch) => void } = {
+    const heard: {
+      reader: (message: FromReader) => void;
+      search: (message: FromSearch) => void;
+      follow: (message: FromFollow) => void;
+    } = {
       reader: () => {},
       search: () => {},
+      follow: () => {},
     };
     const posted: string[] = [];
+    const followed: ToFollow[] = [];
+    const searched: ToSearch[] = [];
     const written = new Map<string, Blob>();
     const frames: { seen: (frame: VideoFrame, at: number, arrivedAt: number) => void } = { seen: () => {} };
     const analysis: AnalysisPlatform = {
@@ -1087,15 +1118,24 @@ describe("camera panel", () => {
         read: async (file) => (kept[file] ? new Blob([kept[file]]) : null),
         write: async (file, data) => void written.set(file, data),
       },
-      siteFile: async (file) => (site[file] ? new Blob([site[file]]) : null),
+      siteFile: async (file) => (site[file] ? { blob: new Blob([site[file]]), from: "folder" } : null),
+      setupFolder: async () => ({ path: "C:/files", found: true }),
       startReader: () => ({
         post: (message) => void posted.push(`reader ${message.type}`),
         listen: (listener) => void (heard.reader = listener),
         stop: () => {},
       }),
       startSearch: () => ({
-        post: (message) => void posted.push(`search ${message.type}`),
+        post: (message) => {
+          posted.push(`search ${message.type}`);
+          searched.push(message);
+        },
         listen: (listener) => void (heard.search = listener),
+        stop: () => {},
+      }),
+      startFollow: () => ({
+        post: (message) => void followed.push(message),
+        listen: (listener) => void (heard.follow = listener),
         stop: () => {},
       }),
       watchFrames: (_, seen) => {
@@ -1103,8 +1143,211 @@ describe("camera panel", () => {
         return () => {};
       },
     };
-    return { analysis, heard, posted, written, frames };
+    return { analysis, heard, posted, searched, followed, written, frames };
   }
+
+  describe("scramble check", () => {
+    const wrong = (scramble: string): FromFollow => ({
+      type: "scramble",
+      scramble,
+      state: {
+        kind: "wrong",
+        slip: { number: 2, expected: "U", did: "U'", fix: ["U2"], next: 2, made: ["R", "U'"] },
+      },
+    });
+    const frameOf = () => ({ close: vi.fn<() => void>() }) as unknown as VideoFrame;
+    const alert = () => screen.queryByRole("alert");
+
+    async function scrambling(settings: { clearScreen?: boolean } = {}) {
+      const fake = fakeAnalysis();
+      const app = await setup(
+        { ...camera(fakeStream().stream), analysis: fake.analysis },
+        { [SETTINGS_KEY]: JSON.stringify(settings) },
+      );
+      await within(panel()).findByText(/Measuring frame rate/);
+      for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+      await waitFor(() => expect(fake.posted).toContain("reader start"));
+      act(() => fake.heard.reader({ type: "ready", adapter: "test" }));
+      return { ...fake, ...app };
+    }
+
+    it("reads the camera between solves and hands the readings to the scramble follower", async () => {
+      const { posted, followed, frames, heard } = await scrambling();
+      expect(followed).toContainEqual({ type: "start", scramble: "R U R' U'" });
+      act(() => frames.seen(frameOf(), 100, 100));
+      expect(posted.at(-1)).toBe("reader frame");
+      const reading = {
+        at: 100,
+        present: new Float32Array(6),
+        stickers: new Float32Array(378),
+        pose: new Float32Array(9),
+      };
+      const size = { width: 1280, height: 720 };
+      act(() => heard.reader({ type: "readings", readings: [reading], boxes: [null], size, lag: 0, gpuMs: 1 }));
+      expect(followed.at(-1)).toEqual({ type: "readings", readings: [reading] });
+    });
+
+    it("says which move went wrong and how to fix it, marks it in the scramble, and stops once it is fixed", async () => {
+      const { heard } = await scrambling();
+      act(() => heard.follow(wrong("R U R' U'")));
+      expect(alert()).toHaveTextContent(/^Move 2 was U', not U\. To fix: U2, then go on from move 3$/);
+      expect(screen.getByTestId("scramble")).toHaveTextContent(/^R U R' U'$/);
+      expect(screen.getByTestId("scramble").querySelector("mark")).toHaveTextContent(/^U$/);
+      act(() =>
+        heard.follow({ type: "scramble", scramble: "R U R' U'", state: { kind: "following", done: 2, total: 4 } }),
+      );
+      expect(alert()).toBeNull();
+    });
+
+    const SEEN = { hold: [], colour: null, steps: [], moves: [{ move: "U" as const, at: 500 }] };
+    const say = (heard: { follow: (message: FromFollow) => void }, state: ScrambleState) =>
+      act(() => heard.follow({ type: "scramble", scramble: "R U R' U'", state }));
+
+    it("keeps the warning when Enter is pressed", async () => {
+      const { heard, press } = await scrambling();
+      act(() => heard.follow(wrong("R U R' U'")));
+      press("Enter", 500, "Enter");
+      expect(alert()).toHaveTextContent("Move 2");
+    });
+
+    it("saves and analyses a solve started on a wrong scramble from the moves really made", async () => {
+      const { heard, searched, solve, deps } = await scrambling();
+      act(() => heard.follow(wrong("R U R' U'")));
+      solve(1_000, 9_000);
+      expect(searched).toContainEqual(expect.objectContaining({ type: "start", scramble: "R U'" }));
+      await screen.findByText("F2 D L'");
+      expect(alert()).toBeNull();
+      const [saved] = await deps.solveStore.load();
+      expect(saved).toMatchObject({ scramble: "R U'" });
+      expect(saved).not.toHaveProperty("wrongScramble");
+    });
+
+    it("hides the warning once the timer runs", async () => {
+      const { heard, key } = await scrambling({ clearScreen: false });
+      act(() => heard.follow(wrong("R U R' U'")));
+      key("keyDown", 1_000);
+      expect(alert()).not.toBeNull();
+      key("keyUp", 2_000);
+      expect(alert()).toBeNull();
+    });
+
+    it.each<[string, ScrambleState[], boolean]>([
+      ["the camera lost track of a wrong scramble", [{ kind: "lost" }], true],
+      ["only part of the scramble was seen", [{ kind: "following", done: 3, total: 4 }, { kind: "unsure" }], true],
+      ["none of the scramble was seen", [{ kind: "following", done: 0, total: 4 }], false],
+      ["the scramble was right", [{ kind: "following", done: 4, total: 4 }], false],
+    ])("when %s, keeps the scramble it gave", async (_, states, marked) => {
+      const { heard, solve, deps } = await scrambling();
+      for (const state of states) say(heard, state);
+      solve(1_000, 9_000);
+      await screen.findByText("F2 D L'");
+      const [saved] = await deps.solveStore.load();
+      expect(saved!.scramble).toBe("R U R' U'");
+      expect(saved!.wrongScramble).toBe(marked ? true : undefined);
+      expect(within(listRows()[0]!).queryByTitle("Wrong scramble") !== null).toBe(marked);
+    });
+
+    async function analysedAs(state: ScrambleState, found: { start?: string }) {
+      const { heard, solve, deps } = await scrambling();
+      say(heard, state);
+      solve(1_000, 9_000);
+      await screen.findByText("F2 D L'");
+      act(() => heard.reader({ type: "finished" }));
+      act(() => heard.search({ type: "ending", ending: "solved" }));
+      act(() =>
+        heard.search({ type: "analysed", result: { ok: true, found: { outcome: "full", ...SEEN, ...found } } }),
+      );
+      const { id } = (await deps.solveStore.load())[0]!;
+      await waitFor(async () => expect(await deps.solveStore.loadAnalysis(id)).not.toBeNull());
+      await act(async () => {});
+      return (await deps.solveStore.load())[0]!;
+    }
+
+    it("takes the wrong scramble mark back once the solve is seen to fit its scramble", async () => {
+      expect(await analysedAs({ kind: "following", done: 3, total: 4 }, {})).not.toHaveProperty("wrongScramble");
+    });
+
+    it("marks a scramble the analysis finds was wrong, though the check never saw it", async () => {
+      expect(await analysedAs({ kind: "following", done: 0, total: 4 }, { start: "R" })).toMatchObject({
+        wrongScramble: true,
+      });
+    });
+
+    it("saves an edited scramble with the solve", async () => {
+      const { solve, deps } = await scrambling();
+      solve(1_000, 9_000);
+      await screen.findByText("F2 D L'");
+      fireEvent.click(listRows()[0]!);
+      const popup = screen.getByRole("dialog", { name: "Solve No. 1" });
+      const box = within(popup).getByRole("textbox", { name: "Scramble" });
+      fireEvent.change(box, { target: { value: "R U2" } });
+      fireEvent.click(within(popup).getByRole("button", { name: "Save scramble" }));
+      await waitFor(async () =>
+        expect((await deps.solveStore.load())[0]).toMatchObject({ scramble: "R U2", firstScramble: "R U R' U'" }),
+      );
+    });
+
+    it("says when the camera could not follow, only once a solve is being started", async () => {
+      const { key } = await scrambling();
+      expect(screen.queryByText(/not checked/)).toBeNull();
+      key("keyDown", 1_000);
+      expect(screen.getByText(/Scramble not checked/)).toBeVisible();
+    });
+
+    it("says nothing about a right scramble, even if the cube is then lost from view", async () => {
+      const { heard, key } = await scrambling();
+      const say = (state: Extract<FromFollow, { type: "scramble" }>["state"]) =>
+        act(() => heard.follow({ type: "scramble", scramble: "R U R' U'", state }));
+      say({ kind: "following", done: 4, total: 4 });
+      say({ kind: "unsure" });
+      key("keyDown", 1_000);
+      expect(alert()).toBeNull();
+      expect(screen.queryByText(/not checked/)).toBeNull();
+    });
+
+    it("warns when a solve is started partway through the scramble", async () => {
+      const { heard, key } = await scrambling();
+      act(() =>
+        heard.follow({ type: "scramble", scramble: "R U R' U'", state: { kind: "following", done: 3, total: 4 } }),
+      );
+      expect(alert()).toBeNull();
+      key("keyDown", 1_000);
+      expect(alert()).toHaveTextContent("Saw 3 of 4 moves");
+    });
+
+    it("sends the reader nothing more once a camera check has asked it to finish, so the check can end", async () => {
+      const { posted, followed, frames, heard } = await scrambling();
+      act(() => frames.seen(frameOf(), 100, 100));
+      fireEvent.click(screen.getByRole("button", { name: "Recalibrate" }));
+      act(() => frames.seen(frameOf(), 200, 200));
+      act(() => frames.seen(frameOf(), 2_300, 2_300));
+      expect(posted.at(-1)).toBe("reader finish");
+      act(() => frames.seen(frameOf(), 2_400, 2_400));
+      expect(posted.at(-1)).toBe("reader finish");
+      const reading = {
+        at: 200,
+        present: new Float32Array(6),
+        stickers: new Float32Array(378),
+        pose: new Float32Array(9),
+      };
+      const size = { width: 1280, height: 720 };
+      act(() => heard.reader({ type: "readings", readings: [reading], boxes: [null], size, lag: 0, gpuMs: 1 }));
+      expect(followed.at(-1)).toMatchObject({ type: "start" });
+      act(() => heard.reader({ type: "finished" }));
+      expect(screen.getByRole("list", { name: "Camera check" })).toBeInTheDocument();
+      act(() => frames.seen(frameOf(), 2_500, 2_500));
+      expect(posted.at(-1)).toBe("reader frame");
+    });
+
+    it("leaves the camera alone between solves when the setting is off", async () => {
+      const { posted, frames } = await scrambling();
+      setOption("Check my scramble with the camera", false);
+      const unread = frameOf();
+      act(() => frames.seen(unread, 100, 100));
+      expect(posted).not.toContain("reader frame");
+      expect(unread.close).toHaveBeenCalled();
+    });
+  });
 
   async function analysedSolve() {
     const { analysis, heard, posted } = fakeAnalysis();
@@ -1119,7 +1362,7 @@ describe("camera panel", () => {
     ready.key("keyUp", 9_700);
     await act(async () => {});
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === "1")!);
-    const popup = screen.getByRole("dialog", { name: "Solves No. 1" });
+    const popup = screen.getByRole("dialog", { name: "Solve No. 1" });
     await act(async () => {});
     const seen = {
       at: 1_000,
@@ -1188,7 +1431,12 @@ describe("camera panel", () => {
         name: /^gain 1\.20\ss$/,
       }),
     );
-    expect(screen.getByRole("dialog", { name: "Solves No. 1" })).toBeInTheDocument();
+    const opened = await screen.findByRole("dialog", { name: "Solve No. 1" });
+    expect(within(opened).getByRole("tab", { name: "Analysis" })).toHaveAttribute("aria-selected", "true");
+    expect(within(within(opened).getByRole("region", { name: "Picked step" })).getByRole("heading")).toHaveTextContent(
+      "Pair 1",
+    );
+    expect(within(opened).getByRole("button", { name: "Play" })).toBeInTheDocument();
   });
 
   it("fills in a solve's open window once its analysis is saved", async () => {
@@ -1204,7 +1452,8 @@ describe("camera panel", () => {
         },
       }),
     );
-    expect(await within(popup).findByRole("region", { name: "Picked step" })).toBeInTheDocument();
+    await openAnalysis(popup);
+    expect(within(popup).getByRole("region", { name: "Picked step" })).toBeInTheDocument();
   });
 
   it.each([
@@ -1223,7 +1472,7 @@ describe("camera panel", () => {
     const { deps, heard, popup } = await analysedSolve();
     act(() => heard.search({ type: "ending", ending: "unsure" }));
     expect(screen.getByRole("alert")).toHaveTextContent("Couldn't tell if this was solved");
-    expect(within(popup).getByRole("button", { name: "OK", pressed: true })).toBeInTheDocument();
+    expect(within(popup).queryByRole("button", { pressed: true })).toBeNull();
     expect((await deps.solveStore.load())[0]!.penalty).toBe("OK");
   });
 
@@ -1231,7 +1480,7 @@ describe("camera panel", () => {
     const { heard, popup } = await analysedSolve();
     const pressed = (name: string) => within(popup).getByRole("button", { name, pressed: true });
     act(() => heard.search({ type: "ending", ending: "solved" }));
-    expect(pressed("OK")).toBeInTheDocument();
+    expect(within(popup).queryByRole("button", { pressed: true })).toBeNull();
     fireEvent.click(within(popup).getByRole("button", { name: "+2" }));
     act(() => heard.search({ type: "ending", ending: "DNF" }));
     act(() => heard.search({ type: "ending", ending: "unsure" }));
@@ -1246,6 +1495,20 @@ describe("camera panel", () => {
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
+  });
+
+  it("loads all four files by itself, and a file kept on this port wins over the folder's", async () => {
+    const { analysis } = fakeAnalysis({ habits: KIT.habits! }, KIT);
+    await setup({ analysis });
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
+    const row = (label: string) => within(dialog).getByText(label).closest("tr");
+    await waitFor(() => expect(row("J Perm list (jperm.json)")).toHaveTextContent("from the setup folder"));
+    expect(row("Reader model (.onnx)")).toHaveTextContent("from the setup folder");
+    expect(row("Detector model (.onnx)")).toHaveTextContent("from the setup folder");
+    expect(row("Habits file (habits.json)")).toHaveTextContent(": kept");
+    expect(dialog).toHaveTextContent("Setup folder: C:/files");
   });
 
   it("checks the camera from setup and learns where it looks from two seconds of the usual hold", async () => {
@@ -1418,12 +1681,12 @@ describe("camera panel", () => {
       await during(300, "away", "still");
       await during(1_000, "rest", "still");
       expect(cleared()).toBe(true);
-      expect(left()).toBeLessThan(11);
+      await waitFor(() => expect(left()).toBeLessThan(11));
       escape();
       expect(cleared()).toBe(false);
       await during(1_000, "rest", "still");
       expect(cleared()).toBe(false);
-      expect(left()).toBeLessThan(10);
+      await waitFor(() => expect(left()).toBeLessThan(10));
       await during(300, "away", "still");
       await during(1_000, "rest", "still");
       expect(cleared()).toBe(true);
@@ -1456,15 +1719,117 @@ describe("camera panel", () => {
       const { during, sent } = await atTheDesk(TAUGHT);
       await during(900, "rest", "still");
       expect(cleared()).toBe(false);
-      expect(sent.map((m) => m.type)).not.toContain("frame");
+      expect(sent.some((m) => m.type === "frame" && m.onlySight)).toBe(false);
       cleanup();
       await atTheDesk({});
       setOption("Hands-free timer (trial)", true);
       expect(await screen.findByText(/show it where your wrists rest first/)).toBeInTheDocument();
     });
 
-    it("reads the cube only while both wrists rest or a solve may be starting", async () => {
-      const { during, sent } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+    const frameTimes = (sent: ToReader[]) => sent.flatMap((m) => (m.type === "frame" ? [m.at] : []));
+    const readAt = (at: number) => ({
+      at,
+      present: new Float32Array(6),
+      stickers: new Float32Array(378),
+      pose: new Float32Array(9),
+    });
+    const read = (heard: { reader: (message: FromReader) => void }, ...times: number[]) => {
+      const size = { width: 1280, height: 720 };
+      const boxes = times.map(() => null);
+      act(() => heard.reader({ type: "readings", readings: times.map(readAt), boxes, size, lag: 0, gpuMs: 1 }));
+    };
+    const followedTimes = (followed: ToFollow[]) =>
+      followed.flatMap((m) => (m.type === "readings" ? m.readings.map((r) => r.at) : []));
+
+    it("shares the reader with the scramble check: each frame goes once, and cube-only ones just when the check is not reading", async () => {
+      const { during, sent, heard } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      await during(400, "rest", "still");
+      const checking = sent.filter((m) => m.type === "frame");
+      expect(checking.length).toBeGreaterThan(20);
+      expect(checking.some((m) => m.onlySight)).toBe(false);
+      await during(400, "rest", "still");
+      expect(cleared()).toBe(true);
+      fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+      expect(sent.at(-1)!.type).toBe("finish");
+      await during(100, "away", "still");
+      const before = sent.length;
+      await during(300, "rest", "still");
+      expect(sent.slice(before).some((m) => m.type === "frame" && m.onlySight)).toBe(true);
+      expect(sent.slice(before).every((m) => m.type === "frame" && m.onlySight)).toBe(true);
+      act(() => heard.reader({ type: "finished" }));
+      await during(100, "rest", "still");
+      expect(sent.at(-1)).toMatchObject({ type: "frame" });
+      expect(sent.at(-1)).not.toHaveProperty("onlySight");
+      const times = frameTimes(sent);
+      expect(new Set(times).size).toBe(times.length);
+    });
+
+    it("gives the scramble check the readings of a ready that came to nothing, in order", async () => {
+      const { during, heard, followed } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      await during(300, "away", "still");
+      read(heard, 100, 250);
+      await during(1_000, "rest", "still");
+      expect(cleared()).toBe(true);
+      read(heard, 1_200, 1_250);
+      expect(followedTimes(followed)).toEqual([100, 250]);
+      fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+      expect(followedTimes(followed)).toEqual([100, 250, 1_200, 1_250]);
+      read(heard, 1_280);
+      expect(followedTimes(followed)).toEqual([100, 250, 1_200, 1_250, 1_280]);
+    });
+
+    it("keeps a solve's own readings from the scramble check", async () => {
+      const { during, heard, followed } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      await during(800, "rest", "still");
+      read(heard, 780);
+      await during(250, "away", "still");
+      await during(2_000, "away", "turning");
+      read(heard, 2_000);
+      await during(700, "rest", "still");
+      expect(listRows()).toHaveLength(1);
+      read(heard, 3_000);
+      expect(followedTimes(followed)).not.toEqual(expect.arrayContaining([780]));
+      expect(followedTimes(followed)).not.toEqual(expect.arrayContaining([2_000]));
+      expect(followedTimes(followed)).not.toEqual(expect.arrayContaining([3_000]));
+    });
+
+    it("readies and starts on a wrong scramble as space does: the note goes, and the solve is saved from the moves made", async () => {
+      const { during, heard, searched, deps } = await atTheDesk({
+        [SETTINGS_KEY]: JSON.stringify({ handsFree: true, clearScreen: false }),
+        ...TAUGHT,
+      });
+      const slip = { number: 2, expected: "U" as const, did: "U'" as const, fix: ["U2" as const], next: 2 };
+      const wrong = { kind: "wrong" as const, slip: { ...slip, made: ["R" as const, "U'" as const] } };
+      act(() => heard.follow({ type: "scramble", scramble: "R U R' U'", state: wrong }));
+      await during(800, "rest", "still");
+      expect(screen.getAllByTestId("ready-bar")).toHaveLength(2);
+      expect(screen.getByRole("alert")).toHaveTextContent("Move 2");
+      await during(250, "away", "still");
+      await during(3_000, "away", "turning");
+      expect(screen.queryByRole("alert")).toBeNull();
+      await during(700, "rest", "still");
+      expect(searched).toContainEqual(expect.objectContaining({ type: "start", scramble: "R U'" }));
+      const [saved] = await deps.solveStore.load();
+      expect(saved).toMatchObject({ scramble: "R U'" });
+      expect(saved).not.toHaveProperty("wrongScramble");
+    });
+
+    it("marks a solve started partway through the scramble, as space does", async () => {
+      const { during, heard, deps } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const partway = { kind: "following" as const, done: 3, total: 4 };
+      act(() => heard.follow({ type: "scramble", scramble: "R U R' U'", state: partway }));
+      await during(800, "rest", "still");
+      await during(250, "away", "still");
+      await during(3_000, "away", "turning");
+      await during(700, "rest", "still");
+      expect((await deps.solveStore.load())[0]).toMatchObject({ scramble: "R U R' U'", wrongScramble: true });
+    });
+
+    it("with the scramble check off, reads the cube only while both wrists rest or a solve may be starting", async () => {
+      const { during, sent } = await atTheDesk({
+        [SETTINGS_KEY]: JSON.stringify({ handsFree: true, scrCheck: false }),
+        ...TAUGHT,
+      });
       await during(500, "away", "still");
       expect(sent.map((m) => m.type)).not.toContain("frame");
       await during(400, "rest", "still");
@@ -1493,10 +1858,33 @@ describe("camera panel", () => {
       await during(100, "away", "still");
       expect(within(dialog).getByRole("status")).toHaveTextContent("It worked.");
       expect(store.has("cubemetrics.wrists")).toBe(true);
+      const now = () => within(dialog).getByRole("list", { name: "What it sees now" });
+      expect(now()).toHaveTextContent("Left wrist: not resting");
+      await during(500, "rest", "still");
+      expect(now()).toHaveTextContent("Left wrist: resting");
+      expect(now()).toHaveTextContent("Right wrist: resting");
+      expect(now()).toHaveTextContent("Cube: lying still");
+      expect(cleared()).toBe(false);
+      await during(300, "rest", "turning");
+      expect(now()).toHaveTextContent("Cube: not lying still");
+      await during(300, "away", "still");
+      expect(now()).toHaveTextContent("Left wrist: not resting");
+      expect(now()).toHaveTextContent("Right wrist: not resting");
       fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
       await during(900, "rest", "still");
       expect(cleared()).toBe(true);
     }, 60_000);
+
+    it("shows what it sees each time the setup window is opened, until a box is moved", async () => {
+      const { during } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+      fireEvent.click(screen.getByRole("button", { name: "Hands-free setup" }));
+      await during(500, "rest", "still");
+      const now = () => screen.queryByRole("list", { name: "What it sees now" });
+      expect(now()).toHaveTextContent("Left wrist: resting");
+      fireEvent.keyDown(screen.getByRole("button", { name: "left wrist box" }), { key: "ArrowRight" });
+      expect(now()).toBeNull();
+    });
 
     it("lets the wrist boxes be moved with the arrow keys", async () => {
       await atTheDesk(TRIAL);
@@ -1524,7 +1912,7 @@ describe("camera panel", () => {
       }),
     );
     await waitFor(() => expect(within(popup).queryByRole("status", { name: "Not analysed" })).toBeNull());
-    fireEvent.click(within(popup).getAllByRole("button", { name: "OK" }).at(-1)!);
+    fireEvent.click(within(popup).getByRole("button", { name: "OK" }));
     expect(checkCamera()).toHaveTextContent("Looking for 2 seconds");
   });
 
@@ -1575,7 +1963,8 @@ describe("camera panel", () => {
     act(() =>
       heard.search({ type: "analysed", result: { ok: false, reason: "The turns could not be worked out.", clip } }),
     );
-    const note = await within(popup).findByRole("status", { name: "Not analysed" });
+    await openAnalysis(popup);
+    const note = within(popup).getByRole("status", { name: "Not analysed" });
     expect(note).toHaveTextContent("The turns could not be worked out.");
     fireEvent.click(await within(note).findByRole("button", { name: "Download readings" }));
     await waitFor(() => expect(deps.download).toHaveBeenCalled());
@@ -1859,7 +2248,7 @@ describe("saved video", () => {
   const choice = () => within(panel()).queryByLabelText("Solve video");
   const openRow = (n: number) => {
     fireEvent.click(listRows().find((r) => within(r).getAllByRole("cell")[0]!.textContent === String(n))!);
-    return screen.getByRole("dialog", { name: `Solves No. ${n}` });
+    return screen.getByRole("dialog", { name: `Solve No. ${n}` });
   };
   const closePopup = () => fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
   const footageOf = (size: number) => ({ size, type: "video/webm" }) as Blob;
@@ -1885,7 +2274,7 @@ describe("saved video", () => {
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
     expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(2_400_000);
-    expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("2.4 MB");
+    expect(openRow(1)).toHaveTextContent("Video (2.4 MB)");
     closePopup();
     expect(within(openSettings()).getByText("Saved video: 2.4 MB of your 5 GB limit")).toBeInTheDocument();
   });
@@ -1900,7 +2289,7 @@ describe("saved video", () => {
     expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
     expect(await deps.solveStore.loadAnalysis(1)).not.toBeNull();
     expect(listRows()).toHaveLength(1);
-    expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("none");
+    expect(within(openRow(1)).getByRole("button", { name: "Attach video" })).toBeInTheDocument();
   });
 
   it("keeps an unchosen video through a false start, and discards it when the next solve starts", async () => {
@@ -2115,7 +2504,7 @@ describe("saved video", () => {
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
     expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(6);
-    expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("6 B");
+    expect(openRow(1)).toHaveTextContent("Video (6 B)");
   });
 
   it("drops an attached file left unsaved when the next solve starts", async () => {
@@ -2144,7 +2533,7 @@ describe("saved video", () => {
     const { deps } = await recordedSolve();
     fireEvent.click(within(choice()!).getByRole("button", { name: "Save" }));
     await waitFor(() => expect(choice()).toBeNull());
-    fireEvent.click(await within(openRow(1)).findByRole("button", { name: "Download video" }));
+    fireEvent.click(await within(openRow(1)).findByRole("button", { name: "Download" }));
     await waitFor(() => expect(deps.download).toHaveBeenCalled());
     const [name, content] = vi.mocked(deps.download).mock.calls[0]!;
     expect(name).toBe("cubemetrics_solve1_20261217_000000.webm");
@@ -2152,7 +2541,7 @@ describe("saved video", () => {
     expect((await deps.solveStore.loadVideo("solve-1"))?.size).toBe(2_400_000);
     fireEvent.click(within(openRow(1)).getByRole("button", { name: "Delete video" }));
     expect(deps.confirm).toHaveBeenLastCalledWith("Delete this solve's saved video? It can't be recovered.");
-    await waitFor(() => expect(within(openRow(1)).getByLabelText("Video")).toHaveTextContent("none"));
+    await waitFor(() => expect(within(openRow(1)).getByRole("button", { name: "Attach video" })).toBeInTheDocument());
     expect(await deps.solveStore.loadVideo("solve-1")).toBeNull();
     expect(await deps.solveStore.load()).toHaveLength(1);
     expect(await deps.solveStore.loadAnalysis(1)).not.toBeNull();
