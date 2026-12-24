@@ -68,6 +68,11 @@ describe("ScrambleField", () => {
     ["R", { ...seen, ending: "+2" as const }, "Matches the video: +2."],
     ["R", { ...seen, ending: "DNF" as const }, "Matches the video: DNF."],
     ["R U", { ...seen, ending: "unsure" as const }, "Can't be compared: the camera was not sure how this solve ended."],
+    [
+      "R U",
+      { ...seen, start: "R", gaps: [{ from: 0, to: 100 }] },
+      "Can't be compared: the camera did not see the start of this solve.",
+    ],
     ["R U", null, "Can't be compared: the camera did not follow this solve to its end."],
   ])("says how the edit %s compares with the video", (scramble, record, text) => {
     show({ scramble, first: "R", record, wrong: true });

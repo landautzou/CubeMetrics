@@ -1,12 +1,14 @@
 import { useRef, useState } from "react";
-import { compareEdit, readScramble, type EditMatch } from "../analysis/scrambleMatch";
+import { compareEdit, readScramble, startUnseen, type EditMatch } from "../analysis/scrambleMatch";
 import type { AnalysisRecord } from "../storage/solveStore";
 
 const LOST = "Can't be compared: the camera did not follow this solve to its end.";
+const UNSEEN = "Can't be compared: the camera did not see the start of this solve.";
 const UNSURE = "Can't be compared: the camera was not sure how this solve ended.";
 
 function verdict(match: EditMatch, record: AnalysisRecord | null): string {
   if (match === "mismatch") return "Analysis failed: this scramble doesn't match the video.";
+  if (match === "unknown" && record && startUnseen(record)) return UNSEEN;
   if (match === "unknown") return record?.outcome === "full" ? UNSURE : LOST;
   return `Matches the video: ${match}.`;
 }
