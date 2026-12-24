@@ -4,7 +4,7 @@
 
 **First idea, since replaced:** `step()` in `src/timer/timer.ts` already runs on `down` and `up` events that carry their own time. The camera becomes a second sender of those events. The timer's rules, inspection, hold time and colours do not change.
 
-**Status (2026-12-23):** built on branch `cube-timer` as a trial, off by default. No method passed all of H0's marks, and the owner chose the same day to go ahead with the two recordings already made and no new one. H1's rules were replaced, and H2, H3 and H4 were replaced by what is under "What was built". It has not been tried on the real camera.
+**Status (2026-12-23):** built and merged, off by default. No method passed all of H0's marks, and the owner chose the same day to go ahead with the two recordings already made and no new one. H1's rules were replaced, and H2, H3 and H4 were replaced by what is under "What was built". The owner has since used it at the desk: it works, and it is no longer a trial. The clock used to run on for 0.35 to 0.8 s after the hands landed. It now holds as soon as both wrists are back or the cube is down, and runs on if they leave again. On the two recordings it holds 0.04 s after the landing at the middle, 0.35 s at worst.
 
 ## Order and dependencies
 
@@ -219,7 +219,7 @@ The recordings were played into the app at normal speed in Edge, with the real c
 
 **Not tested:** the real webcam, inspection on film, typing or using the mouse with the cube in view, changed light, and a bumped camera. In the solves filmed with the keyboard the cube is never put down, so this timer cannot time them.
 
-### Before it stops being a trial
+### Checks still worth making
 
 - [ ] 50 real solves with the spacebar while the hands only write to a log. No false stop is allowed.
 - [ ] 10 real solves by hand, with every time within 34 ms of the video, and their move lists still made.

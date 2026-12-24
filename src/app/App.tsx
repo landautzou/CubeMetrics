@@ -7,7 +7,6 @@ import { exportCstimer, importCstimer, notYetIn } from "../formats/cstimer";
 import { cstimerFilename } from "../formats/filenames";
 import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
-import { Cube3D } from "../viz/Cube3D";
 import { Menu, Topbar } from "../viz/Topbar";
 import { StatsPanel } from "../viz/StatsPanel";
 import { SolveList } from "../viz/SolveList";
@@ -83,14 +82,19 @@ function useReview(
         if (opened) release = opened.release;
         setReview({ id, videoId, record, history, video: opened?.url ?? null, readings });
       },
-      () => live && notify("The solve's analysis could not be read."),
+      () => {
+        if (!live) return;
+        setReview({ id, videoId, record: null, history: [], video: null, readings: null });
+        notify("The solve's analysis could not be read.");
+      },
     );
     return () => {
       live = false;
       release();
     };
   }, [store, openVideo, id, videoId, notify, saved]);
-  return review && review.id === id && review.videoId === videoId ? review : null;
+  if (!review || review.id !== id) return null;
+  return review.videoId === videoId ? review : { ...review, video: null };
 }
 
 function useLatestAnalysis(store: SolveStore, id: number | undefined, saved: number): AnalysisRecord | null {
@@ -155,10 +159,14 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   }, [settings.zoom]);
 
   const scrambleRequest = useRef(0);
+  const upcoming = useRef<Promise<string> | null>(null);
   const fetchScramble = useCallback(() => {
     const request = ++scrambleRequest.current;
-    void deps.nextScramble().then((next) => {
+    const wanted = upcoming.current ?? deps.nextScramble();
+    upcoming.current = null;
+    void wanted.then((next) => {
       if (request === scrambleRequest.current) setScramble(next);
+      upcoming.current ??= deps.nextScramble();
     });
   }, [deps]);
   const newScramble = useCallback(() => {
@@ -560,32 +568,26 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             onUnplayable={camera.unplayable}
           />
         )}
-        {analysis.live ? (
-          <Cube3D show={deps.showCube} setup={analysis.live.scramble} moves={analysis.live.moves} label="Live cube" />
-        ) : (
-          facelets && <CubeNet facelets={facelets} />
-        )}
+        {facelets && <CubeNet facelets={facelets} />}
       </div>
 
       <Notices notices={notices.shown} style={hide} onDismiss={notices.dismiss} />
       {dialog && <div className="cm-gray" data-testid="overlay" onClick={closeDialog} />}
-      {dialog?.type === "solve" && solves[dialog.index] && (dialog.step === undefined || review) && (
+      {dialog?.type === "solve" && solves[dialog.index] && review && (
         <SolvePopup
           number={dialog.index + 1}
           solve={solves[dialog.index]!}
           video={video.popup(solves[dialog.index]!, dialog.index + 1, () => setDialog(null))}
-          review={
-            review && {
-              ...review,
-              algorithms: analysis.algorithms,
-              showReplay: deps.showReplay,
-              tps: settings.betterTps,
-              onTps: (betterTps) => setSettings((s) => ({ ...s, betterTps })),
-              onReadings: review.readings
-                ? () => deps.download(`cubemetrics_solve${dialog.index + 1}_readings.json`, review.readings!)
-                : null,
-            }
-          }
+          review={{
+            ...review,
+            algorithms: analysis.algorithms,
+            showReplay: deps.showReplay,
+            tps: settings.betterTps,
+            onTps: (betterTps) => setSettings((s) => ({ ...s, betterTps })),
+            onReadings: review.readings
+              ? () => deps.download(`cubemetrics_solve${dialog.index + 1}_readings.json`, review.readings!)
+              : null,
+          }}
           format={format}
           {...(dialog.step === undefined ? {} : { opensOn: dialog.step })}
           onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}

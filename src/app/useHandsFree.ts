@@ -22,7 +22,7 @@ function follow(places: Places) {
   return {
     area: wrists.area,
     hands,
-    see: (at: number, picture: Patch) => hands.see({ type: "wrists", at, ...wrists.see(at, picture) }),
+    see: (at: number, picture: Patch) => hands.see({ type: "wrists", at, ...wrists.see(at, picture, hands.solving()) }),
   };
 }
 

@@ -54,7 +54,7 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
         kind: "check",
         key: "clearScreen",
         label: "Clear the screen while timing",
-        help: "Only the time stays, from the moment you hold to start until you stop. Turn it off to watch the live cube.",
+        help: "Only the time stays, from the moment you hold to start until you stop. Turn it off to keep the scramble and your times in view.",
       },
       { kind: "check", key: "useMilli", label: "Use milliseconds", help: "Show three decimals everywhere." },
       {
@@ -153,7 +153,7 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
       {
         kind: "check",
         key: "handsFree",
-        label: "Hands-free timer (trial)",
+        label: "Hands-free timer",
         help: "The camera starts and stops the timer. Show it once where your wrists rest: ☰ → Hands-free setup. Then put the scrambled cube down and rest both wrists for half a second. The green bars mean ready. Lift both hands to start; put the cube down and rest them again to stop. Escape undoes ready. The spacebar always works.",
       },
     ],

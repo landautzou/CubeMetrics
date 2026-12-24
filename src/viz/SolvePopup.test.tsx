@@ -84,16 +84,22 @@ function open(
 
 const tab = (name: string) => screen.getByRole("tab", { name });
 const button = (name: string) => screen.getByRole("button", { name });
+const openFields: typeof open = (...asked) => {
+  const opened = open(...asked);
+  fireEvent.click(tab("Solve"));
+  return opened;
+};
 
 describe("solve window pages", () => {
-  it("opens on the time and the fields, and shows the analysis on its own page", () => {
+  it("opens on the analysis, its first tab, and shows the time and the fields on the second", () => {
     open(review(record));
-    expect(tab("Solve")).toHaveAttribute("aria-selected", "true");
-    expect(screen.getByTestId("popup-time")).toHaveTextContent("9.00");
-    expect(screen.queryByRole("region", { name: "Picked step" })).toBeNull();
-    fireEvent.click(tab("Analysis"));
+    expect(screen.getAllByRole("tab").map((each) => each.textContent)).toEqual(["Analysis", "Solve"]);
+    expect(tab("Analysis")).toHaveAttribute("aria-selected", "true");
     expect(screen.getByRole("region", { name: "Picked step" })).toBeInTheDocument();
     expect(screen.queryByTestId("popup-time")).toBeNull();
+    fireEvent.click(tab("Solve"));
+    expect(screen.getByTestId("popup-time")).toHaveTextContent("9.00");
+    expect(screen.queryByRole("region", { name: "Picked step" })).toBeNull();
   });
 
   it("opens on the analysis of the step it was asked for", () => {
@@ -145,7 +151,7 @@ describe("the buttons along the bottom", () => {
 
 describe("solve window fields", () => {
   it("lists the whole reconstruction under the scramble, held as at the start", () => {
-    open(review(record));
+    openFields(review(record));
     expect(screen.getByRole("textbox", { name: "Reconstruction" })).toHaveValue("x2 R U' y M2");
   });
 
@@ -155,7 +161,7 @@ describe("solve window fields", () => {
   });
 
   it.each(["Scramble", "Reconstruction"])("selects all of the %s box when it is clicked", (name) => {
-    open(review(record));
+    openFields(review(record));
     const box = screen.getByRole<HTMLTextAreaElement>("textbox", { name });
     fireEvent.click(box);
     expect([box.selectionStart, box.selectionEnd]).toEqual([0, box.value.length]);
@@ -165,7 +171,7 @@ describe("solve window fields", () => {
 
 describe("solve window video", () => {
   it("shows the video on the analysis page, and hides it again from there", () => {
-    const { container } = open(review(record, "blob:solve"), { video: saved() });
+    const { container } = openFields(review(record, "blob:solve"), { video: saved() });
     expect(screen.getByText("Video (13.2 kB)")).toBeInTheDocument();
     fireEvent.click(button("Show"));
     expect(tab("Analysis")).toHaveAttribute("aria-selected", "true");
@@ -176,7 +182,7 @@ describe("solve window video", () => {
 
   it("downloads and deletes the video, and cannot show one that has not loaded", () => {
     const [onDownload, onDelete] = [vi.fn<() => void>(), vi.fn<() => void>()];
-    open(review(record), { video: saved({ onDownload, onDelete }) });
+    openFields(review(record), { video: saved({ onDownload, onDelete }) });
     expect(button("Show")).toBeDisabled();
     fireEvent.click(button("Download"));
     expect(onDownload).toHaveBeenCalledOnce();

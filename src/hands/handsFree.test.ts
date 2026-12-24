@@ -80,9 +80,9 @@ describe("a desk recording", () => {
   it("times a real solve within two frames of the hands seen by eye", () => {
     const { solve } = desk.find((d) => d.name === "a solve")!;
     const said = replay(desk.find((d) => d.name === "a solve")!);
-    expect(said.map((s) => s.did)).toEqual(["ready", "lifted", "started", "stopped"]);
+    expect(said.map((s) => s.did)).toEqual(["ready", "lifted", "started", "landing", "stopped"]);
     expect(Math.abs(said[2]!.at - solve![0]!)).toBeLessThan(34);
-    expect(Math.abs(said[3]!.at - solve![1]!)).toBeLessThan(34);
+    expect(Math.abs(said[4]!.at - solve![1]!)).toBeLessThan(34);
   });
 
   it.each(desk.filter((d) => d.solve === null).map((d) => [d.name, d] as const))(
@@ -213,6 +213,38 @@ describe("starting", () => {
 
 describe("stopping", () => {
   const solving = () => readied().during(300, "still", NONE).during(5_000, "turning");
+  const hint = (near: boolean) => ({ resting: false, since: 1_000, near });
+
+  it("holds the clock within a tenth of a second of the wrists landing, long before the stop is sure", () => {
+    const { hands } = solving();
+    const said: HandsSignal[] = [];
+    for (let at = 6_400; at < 6_600; at += FRAME)
+      said.push(...hands.see({ type: "wrists", at, left: hint(true), right: hint(true) }));
+    expect(said).toEqual([{ did: "landing", at: expect.closeTo(6_440, -2) }]);
+  });
+
+  it("lets the clock run on when the wrists leave again, and after a second when the cube never came down", () => {
+    const { hands } = solving();
+    const from = (start: number, ms: number, near: boolean) => {
+      const said: string[] = [];
+      for (let at = start; at < start + ms; at += FRAME)
+        said.push(...hands.see({ type: "wrists", at, left: hint(near), right: hint(near) }).map((s) => s.did));
+      return said;
+    };
+    expect(from(6_400, 200, true)).toEqual(["landing"]);
+    expect(from(6_600, 200, false)).toEqual(["resumed"]);
+    expect(from(6_800, 3_000, true)).toEqual(["landing", "resumed"]);
+    expect(from(9_800, 200, false)).toEqual([]);
+    expect(from(10_000, 200, true)).toEqual(["landing"]);
+  });
+
+  it("holds the clock for one wrist or none only once the cube is down", () => {
+    const { hands } = solving();
+    for (let at = 6_400; at < 7_000; at += FRAME)
+      expect(hands.see({ type: "wrists", at, left: hint(true), right: hint(false) })).toEqual([]);
+    const { said } = solving().during(400, "solved");
+    expect(said.at(-1)).toEqual({ did: "landing", at: expect.closeTo(6_300 + 64, -2) });
+  });
 
   it("is when both wrists touch, once the cube is down", () => {
     const { said } = solving().during(60, "still").during(500, "still", BOTH);
@@ -228,7 +260,7 @@ describe("stopping", () => {
     const paused = solving().during(3_000, "held still").during(500, "turning");
     expect(paused.did()).toEqual(["ready", "lifted", "started"]);
     paused.during(3_000, "still", BOTH);
-    expect(paused.did()).toEqual(["ready", "lifted", "started", "stopped"]);
+    expect(paused.did()).toEqual(["ready", "lifted", "started", "landing", "stopped"]);
     expect(paused.during(200, "still", NONE).during(700, "still", BOTH).did().at(-1)).toBe("ready");
   });
 });

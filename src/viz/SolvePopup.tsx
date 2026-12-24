@@ -115,7 +115,7 @@ function BigTime({ text }: { text: string }) {
   );
 }
 
-const PAGES = { solve: "Solve", analysis: "Analysis" } as const;
+const PAGES = { analysis: "Analysis", solve: "Solve" } as const;
 type Page = keyof typeof PAGES;
 
 export function SolvePopup(props: {
@@ -135,11 +135,11 @@ export function SolvePopup(props: {
   onClose: () => void;
 }) {
   const { solve, format, review } = props;
-  const [asked, setAsked] = useState<Page>(props.opensOn === undefined ? "solve" : "analysis");
-  const [videoShown, setVideoShown] = useState(false);
   const record = review?.record ?? null;
   const analysed =
     review !== null && ((record?.steps.length ?? 0) > 0 || review.video !== null || record?.outcome === "failed");
+  const [asked, setAsked] = useState<Page>(analysed ? "analysis" : "solve");
+  const [videoShown, setVideoShown] = useState(false);
   const page: Page = analysed ? asked : "solve";
   return (
     <div

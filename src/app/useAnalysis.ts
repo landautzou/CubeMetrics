@@ -116,14 +116,12 @@ export function useAnalysis(options: {
   const [models, setModels] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [timingWanted, setTimingWanted] = useState(false);
-  const [live, setLive] = useState<{ scramble: string; moves: string[] } | null>(null);
   const [saved, setSaved] = useState(0);
   const [check, setCheck] = useState<Finding[] | "looking" | null>(null);
   const probe = useRef<Probe | null>(null);
   const lookAt = useRef<((frame: VideoFrame, at: number) => void) | null>(null);
   const startCheck = useRef<(() => void) | null>(null);
   const sightOnly = useRef<((frame: VideoFrame, at: number) => boolean) | null>(null);
-  const armed = useRef("");
   const kitRef = useRef(kit);
   const timingRef = useRef(timingWanted);
   const notifyRef = useRef(notify);
@@ -187,8 +185,6 @@ export function useAnalysis(options: {
         const status = state.now.status;
         if ((status === "done" || status === "failed") && was !== status) setSaved((n) => n + 1);
         was = status;
-        if (status === "reading") setLive((was) => was ?? { scramble: armed.current, moves: [] });
-        else if (status !== "finishing") setLive(null);
       },
     });
     session.current = current;
@@ -286,11 +282,7 @@ export function useAnalysis(options: {
     );
     search.listen(
       (message) => {
-        const status = current.state.now.status;
-        if (message.type === "cube") {
-          if (status === "reading" || status === "finishing")
-            setLive((was) => was && { scramble: was.scramble, moves: message.moves });
-        } else if (message.type === "ending") current.judged(message.ending);
+        if (message.type === "ending") current.judged(message.ending);
         else
           current.analysed(
             message.type === "analysed" ? message.result : { ok: false, reason: message.reason, clip: null },
@@ -311,7 +303,6 @@ export function useAnalysis(options: {
       .catch((error: unknown) => live && current.broken(reason(error)));
     return () => {
       live = false;
-      setLive(null);
       reader.stop();
       search.stop();
       if (session.current === current) session.current = null;
@@ -377,7 +368,6 @@ export function useAnalysis(options: {
       if (!recording) return;
       if (probe.current)
         return notifyRef.current("Solve analysis: the camera check is still running, so this solve is not analysed.");
-      armed.current = from ?? "";
       beforeStart.current = [];
       session.current?.arm(from);
     },
@@ -399,7 +389,6 @@ export function useAnalysis(options: {
   );
 
   return {
-    live,
     saved,
     scrambleNote: scrambleCheck.note,
     startedFrom,

@@ -182,7 +182,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 
 ### Settings: global tab
 
-100. As a cuber, I want "Clear the screen while timing" (default on), so that I can turn it off to watch the live cube.
+100. As a cuber, I want "Clear the screen while timing" (default on), so that I can turn it off to keep the scramble and my times in view.
 101. As a cuber, I want "Use milliseconds" (default off) to show three decimals everywhere, so that I can see full precision.
 102. As a cuber, I want "Time format" with hh:mm:ss.XX(X), mm:ss.XX(X) and ss.XX(X) (default hh:mm:ss.XX(X)).
 103. As a cuber, I want "show average label" (default on) to show or hide the ao5/ao12 lines under the timer.
