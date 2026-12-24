@@ -15,19 +15,19 @@ const solvedWithin = (state: string, turns: number): boolean =>
 
 describe("the shortest cross", () => {
   it("solves every cross in eight turns or fewer", () => {
-    for (const scramble of scrambles(300)) {
+    const failed = scrambles(300).filter((scramble) => {
       const state = scrambleToFacelets(scramble);
       const moves = shortestCross(state);
-      expect(crossIsDone(applyMoves(state, moves)), scramble).toBe(true);
-      expect(moves.length).toBeLessThanOrEqual(8);
-    }
+      return !crossIsDone(applyMoves(state, moves)) || moves.length > 8;
+    });
+    expect(failed).toEqual([]);
   });
 
   it("is never longer than needed", () => {
     for (const moves of ["", "R", "R F2", "F' D R2", "L D2 B' R"]) {
       const state = applyMoves(scrambleToFacelets(""), parseMoves(moves));
       const found = shortestCross(state).length;
-      if (found > 0) expect(solvedWithin(state, found - 1), moves).toBe(false);
+      expect(found > 0 && solvedWithin(state, found - 1)).toBe(false);
       expect(found).toBeLessThanOrEqual(parseMoves(moves).length);
     }
   });
