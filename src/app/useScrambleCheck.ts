@@ -70,7 +70,7 @@ export function useScrambleCheck(options: { platform: AnalysisPlatform | null; s
   }, []);
   const arm = useCallback((): string | null => {
     const now = latest.current;
-    made.current = now?.kind === "wrong" && now.slip.sure ? now.slip.made.join(" ") : null;
+    made.current = now?.kind === "wrong" ? now.slip.made.join(" ") : null;
     setArmed(true);
     return made.current;
   }, []);

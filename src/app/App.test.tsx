@@ -5,7 +5,7 @@ import type { AnalysisPlatform, Platform, Recording } from "../platform/browser"
 import type { FromSearch, ToSearch } from "../analysis/protocol";
 import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromReader } from "../reading/protocol";
-import type { ScrambleState, Slip } from "../tracking/follow";
+import type { ScrambleState } from "../tracking/follow";
 import { CAMERA } from "../tracking/naming";
 import { unpackClip } from "../tracking/readings";
 import solve2at60 from "../fixtures/readings/solve-2-60.json";
@@ -1128,7 +1128,7 @@ describe("camera panel", () => {
       scramble,
       state: {
         kind: "wrong",
-        slip: { number: 2, expected: "U", did: "U'", fix: ["U2"], next: 2, sure: true, made: ["R", "U'"] },
+        slip: { number: 2, expected: "U", did: "U'", fix: ["U2"], next: 2, made: ["R", "U'"] },
       },
     });
     const frameOf = () => ({ close: vi.fn<() => void>() }) as unknown as VideoFrame;
@@ -1207,18 +1207,8 @@ describe("camera panel", () => {
       expect(alert()).toBeNull();
     });
 
-    const UNSURE_SLIP: Slip = {
-      number: 2,
-      expected: "U",
-      did: "U'",
-      fix: ["U2"],
-      next: 2,
-      sure: false,
-      made: ["R", "U'"],
-    };
     it.each<[string, ScrambleState[], boolean]>([
       ["the camera lost track of a wrong scramble", [{ kind: "lost" }], true],
-      ["the camera is not sure what was made", [{ kind: "wrong", slip: UNSURE_SLIP }], true],
       ["only part of the scramble was seen", [{ kind: "following", done: 3, total: 4 }, { kind: "unsure" }], true],
       ["none of the scramble was seen", [{ kind: "following", done: 0, total: 4 }], false],
       ["the scramble was right", [{ kind: "following", done: 4, total: 4 }], false],

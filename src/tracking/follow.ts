@@ -12,7 +12,6 @@ export interface Slip {
   fix: Move[];
   next: number;
   made: Move[];
-  sure: boolean;
 }
 
 export type ScrambleState =
@@ -60,7 +59,11 @@ const IN_VIEW = 1;
 const BACK_FOR = 500;
 const BACK_FLOOR = 6;
 const SURELY_BEGUN = 3;
-const SURE_FIT = 6;
+const SETTLED_FOR = 250;
+const WRONG_FLOOR = 5;
+const CLEAR_AHEAD = 15;
+const FOUND_FLOOR = 7;
+const FOUND_FOR = 1000;
 
 const written = ({ face, quarters }: Turn) => `${face}${SUFFIX[quarters]}` as Move;
 const turnOf = (move: string): Turn => ({
@@ -184,7 +187,6 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
   scores[0] = 0;
   let best = 0;
   let bestSince = 0;
-  let peak = 0;
   let farSince: number | null = null;
   let fits: Fit[] = [];
   let state: ScrambleState = { kind: "unsure" };
@@ -206,7 +208,6 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
       fix: tidied(ahead ? [...back, target] : back),
       next: at + (ahead ? 1 : 0),
       made: tidied([...turns.slice(0, at), ...wrongly]),
-      sure: peak >= SURE_FIT,
     };
   };
 
@@ -264,10 +265,7 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
       onTrackTotal = Math.max(onTrackTotal, total);
     }
     [scores, next] = [next, scores];
-    if (top !== best) {
-      bestSince = reading.at;
-      peak = 0;
-    }
+    if (top !== best) bestSince = reading.at;
     best = top;
     const node = nodes[best]!;
 
@@ -275,7 +273,6 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
     fits = fits.filter((f) => f.at > reading.at - FIT_OVER);
     fits.push({ at: reading.at, score: seen, lead: seen - (node.onTrack ? offTrack : onTrack), weight });
     const fit = mean(fits, (f) => f.score);
-    peak = Math.max(peak, fit);
     const lead = scores[best]! - onTrackTotal;
     farSince = !node.onTrack && lead >= FAR_AHEAD ? (farSince ?? reading.at) : null;
     const farAhead = farSince !== null && reading.at - farSince >= FAR_AHEAD_FOR;
@@ -285,13 +282,20 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
     lastAt = reading.at;
     if (fit >= LOST_FLOOR) astray = 0;
     else if (inView) astray += passed;
-    const sure = reading.at - bestSince >= FIT_OVER && mean(fits, (f) => f.lead) >= HELD_AHEAD;
+    const settled = reading.at - bestSince >= SETTLED_FOR;
+    const sure = settled && fit >= BACK_FLOOR && mean(fits, (f) => f.lead) >= HELD_AHEAD;
     if (node.onTrack && fit >= FOLLOW_FLOOR && (sure || node.done >= SURELY_BEGUN)) begun = true;
     if (slipped && !node.onTrack && astray >= LOST_AFTER) state = { kind: "lost" };
     else if (fit < FOLLOW_FLOOR) state = { kind: "unsure" };
     else if (begun && (farAhead || held)) {
-      state = { kind: "wrong", slip: slipOf(node) };
-      slipped = node;
+      const heldFor = reading.at - bestSince;
+      const known = slipped === null || node === slipped || heldFor >= HELD_FOR;
+      const clear = known || scores[best]! - scores[slipped!.id]! >= CLEAR_AHEAD;
+      const found = state.kind !== "lost" || (fit >= FOUND_FLOOR && heldFor >= FOUND_FOR);
+      if (settled && fit >= WRONG_FLOOR && clear && found) {
+        state = { kind: "wrong", slip: slipOf(node) };
+        slipped = node;
+      }
     } else if (node.onTrack && (node.done >= furthest || (fit >= BACK_FLOOR && reading.at - bestSince >= BACK_FOR))) {
       state = { kind: "following", done: node.done, total: turns.length };
       furthest = node.done;

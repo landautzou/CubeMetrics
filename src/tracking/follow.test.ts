@@ -60,7 +60,7 @@ describe("followScramble", () => {
       { number: 11, expected: null, did: "R", fix: ["R'"], next: 10, made: `${SCRAMBLE} R` },
     ],
   ])("names a move %s, with only the top and back in view, and the moves that fix it", (_, made, slip) => {
-    expect(follow(made).last).toEqual({ kind: "wrong", slip: { ...slip, sure: true, made: slip.made.split(" ") } });
+    expect(follow(made).last).toEqual({ kind: "wrong", slip: { ...slip, made: slip.made.split(" ") } });
   });
 
   it("lists every move back however late the slip is noticed", () => {
