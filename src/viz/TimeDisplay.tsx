@@ -3,7 +3,7 @@ import type { Settings } from "../settings/settings";
 
 const LONG_TIME = 7;
 
-type Average = { kind: "ao5" | "ao12"; text: string };
+type Average = { kind: "ao5" | "ao12"; time: string };
 
 export function TimeText({ text, small }: { text: string; small: boolean }) {
   if (text.includes("DNF"))
@@ -89,7 +89,10 @@ export function TimeDisplay(props: {
           <div className="cm-avg" style={props.averagesStyle}>
             {props.averages.map((a) => (
               <span key={a.kind} className="cm-click" onClick={() => props.onAverage(a.kind)}>
-                <TimeText text={a.text} small={false} />
+                <span className="cm-avg-name">{a.kind}:</span>{" "}
+                <span className="cm-avg-time">
+                  <TimeText text={a.time} small={false} />
+                </span>
               </span>
             ))}
           </div>
