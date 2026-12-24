@@ -1,6 +1,9 @@
 import type { FromSearch, ToSearch } from "../analysis/protocol";
 import type { FromReader, ToReader } from "../reading/protocol";
 import type { SitePart } from "../analysis/kit";
+import type { Zone } from "../hands/places";
+import type { Patch } from "../hands/wrists";
+import { smallPicture } from "./smallPicture";
 
 export type KitFile = "reader" | "detector" | "algorithms" | "habits" | "timing";
 
@@ -29,6 +32,7 @@ export interface AnalysisPlatform {
   startReader: () => WorkerLink<ToReader, FromReader>;
   startSearch: () => WorkerLink<ToSearch, FromSearch>;
   watchFrames: (stream: MediaStream, seen: (frame: VideoFrame, at: number, arrivedAt: number) => void) => () => void;
+  smallPicture?: (frame: VideoFrame, area: Zone) => Promise<Patch | null>;
 }
 
 interface TrackProcessor {
@@ -125,5 +129,6 @@ export function browserAnalysis(): AnalysisPlatform {
     startReader: () => link(new Worker(new URL("../reading/worker.ts", import.meta.url), { type: "module" })),
     startSearch: () => link(new Worker(new URL("../analysis/searchWorker.ts", import.meta.url), { type: "module" })),
     watchFrames,
+    smallPicture,
   };
 }

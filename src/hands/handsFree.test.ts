@@ -1,0 +1,215 @@
+import desk from "../fixtures/hands/desk.json";
+import { createHandsFree, type HandsSignal } from "./handsFree";
+import type { Wrist } from "./wrists";
+
+const FRAME = 1000 / 60;
+const REST_Y = 600;
+
+type CubeNow = "still" | "sliding" | "turning" | "held still" | "carried" | "unseen" | "solved";
+
+function scene() {
+  const hands = createHandsFree();
+  const said: HandsSignal[] = [];
+  let left: Wrist = { resting: false, since: 0 };
+  let right: Wrist = { resting: false, since: 0 };
+  let at = 0;
+  let frame = 0;
+  let y = REST_Y;
+  const place = (wrist: Wrist, resting: boolean | undefined) =>
+    resting === undefined || resting === wrist.resting ? wrist : { resting, since: at };
+  const cubeNow = (now: CubeNow) => {
+    frame++;
+    const wobble = frame % 2 ? 25 : 0;
+    if (now === "still" || now === "solved") y = REST_Y;
+    if (now === "sliding") y = REST_Y + wobble;
+    if (now === "carried") y = 420 + 3 * (frame % 20);
+    if (now === "turning") y = 380 + wobble;
+    if (now === "held still") y = 380;
+    return {
+      at,
+      cube: now === "unseen" ? null : { x: 700, y },
+      turning: now === "turning" ? 0.95 : 0.1,
+      plain: now === "solved" ? 1 : 0.4,
+    };
+  };
+  const self = {
+    said,
+    hands,
+    during(ms: number, cube: CubeNow, wrists: { left?: boolean; right?: boolean } = {}) {
+      left = place(left, wrists.left);
+      right = place(right, wrists.right);
+      for (const until = at + ms; at < until; at += FRAME) {
+        said.push(...hands.see({ type: "wrists", at, left, right }));
+        said.push(...hands.see({ type: "cube", ...cubeNow(cube) }));
+      }
+      return self;
+    },
+    escape() {
+      said.push(...hands.see({ type: "release" }));
+      return self;
+    },
+    did: () => said.map((s) => s.did),
+  };
+  return self;
+}
+
+const BOTH = { left: true, right: true };
+const NONE = { left: false, right: false };
+const readied = () => scene().during(300, "still").during(700, "still", BOTH);
+
+function replay({ wrists, cube }: (typeof desk)[number]): HandsSignal[] {
+  const hands = createHandsFree();
+  let changes = 0;
+  let left: Wrist = { resting: false, since: -1e6 };
+  let right = left;
+  return cube.flatMap(([at, x, y, turning, plain]) => {
+    while (changes < wrists.length && wrists[changes]![0]! <= at!) {
+      const [, l, ls, r, rs] = wrists[changes++]!;
+      left = { resting: l === 1, since: ls! };
+      right = { resting: r === 1, since: rs! };
+    }
+    const place = x === null || y === null ? null : { x: x!, y: y! };
+    return [
+      ...hands.see({ type: "wrists", at: at!, left, right }),
+      ...hands.see({ type: "cube", at: at!, cube: place, turning: turning!, plain: plain ?? null }),
+    ];
+  });
+}
+
+describe("a desk recording", () => {
+  it("times a real solve within two frames of the hands seen by eye", () => {
+    const { solve } = desk.find((d) => d.name === "a solve")!;
+    const said = replay(desk.find((d) => d.name === "a solve")!);
+    expect(said.map((s) => s.did)).toEqual(["ready", "lifted", "started", "stopped"]);
+    expect(Math.abs(said[2]!.at - solve![0]!)).toBeLessThan(34);
+    expect(Math.abs(said[3]!.at - solve![1]!)).toBeLessThan(34);
+  });
+
+  it.each(desk.filter((d) => d.solve === null).map((d) => [d.name, d] as const))(
+    "starts nothing from %s",
+    (_, clip) => {
+      const did = replay(clip).map((s) => s.did);
+      expect(did).toContain("ready");
+      expect(did).not.toContain("started");
+    },
+  );
+});
+
+describe("getting ready", () => {
+  it("takes both wrists and the cube still for half a second", () => {
+    expect(scene().during(300, "still").during(480, "still", BOTH).did()).toEqual([]);
+    const { said } = readied();
+    expect(said).toEqual([{ did: "ready", at: expect.closeTo(800, -2) }]);
+  });
+
+  it("never comes from one wrist, from a solved cube, or from a cube that is moving, held in the air or out of view", () => {
+    expect(scene().during(2_000, "still", { left: true }).did()).toEqual([]);
+    for (const cube of ["solved", "sliding", "turning", "unseen"] as const)
+      expect(scene().during(2_000, cube, BOTH).did()).toEqual([]);
+    expect(scene().during(2_000, "held still").did()).toEqual([]);
+  });
+
+  it("starts its half second again when the cube moves or a wrist leaves", () => {
+    const moved = scene().during(400, "still", BOTH).during(100, "sliding");
+    expect(moved.during(400, "still").did()).toEqual([]);
+    expect(moved.during(400, "still").did()).toEqual(["ready"]);
+    const left = scene().during(400, "still", BOTH).during(50, "still", { left: false }).during(400, "still", BOTH);
+    expect(left.did()).toEqual([]);
+    expect(left.during(200, "still").did()).toEqual(["ready"]);
+  });
+
+  it("still counts a half second that the slower cube reader only confirms after the lift", () => {
+    const hands = createHandsFree();
+    const at = (ms: number) => ({ type: "cube", at: ms, cube: { x: 700, y: REST_Y }, turning: 0, plain: 0.4 }) as const;
+    const rest: Wrist = { resting: true, since: 0 };
+    const away: Wrist = { resting: false, since: 600 };
+    hands.see({ type: "wrists", at: 100, left: rest, right: rest });
+    hands.see({ type: "wrists", at: 620, left: away, right: away });
+    expect(hands.needsCube()).toBe(true);
+    const said = Array.from({ length: 40 }, (_, i) => hands.see(at(i * FRAME))).flat();
+    expect(said).toEqual([
+      { did: "ready", at: 500 },
+      { did: "lifted", at: 600 },
+    ]);
+  });
+});
+
+describe("losing ready", () => {
+  it("happens at once when the cube moves under still wrists, and no clock follows", () => {
+    expect(readied().during(60, "sliding").did()).toEqual(["ready", "unready"]);
+    expect(readied().during(60, "sliding").during(3_000, "turning", NONE).did()).toEqual(["ready", "unready"]);
+  });
+
+  it("happens at once when the cube is out of view for longer than 100 ms, but not for a shorter flicker", () => {
+    expect(readied().during(60, "unseen").during(300, "still").did()).toEqual(["ready"]);
+    expect(readied().during(140, "unseen").did()).toEqual(["ready", "unready"]);
+  });
+
+  it("happens when the cube's pictures stop coming", () => {
+    const { hands } = readied();
+    const rest: Wrist = { resting: true, since: 300 };
+    expect(hands.see({ type: "wrists", at: 2_500, left: rest, right: rest })).toEqual([{ did: "unready", at: 2_500 }]);
+  });
+
+  it("by Escape lasts until the wrists have left and come back", () => {
+    const undone = readied().escape().during(3_000, "still");
+    expect(undone.did()).toEqual(["ready"]);
+    expect(undone.during(200, "still", { left: false }).during(1_000, "still", BOTH).did()).toEqual(["ready"]);
+    expect(undone.during(200, "still", NONE).during(1_000, "still", BOTH).did()).toEqual(["ready", "ready"]);
+  });
+});
+
+describe("starting", () => {
+  it("waits for the lift, the pick-up and the first turns, then counts from the lift", () => {
+    const { said, during } = readied().during(300, "still", NONE);
+    during(100, "carried");
+    expect(said.map((s) => s.did)).toEqual(["ready", "lifted"]);
+    during(400, "turning");
+    expect(said.at(-1)).toEqual({ did: "started", at: said.at(-2)!.at });
+  });
+
+  it("comes from nothing else: one wrist, a lift without the cube, or a cube moved and put down", () => {
+    const one = readied().during(300, "still", { left: false }).during(3_000, "turning");
+    expect(one.did()).not.toContain("started");
+    const cubeStays = readied().during(1_500, "still", NONE);
+    expect(cubeStays.did()).toEqual(["ready", "lifted", "unready"]);
+    const moved = readied().during(300, "still", NONE).during(900, "carried").during(400, "still");
+    expect(moved.did()).toEqual(["ready", "lifted", "unready"]);
+  });
+});
+
+describe("stopping", () => {
+  const solving = () => readied().during(300, "still", NONE).during(5_000, "turning");
+
+  it("is when both wrists touch, once the cube is down", () => {
+    const { said } = solving().during(60, "still").during(500, "still", BOTH);
+    expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_360, -2), from: "wrists" });
+  });
+
+  it("is worked out from the cube when the wrists are not seen landing", () => {
+    const { said } = solving().during(1_200, "solved");
+    expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_300 + 64, -2), from: "cube" });
+  });
+
+  it("does not come from a pause with the cube in the air, and a stop needs the wrists to leave before the next ready", () => {
+    const paused = solving().during(3_000, "held still").during(500, "turning");
+    expect(paused.did()).toEqual(["ready", "lifted", "started"]);
+    paused.during(3_000, "still", BOTH);
+    expect(paused.did()).toEqual(["ready", "lifted", "started", "stopped"]);
+    expect(paused.during(200, "still", NONE).during(700, "still", BOTH).did().at(-1)).toBe("ready");
+  });
+});
+
+it("is not ready while the cube is inspected in the air, and is again once it is back and both wrists rest", () => {
+  const inspecting = readied().during(300, "still", NONE).during(500, "carried").during(400, "turning").escape();
+  const before = inspecting.said.length;
+  inspecting.during(2_000, "held still").during(1_000, "carried").during(1_000, "still");
+  expect(inspecting.said).toHaveLength(before);
+  expect(inspecting.during(700, "still", BOTH).did().slice(before)).toEqual(["ready"]);
+});
+
+it("asks for the cube only from the moment both wrists rest", () => {
+  const idle = scene().during(1_000, "still", { left: true });
+  expect(idle.hands.needsCube()).toBe(false);
+  expect(idle.during(20, "still", BOTH).hands.needsCube()).toBe(true);
+});

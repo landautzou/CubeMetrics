@@ -195,3 +195,67 @@ describe("recorded times", () => {
     expect(effects).toEqual([{ type: "finish", ms: 10_346, penalty: "OK", inspectionMs: null }]);
   });
 });
+
+describe("hands on camera", () => {
+  const hands = (did: Extract<TimerEvent, { type: "hands" }>["did"], at: number): TimerEvent => ({
+    type: "hands",
+    at,
+    did,
+  });
+
+  it("is ready with no further hold, and times from the lift to the landing", () => {
+    expect(show(run([hands("ready", 1_000)], false).state, 1_000)).toEqual({ text: "0.00", cue: "ready" });
+    const { state, effects } = run(
+      [hands("ready", 1_000), hands("lifted", 2_000), hands("started", 2_000), hands("stopped", 14_340)],
+      false,
+    );
+    expect(effects).toEqual([{ type: "finish", ms: 12_340, penalty: "OK", inspectionMs: null }]);
+    expect(state.phase).toBe("idle");
+  });
+
+  it("drops the cue at the lift and shows no running clock until the start is confirmed, then one counted from the lift", () => {
+    const lifted = run([hands("ready", 1_000), hands("lifted", 2_000)], false).state;
+    expect(show(lifted, 2_400)).toEqual({ text: "0.00", cue: "none" });
+    expect(show(run([hands("started", 2_000)], false, lifted).state, 2_700)).toEqual({ text: "0.7", cue: "none" });
+    expect(run([hands("unready", 2_500)], false, lifted)).toEqual({ state: initialTimer, effects: [] });
+  });
+
+  it("lets space take over a ready timer at once, with its own hold and its own times", () => {
+    const { effects } = run(
+      [hands("ready", 1_000), down(1_500), hands("lifted", 1_600), hands("started", 1_600), up(1_900), down(5_000)],
+      false,
+    );
+    expect(effects).toEqual([{ type: "finish", ms: 3_100, penalty: "OK", inspectionMs: null }]);
+    expect(run([hands("ready", 1_000), up(1_100)], false).state.phase).toBe("holding");
+  });
+
+  it("never stops a solve that space started, and lets any stop key end one the hands started", () => {
+    expect(run([down(0), up(300), hands("stopped", 5_000)], false).state.phase).toBe("solving");
+    const running = run([hands("ready", 0), hands("lifted", 1_000), hands("started", 1_000)], false).state;
+    expect(run([down(9_000)], false, running).effects).toMatchObject([{ type: "finish", ms: 8_000 }]);
+  });
+
+  it("starts inspection as a press of space would, and counts on through ready, a lift that starts nothing, and Escape", () => {
+    const inspecting = run([hands("ready", 0), hands("lifted", 1_000), hands("started", 1_000)], true).state;
+    expect(show(inspecting, 4_000)).toEqual({ text: "12", cue: "none" });
+    expect(show(run([hands("ready", 500)], { inspection: "down" }).state, 3_500).text).toBe("12");
+
+    const ready = run([hands("ready", 5_000)], true, inspecting).state;
+    expect(show(ready, 6_000)).toEqual({ text: "10", cue: "ready" });
+    for (const undo of [[hands("unready", 6_000)], [hands("lifted", 6_000), hands("unready", 6_500)], [escape(6_000)]])
+      expect(run(undo, true, ready).state).toEqual(inspecting);
+    expect(run([escape(6_000), escape(6_100)], true, ready).state).toEqual(initialTimer);
+    expect(run([tick(9_100)], true, ready).effects).toEqual([{ type: "voice", seconds: 8 }]);
+
+    const late = run([hands("lifted", 16_500), hands("started", 16_500), hands("stopped", 26_500)], true, ready);
+    expect(late.effects).toEqual([{ type: "finish", ms: 10_000, penalty: "+2", inspectionMs: 15_500 }]);
+  });
+
+  it("starts nothing from a lift the timer was not ready for", () => {
+    expect(run([hands("started", 1_000), hands("stopped", 9_000)], false)).toEqual({
+      state: initialTimer,
+      effects: [],
+    });
+    expect(run([hands("ready", 0), escape(500), hands("started", 1_000)], false).state).toEqual(initialTimer);
+  });
+});

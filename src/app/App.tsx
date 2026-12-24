@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
 import { computeStats, findRound, personalBests, roundAt, type Measure, type Penalty } from "../stats/stats";
-import { view } from "../timer/timer";
+import { view, type TimerEvent } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
 import { exportCstimer } from "../formats/cstimer";
@@ -30,14 +30,18 @@ function startupNotices(library: Library, cameraOn: boolean): string[] {
   return [`Video can't be saved: ${library.store.videoProblem} Solves aren't recorded; timing works as usual.`];
 }
 import { useTimer } from "./useTimer";
-import { useGlobalKeys } from "./useGlobalKeys";
+import { typingInTextBox, useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
 import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
-import { useAnalysis } from "./useAnalysis";
+import { useAnalysis, type FrameWatcher } from "./useAnalysis";
+import { useHandsFree } from "./useHandsFree";
 import { penaltyFor } from "./endingPenalty";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
+import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
+
+const TEACH_HANDS = "Hands-free timer: show it where your wrists rest first. Open ☰, then Hands-free setup.";
 
 interface Review {
   id: number;
@@ -105,6 +109,7 @@ type Dialog =
   | { type: "stats"; measure: Measure; start: number }
   | { type: "option" }
   | { type: "analysis" }
+  | { type: "hands" }
   | null;
 
 export function App({ deps }: { deps: Platform }) {
@@ -176,13 +181,16 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     changeSolve,
     notify,
   });
+  const stream =
+    camera.capture.status === "accepted" && camera.capture.source.kind === "camera"
+      ? camera.capture.source.stream
+      : null;
+  const watcherRef = useRef<FrameWatcher | null>(null);
   const analysis = useAnalysis({
     analysis: deps.analysis,
     store,
-    stream:
-      camera.capture.status === "accepted" && camera.capture.source.kind === "camera"
-        ? camera.capture.source.stream
-        : null,
+    stream,
+    watcherRef,
     setupOpen: dialog?.type === "analysis",
     notify,
     onFault: (fault) => {
@@ -210,6 +218,26 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     [addSolve, finishFootage, stopAnalysis, newScramble, deps],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
+  const hands = useHandsFree({
+    watcherRef,
+    smallPicture: deps.analysis?.smallPicture,
+    storage: deps.storage,
+    stream: analysis.setup.canCheck ? stream : null,
+    on: settings.handsFree,
+    setupOpen: dialog?.type === "hands",
+    blocked: () => dialog !== null || menu || document.hidden || typingInTextBox(),
+    currentPhase,
+    dispatch,
+    notify,
+  });
+  const { release: releaseHands, stopLesson } = hands;
+  const byKey = useCallback(
+    (event: TimerEvent) => {
+      if (event.type !== "up" && (event.type !== "key" || currentPhase() === "solving")) releaseHands();
+      dispatch(event);
+    },
+    [dispatch, currentPhase, releaseHands],
+  );
   const { startFootage, cancelFootage, discardFootage } = video;
   const leftIdle = timer.phase !== "idle";
   useEffect(() => {
@@ -234,11 +262,16 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const cameraPanel = cameraView(camera.capture);
   const upload = useRef<HTMLInputElement>(null);
 
+  const closeDialog = () => {
+    stopLesson();
+    setDialog(null);
+  };
+
   useGlobalKeys({
     open: { dialog: dialog !== null, menu },
-    closeOverlay: () => (dialog ? setDialog(null) : setMenu(false)),
+    closeOverlay: () => (dialog ? closeDialog() : setMenu(false)),
     clearSearch: () => setSearch(null),
-    dispatch,
+    dispatch: byKey,
     currentPhase,
     now: deps.now,
   });
@@ -257,9 +290,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const claimTimer = useCallback(() => {
     const phase = currentPhase();
     if (phase === "solving") return false;
-    if (phase !== "idle") dispatch({ type: "escape", at: deps.now() });
+    if (phase !== "idle") byKey({ type: "escape", at: deps.now() });
+    if (currentPhase() !== "idle") byKey({ type: "escape", at: deps.now() });
     return true;
-  }, [dispatch, currentPhase, deps]);
+  }, [byKey, currentPhase, deps]);
   const openSolve = useCallback(
     (index: number, step?: number) => {
       if (claimTimer()) setDialog({ type: "solve", index, ...(step === undefined ? {} : { step }) });
@@ -342,6 +376,14 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             setMenu(false);
             setDialog({ type: "analysis" });
           }}
+          onHands={
+            settings.handsFree
+              ? () => {
+                  setMenu(false);
+                  setDialog({ type: "hands" });
+                }
+              : null
+          }
           onExport={() => {
             setMenu(false);
             exportAll();
@@ -449,7 +491,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       </div>
 
       <Notices notices={notices.shown} style={hide} onDismiss={notices.dismiss} />
-      {dialog && <div className="cm-gray" data-testid="overlay" onClick={() => setDialog(null)} />}
+      {dialog && <div className="cm-gray" data-testid="overlay" onClick={closeDialog} />}
       {dialog?.type === "solve" && solves[dialog.index] && (
         <SolvePopup
           number={dialog.index + 1}
@@ -490,11 +532,15 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         />
       )}
       {dialog?.type === "analysis" && <AnalysisSetup {...analysis.setup} onClose={() => setDialog(null)} />}
+      {dialog?.type === "hands" && <HandsSetup {...hands.setup} onClose={closeDialog} />}
       {dialog?.type === "option" && (
         <OptionDialog
           settings={settings}
           storage={video.storageInfo}
-          onChange={(patch) => setSettings((s) => ({ ...s, ...patch }))}
+          onChange={(patch) => {
+            setSettings((s) => ({ ...s, ...patch }));
+            if (patch.handsFree && !hands.taught) notify(TEACH_HANDS);
+          }}
           onReset={() => deps.confirm("Reset all settings to default?") && setSettings(DEFAULTS)}
           onExport={exportAll}
           onFullscreen={deps.toggleFullscreen}

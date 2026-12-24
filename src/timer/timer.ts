@@ -5,8 +5,8 @@ export type TimerState =
   | { phase: "idle" }
   | { phase: "arming" }
   | ({ phase: "inspecting" } & Inspection)
-  | { phase: "holding"; readyAt: number; inspection: Inspection | null }
-  | { phase: "solving"; startedAt: number; penalty: Penalty; inspectionMs: number | null };
+  | { phase: "holding"; readyAt: number; inspection: Inspection | null; hands?: "resting" | "lifted" }
+  | { phase: "solving"; startedAt: number; penalty: Penalty; inspectionMs: number | null; hands?: true };
 
 interface Inspection {
   inspectionAt: number;
@@ -14,7 +14,9 @@ interface Inspection {
 }
 
 export type TimerEvent =
-  { type: "down" | "up" | "tick" | "escape" | "blur"; at: number } | { type: "key"; at: number; letter: boolean };
+  | { type: "down" | "up" | "tick" | "escape" | "blur"; at: number }
+  | { type: "key"; at: number; letter: boolean }
+  | { type: "hands"; at: number; did: "ready" | "unready" | "lifted" | "started" | "stopped" };
 
 export type Effect =
   { type: "voice"; seconds: 8 | 12 } | { type: "finish"; ms: number; penalty: Penalty; inspectionMs: number | null };
@@ -51,22 +53,67 @@ function stops(event: TimerEvent, stopKey: TimerOptions["stopKey"]): boolean {
   return stopKey === "any" || (stopKey === "letters" && event.letter);
 }
 
-export function step(
+type Out = { state: TimerState; effects: Effect[] };
+type Holding = Extract<TimerState, { phase: "holding" }>;
+
+const letGo = ({ inspection }: Holding): Out => ({
+  state: inspection ? { phase: "inspecting", ...inspection } : initialTimer,
+  effects: [],
+});
+
+function begin({ inspection, hands }: Holding, at: number): Out {
+  const inspectionMs = inspection ? at - inspection.inspectionAt : null;
+  return {
+    state: {
+      phase: "solving",
+      startedAt: at,
+      penalty: inspectionMs === null ? "OK" : inspectionPenalty(inspectionMs),
+      inspectionMs,
+      ...(hands ? { hands: true } : {}),
+    },
+    effects: [],
+  };
+}
+
+function finish(state: Extract<TimerState, { phase: "solving" }>, at: number): Out {
+  const { startedAt, penalty, inspectionMs } = state;
+  return { state: initialTimer, effects: [{ type: "finish", ms: Math.round(at - startedAt), penalty, inspectionMs }] };
+}
+
+function handsStep(
   state: TimerState,
-  event: TimerEvent,
-  options: TimerOptions,
-): { state: TimerState; effects: Effect[] } {
+  { at, did }: Extract<TimerEvent, { type: "hands" }>,
+  inspection: TimerOptions["inspection"],
+): Out {
+  const to = (next: TimerState): Out => ({ state: next, effects: [] });
+  if (state.phase === "idle" && did === "ready") {
+    if (inspection === "down") return to({ phase: "inspecting", inspectionAt: at, spoken: 0 });
+    if (inspection === "up") return to({ phase: "arming" });
+    return to({ phase: "holding", readyAt: at, inspection: null, hands: "resting" });
+  }
+  if (state.phase === "arming" && did === "unready") return to(initialTimer);
+  if (state.phase === "arming" && did === "started") return to({ phase: "inspecting", inspectionAt: at, spoken: 0 });
+  if (state.phase === "inspecting" && did === "ready") {
+    const { inspectionAt, spoken } = state;
+    return to({ phase: "holding", readyAt: at, inspection: { inspectionAt, spoken }, hands: "resting" });
+  }
+  if (state.phase === "holding" && state.hands) {
+    if (did === "lifted") return to({ ...state, hands: "lifted" });
+    if (did === "unready") return letGo(state);
+    if (did === "started") return begin(state, at);
+  }
+  if (state.phase === "solving" && state.hands && did === "stopped") return finish(state, at);
+  return to(state);
+}
+
+export function step(state: TimerState, event: TimerEvent, options: TimerOptions): Out {
   const stay = { state, effects: [] };
+  if (event.type === "hands") return handsStep(state, event, options.inspection);
+  if (event.type === "escape" && state.phase === "holding" && state.hands) return letGo(state);
   if (event.type === "escape" && state.phase !== "solving") return { state: { phase: "idle" }, effects: [] };
   if (event.type === "blur") {
     if (state.phase === "arming") return { state: { phase: "idle" }, effects: [] };
-    if (state.phase === "holding") {
-      return {
-        state: state.inspection ? { phase: "inspecting", ...state.inspection } : { phase: "idle" },
-        effects: [],
-      };
-    }
-    return stay;
+    return state.phase === "holding" ? letGo(state) : stay;
   }
   switch (state.phase) {
     case "idle":
@@ -96,36 +143,14 @@ export function step(
         const { spoken, effects } = voiceDue(state.inspection, event.at);
         return effects.length ? { state: { ...state, inspection: { ...state.inspection, spoken } }, effects } : stay;
       }
-      if (event.type !== "up") return stay;
-      if (event.at < state.readyAt) {
-        return {
-          state: state.inspection ? { phase: "inspecting", ...state.inspection } : { phase: "idle" },
-          effects: [],
-        };
+      if (event.type === "down" && state.hands) {
+        const { inspection } = state;
+        return { state: { phase: "holding", readyAt: event.at + options.holdMs, inspection }, effects: [] };
       }
-      const inspectionMs = state.inspection ? event.at - state.inspection.inspectionAt : null;
-      return {
-        state: {
-          phase: "solving",
-          startedAt: event.at,
-          penalty: inspectionMs === null ? "OK" : inspectionPenalty(inspectionMs),
-          inspectionMs,
-        },
-        effects: [],
-      };
+      if (event.type !== "up" || state.hands) return stay;
+      return event.at < state.readyAt ? letGo(state) : begin(state, event.at);
     case "solving":
-      if (!stops(event, options.stopKey)) return stay;
-      return {
-        state: { phase: "idle" },
-        effects: [
-          {
-            type: "finish",
-            ms: Math.round(event.at - state.startedAt),
-            penalty: state.penalty,
-            inspectionMs: state.inspectionMs,
-          },
-        ],
-      };
+      return stops(event, options.stopKey) ? finish(state, event.at) : stay;
   }
 }
 
@@ -170,7 +195,7 @@ export function view(state: TimerState, now: number, display: TimerDisplay): Tim
     case "holding":
       return {
         text: state.inspection ? inspectionText(now - state.inspection.inspectionAt) : formatSingle(0, display.format),
-        cue: now >= state.readyAt ? "ready" : "holding",
+        cue: state.hands === "lifted" ? "none" : now >= state.readyAt ? "ready" : "holding",
       };
     case "solving":
       return { text: runningText(now - state.startedAt, display), cue: "none" };

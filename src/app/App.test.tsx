@@ -3,11 +3,13 @@ import userEvent from "@testing-library/user-event";
 import { App } from "./App";
 import type { AnalysisPlatform, Platform, Recording } from "../platform/browser";
 import type { FromSearch } from "../analysis/protocol";
-import type { FromReader } from "../reading/protocol";
+import type { FromReader, ToReader } from "../reading/protocol";
 import { CAMERA } from "../tracking/naming";
 import { unpackClip } from "../tracking/readings";
 import solve2at60 from "../fixtures/readings/solve-2-60.json";
 import { formatDate } from "../stats/format";
+import { cut, FIRST_ZONES, packPlaces, SMALL_HEIGHT, SMALL_WIDTH, type Zone } from "../hands/places";
+import type { Patch } from "../hands/wrists";
 import { memorySolveStore } from "../storage/memorySolveStore";
 
 const SETTINGS_KEY = "cubemetrics.settings";
@@ -1308,6 +1310,203 @@ describe("camera panel", () => {
     const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
     expect(dialog).toHaveTextContent("Looking for 2 seconds");
     expect(posted).toContain("reader start");
+  });
+
+  describe("the hands-free timer", () => {
+    const FRAME = 1000 / 60;
+    const TRIAL = { "cubemetrics.settings": JSON.stringify({ handsFree: true }) };
+
+    function picture(resting: boolean, area: Zone, shift = 0): Patch {
+      const values = new Uint8Array(area.width * area.height);
+      for (let y = 0; y < area.height; y++)
+        for (let x = 0; x < area.width; x++) {
+          const hand = 60 * Math.sin((x + area.x) / 5 + y / 7) + 40 * Math.cos((y + area.y) / 4);
+          const table = 60 * Math.sin((x + area.x + shift) / 3 - y / 4) + 30 * Math.cos((x * y) / 90);
+          values[y * area.width + x] = 128 + (resting ? hand : table);
+        }
+      return { width: area.width, height: area.height, values };
+    }
+    const everywhere = { x: 0, y: 0, width: SMALL_WIDTH, height: SMALL_HEIGHT };
+    const looks = (side: "left" | "right") => [cut(picture(true, everywhere), everywhere, FIRST_ZONES[side], 0)];
+    const TAUGHT = {
+      "cubemetrics.wrists": JSON.stringify(
+        packPlaces({ zones: FIRST_ZONES, looks: { left: looks("left"), right: looks("right") } }),
+      ),
+    };
+
+    async function atTheDesk(saved: Record<string, string>) {
+      const fake = fakeAnalysis();
+      const sent: ToReader[] = [];
+      let resting = false;
+      let moving = 0;
+      const analysis: AnalysisPlatform = {
+        ...fake.analysis,
+        startReader: () => {
+          const link = fake.analysis.startReader();
+          return { ...link, post: (message, transfer) => (sent.push(message), link.post(message, transfer)) };
+        },
+        smallPicture: async (_, area) => picture(resting, area, resting ? 0 : moving++ * 9),
+      };
+      const app = await setup({ ...camera(fakeStream().stream), analysis }, saved);
+      await within(panel()).findByText(/Measuring frame rate/);
+      for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+      await waitFor(() => expect(sent.map((m) => m.type)).toContain("start"));
+      act(() => fake.heard.reader({ type: "ready", adapter: "test" }));
+      expect(await screen.findByText("R U R' U'")).toBeInTheDocument();
+      let now = 0;
+      const during = async (ms: number, hands: "rest" | "away", cube: "still" | "turning") => {
+        resting = hands === "rest";
+        for (const until = now + ms; now < until; now += FRAME) {
+          const at = now;
+          app.at(at);
+          const video = { close: () => {}, clone: () => ({ close: () => {} }) } as unknown as VideoFrame;
+          await act(async () => fake.frames.seen(video, at, at));
+          const y = cube === "still" ? 600 : 380 + 25 * (Math.round(at / FRAME) % 2);
+          const turning = cube === "still" ? 0.1 : 0.95;
+          const sights = [{ at, cube: { x: 700, y }, turning, plain: 0.4 }];
+          act(() => fake.heard.reader({ type: "cube", sights }));
+        }
+      };
+      return { ...app, ...fake, sent, during };
+    }
+    const cleared = () => getComputedStyle(screen.getByRole("complementary", { hidden: true })).visibility === "hidden";
+
+    it("times a solve from the lift to the landing, and shows no clock before the start is sure", async () => {
+      const { during } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      await during(400, "rest", "still");
+      expect(cleared()).toBe(false);
+      await during(400, "rest", "still");
+      expect(cleared()).toBe(true);
+      expect(screen.getAllByTestId("ready-bar")).toHaveLength(2);
+      await during(300, "away", "still");
+      expect(screen.queryByTestId("ready-bar")).toBeNull();
+      expect(screen.getByTestId("time")).toHaveTextContent(/^0\.00$/);
+      await during(5_000, "away", "turning");
+      expect(listRows()).toHaveLength(0);
+      await during(600, "rest", "still");
+      expect(within(listRows()[0]!).getByText(/^5\.[23]\d$/)).toBeInTheDocument();
+      await during(1_500, "rest", "still");
+      expect(cleared()).toBe(false);
+    });
+
+    it("undoes ready with Escape until the hands have left, and gives way to space at once", async () => {
+      const { during, key } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      await during(800, "rest", "still");
+      fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+      expect(cleared()).toBe(false);
+      await during(1_000, "rest", "still");
+      expect(cleared()).toBe(false);
+      await during(200, "away", "still");
+      await during(800, "rest", "still");
+      expect(cleared()).toBe(true);
+      key("keyDown", 10_000);
+      key("keyUp", 10_600);
+      key("keyDown", 15_600);
+      expect(within(listRows()[0]!).getByText("5.00")).toBeInTheDocument();
+    });
+
+    it("keeps the inspection countdown through ready, a cube turned in the air and Escape, and a second Escape ends it", async () => {
+      const inspect = JSON.stringify({ handsFree: true, useIns: "down", voice: "none" });
+      const { during } = await atTheDesk({ "cubemetrics.settings": inspect, ...TAUGHT });
+      const left = () => Number(screen.getByTestId("time").textContent);
+      const escape = () => fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+      await during(800, "rest", "still");
+      expect(left()).toBe(15);
+      await during(3_000, "away", "turning");
+      await during(1_000, "rest", "turning");
+      expect(cleared()).toBe(false);
+      await during(300, "away", "still");
+      await during(1_000, "rest", "still");
+      expect(cleared()).toBe(true);
+      expect(left()).toBeLessThan(11);
+      escape();
+      expect(cleared()).toBe(false);
+      await during(1_000, "rest", "still");
+      expect(cleared()).toBe(false);
+      expect(left()).toBeLessThan(10);
+      await during(300, "away", "still");
+      await during(1_000, "rest", "still");
+      expect(cleared()).toBe(true);
+      escape();
+      escape();
+      expect(screen.getByTestId("time")).toHaveTextContent(/^0\.00$/);
+      expect(listRows()).toHaveLength(0);
+    });
+
+    it("stays out of the way while a window is open or a text box is in use, and drops ready when one opens", async () => {
+      const { during } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      const dialog = openSettings();
+      await during(900, "rest", "still");
+      expect(cleared()).toBe(false);
+      fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+      await during(200, "away", "still");
+      await during(800, "rest", "still");
+      expect(cleared()).toBe(true);
+      fireEvent.click(screen.getByLabelText("Menu"));
+      expect(cleared()).toBe(false);
+      fireEvent.click(screen.getByLabelText("Menu"));
+      await during(200, "away", "still");
+      fireEvent.click(screen.getByRole("button", { name: "Search solves" }));
+      act(() => screen.getByRole("searchbox").focus());
+      await during(900, "rest", "still");
+      expect(cleared()).toBe(false);
+    });
+
+    it("does nothing when it is off, and asks to be shown the wrists when it is turned on untaught", async () => {
+      const { during, sent } = await atTheDesk(TAUGHT);
+      await during(900, "rest", "still");
+      expect(cleared()).toBe(false);
+      expect(sent.map((m) => m.type)).not.toContain("frame");
+      cleanup();
+      await atTheDesk({});
+      setOption("Hands-free timer (trial)", true);
+      expect(await screen.findByText(/show it where your wrists rest first/)).toBeInTheDocument();
+    });
+
+    it("reads the cube only while both wrists rest or a solve may be starting", async () => {
+      const { during, sent } = await atTheDesk({ ...TRIAL, ...TAUGHT });
+      await during(500, "away", "still");
+      expect(sent.map((m) => m.type)).not.toContain("frame");
+      await during(400, "rest", "still");
+      expect(sent.filter((m) => m.type === "frame").every((m) => m.onlySight)).toBe(true);
+      expect(sent.map((m) => m.type)).toContain("frame");
+    });
+
+    it("learns the wrists from three rests and keeps them, or says what went wrong", async () => {
+      const { during, store } = await atTheDesk(TRIAL);
+      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+      fireEvent.click(screen.getByRole("button", { name: "Hands-free setup" }));
+      const dialog = screen.getByRole("dialog", { name: "Hands-free setup" });
+      const learn = within(dialog).getByRole("button", { name: "Learn" });
+      fireEvent.click(learn);
+      expect(within(dialog).getByRole("status")).toHaveTextContent("1 of 3: rest both wrists");
+      await during(17_000, "away", "still");
+      expect(within(dialog).getByRole("status")).toHaveTextContent("It didn't work.");
+      expect(store.has("cubemetrics.wrists")).toBe(false);
+
+      fireEvent.click(learn);
+      for (let round = 1; round <= 3; round++) {
+        await during(3_500, "rest", "still");
+        expect(within(dialog).getByRole("status")).toHaveTextContent(`${round} of 3`);
+        await during(2_000, "away", "still");
+      }
+      await during(100, "away", "still");
+      expect(within(dialog).getByRole("status")).toHaveTextContent("It worked.");
+      expect(store.has("cubemetrics.wrists")).toBe(true);
+      fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
+      await during(900, "rest", "still");
+      expect(cleared()).toBe(true);
+    }, 60_000);
+
+    it("lets the wrist boxes be moved with the arrow keys", async () => {
+      await atTheDesk(TRIAL);
+      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+      fireEvent.click(screen.getByRole("button", { name: "Hands-free setup" }));
+      const box = screen.getByRole("button", { name: "left wrist box" });
+      const before = parseFloat(box.style.left);
+      fireEvent.keyDown(box, { key: "ArrowRight" });
+      expect(parseFloat(box.style.left)).toBeCloseTo(before + (100 * 2) / SMALL_WIDTH);
+    });
   });
 
   it("offers no recalibrate button while the camera is still measuring its frame rate", async () => {

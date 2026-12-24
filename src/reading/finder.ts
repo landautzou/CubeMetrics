@@ -6,6 +6,10 @@ export interface Box {
   size: number;
 }
 
+export interface Found extends Box {
+  sure: number;
+}
+
 export interface Detection {
   box: readonly [number, number, number, number];
   score: number;
@@ -30,11 +34,12 @@ const lookAround = (cx: number, cy: number, size: number): View => ({ cx, cy, si
 
 const followView = (box: Box) => lookAround(box.cx, box.cy, Math.max(4 * box.size, 400));
 
-function boxIn(view: View, { box: [x0, y0, x1, y1] }: Detection): Box {
+function boxIn(view: View, { box: [x0, y0, x1, y1], score }: Detection): Found {
   return {
     cx: view.cx - view.size / 2 + ((x0 + x1) / 2) * view.size,
     cy: view.cy - view.size / 2 + ((y0 + y1) / 2) * view.size,
     size: Math.max(x1 - x0, y1 - y0) * view.size,
+    sure: score,
   };
 }
 
@@ -46,13 +51,13 @@ function tiles({ width, height }: FrameSize): View[] {
   );
 }
 
-async function follow(looks: Look[], detect: Detect): Promise<(Box | null)[]> {
+async function follow(looks: Look[], detect: Detect): Promise<(Found | null)[]> {
   if (looks.length === 0) return [];
   const found = await detect(looks);
   return looks.map(({ view }, i) => (found[i]!.score >= FOUND ? boxIn(view, found[i]!) : null));
 }
 
-async function search(frame: number, size: FrameSize, detect: Detect): Promise<Box | null> {
+async function search(frame: number, size: FrameSize, detect: Detect): Promise<Found | null> {
   const views = tiles(size);
   const found = await detect(views.map((view) => ({ frame, view })));
   let best = -1;
@@ -65,7 +70,7 @@ async function search(frame: number, size: FrameSize, detect: Detect): Promise<B
   return refined ?? tile;
 }
 
-function nearest(boxes: (Box | null)[], frame: number): Box | null {
+function nearest(boxes: (Found | null)[], frame: number): Found | null {
   for (let distance = 1; distance < boxes.length; distance++) {
     const box = boxes[frame - distance] ?? boxes[frame + distance];
     if (box) return box;
@@ -78,9 +83,9 @@ export async function findBoxes(
   last: Box | null,
   size: FrameSize,
   detect: Detect,
-): Promise<(Box | null)[]> {
+): Promise<(Found | null)[]> {
   const all = Array.from({ length: frames }, (_, frame) => frame);
-  let boxes: (Box | null)[] = all.map(() => null);
+  let boxes: (Found | null)[] = all.map(() => null);
   if (last)
     boxes = await follow(
       all.map((frame) => ({ frame, view: followView(last) })),

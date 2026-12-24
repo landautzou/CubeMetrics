@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
 import type { AnalysisPlatform } from "../platform/browser";
 import {
   EMPTY_KIT,
@@ -19,6 +19,7 @@ import { analysisFor, keepReadings } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
 import { cameraFromHold } from "../tracking/naming";
 import type { Reading } from "../tracking/readings";
+import type { CubeSight } from "../hands/cube";
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
@@ -76,6 +77,12 @@ interface Probe {
   finishing: boolean;
 }
 
+export interface FrameWatcher {
+  frame: (frame: VideoFrame, at: number, arrivedAt: number) => void;
+  wantsCube: () => boolean;
+  cube: (sights: CubeSight[]) => void;
+}
+
 export interface StopTiming {
   finishedAt: number;
   inspectionMs: number | null;
@@ -89,8 +96,9 @@ export function useAnalysis(options: {
   setupOpen: boolean;
   notify: (text: string) => void;
   onFault: (fault: Fault) => void;
+  watcherRef: RefObject<FrameWatcher | null>;
 }) {
-  const { analysis, store, stream, setupOpen, notify, onFault } = options;
+  const { analysis, store, stream, setupOpen, notify, onFault, watcherRef } = options;
   const usable = analysis && !analysis.problem ? analysis : null;
   const [kit, setKit] = useState<KitState>(EMPTY_KIT);
   const [models, setModels] = useState(0);
@@ -102,6 +110,7 @@ export function useAnalysis(options: {
   const probe = useRef<Probe | null>(null);
   const lookAt = useRef<((frame: VideoFrame, at: number) => void) | null>(null);
   const startCheck = useRef<(() => void) | null>(null);
+  const sightOnly = useRef<((frame: VideoFrame, at: number) => boolean) | null>(null);
   const armed = useRef("");
   const kitRef = useRef(kit);
   const timingRef = useRef(timingWanted);
@@ -190,6 +199,11 @@ export function useAnalysis(options: {
       reader.post({ type: "finish" });
     };
     lookAt.current = toReader;
+    const forSight = (frame: VideoFrame, at: number) => {
+      if (ready) reader.post({ type: "frame", frame, at, onlySight: true }, [frame]);
+      return ready;
+    };
+    sightOnly.current = forSight;
     const checked = (looked: Probe) => {
       const findings = checkCamera(looked);
       const habits = kitRef.current.habits;
@@ -209,6 +223,8 @@ export function useAnalysis(options: {
           ready = true;
           current.ready();
           if (timingRef.current) time();
+        } else if (message.type === "cube") {
+          watcherRef.current?.cube(message.sights);
         } else if (message.type === "readings") {
           const looking = probe.current;
           if (!looking) return current.readings(message.readings, message.boxes.length);
@@ -270,18 +286,21 @@ export function useAnalysis(options: {
       if (askTime.current === time) askTime.current = null;
       if (startCheck.current === look) startCheck.current = null;
       if (lookAt.current === toReader) lookAt.current = null;
+      if (sightOnly.current === forSight) sightOnly.current = null;
       probe.current = null;
       setCheck((was) => (was === "looking" ? null : was));
     };
-  }, [wantReader, usable, store, models]);
+  }, [wantReader, usable, store, models, watcherRef]);
 
   useEffect(() => {
     if (!stream || !wantReader || !usable) return;
     return usable.watchFrames(stream, (frame, at, arrivedAt) => {
+      watcherRef.current?.frame(frame, at, arrivedAt);
       if (probe.current && !probe.current.finishing && lookAt.current) return lookAt.current(frame, at);
-      if (!session.current?.frame(frame, at, arrivedAt)) frame.close();
+      if (session.current?.frame(frame, at, arrivedAt)) return;
+      if (!watcherRef.current?.wantsCube() || !sightOnly.current?.(frame, at)) frame.close();
     });
-  }, [stream, wantReader, usable]);
+  }, [stream, wantReader, usable, watcherRef]);
 
   const pick = useCallback(
     async (part: KitPart, file: File) => {

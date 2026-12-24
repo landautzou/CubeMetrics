@@ -33,6 +33,11 @@ function stickerChances(raw: Float32Array): Float32Array {
   return out;
 }
 
+export function turnChance(turning: Float32Array, frame: number): number {
+  const views = turning.subarray(frame * VIEWS, (frame + 1) * VIEWS);
+  return views.reduce((sum, v) => sum + v, 0) / VIEWS;
+}
+
 export function combine(outputs: ReaderOutputs, frame: number): Omit<Reading, "at"> {
   const views = (values: Float32Array, per: number) => values.subarray(frame * VIEWS * per, (frame + 1) * VIEWS * per);
   const present = presentChances(views(outputs.present, FACES));

@@ -1,26 +1,19 @@
 # Start and stop the timer with your hands on camera
 
-**Goal:** rest both hands on the desk and the timer gets ready. Lift either hand and it starts. Put both back down and it stops. The spacebar keeps working.
+**Goal:** rest both wrists beside the cube and the timer gets ready. Lift both hands, pick the cube up, and it starts. Put the cube and both hands back down and it stops. The spacebar keeps working.
 
-**Smallest change that does this:** `step()` in `src/timer/timer.ts` already runs on `down` and `up` events that carry their own time. The camera becomes a second sender of those events. The timer's rules, inspection, hold time and colours do not change.
+**First idea, since replaced:** `step()` in `src/timer/timer.ts` already runs on `down` and `up` events that carry their own time. The camera becomes a second sender of those events. The timer's rules, inspection, hold time and colours do not change.
 
-**Status (2026-12-23):** H1's rules and the ending check (E1) are merged. H0 is done, and no method passed all of its marks, so H2, H3 and H4 have not started. The closest was the cube and the wrists together. See "H0 results".
+**Status (2026-12-23):** built on branch `cube-timer` as a trial, off by default. No method passed all of H0's marks, and the owner chose the same day to go ahead with the two recordings already made and no new one. H1's rules were replaced, and H2, H3 and H4 were replaced by what is under "What was built". It has not been tried on the real camera.
 
 ## Order and dependencies
 
-| Id  | Change                                              | Waits for  | Files                                                                                                                                                    |
-| --- | --------------------------------------------------- | ---------- | -------------------------------------------------------------------------------------------------------------------------------------------------------- |
-| H0  | Recording, and a test of how to recognise a hand    | none       | scratch only, recording in `clips/` (not in git)                                                                                                         |
-| H1  | Rules that turn hand sightings into `down` and `up` | none       | new `src/hands/switch.ts` and its test                                                                                                                   |
-| H2  | See whether a hand is on each pad in every frame    | H0         | new `src/hands/pads.ts` and its test, `src/platform/browser.ts`, `src/platform/analysis.ts`                                                              |
-| H3  | Setup window: place two pads and learn them         | H2         | new `src/viz/HandSetup.tsx` and its test, `src/viz/Topbar.tsx`, `src/settings/settings.ts`, `src/app/savedData.ts`, `src/app/App.tsx`, `src/app/app.css` |
-| H4  | Connect the hands to the timer                      | H1, H2, H3 | new `src/app/useHands.ts`, `src/app/App.tsx`, `src/app/App.test.tsx`                                                                                     |
+| Id  | Change                                              | Waits for | Files                                            |
+| --- | --------------------------------------------------- | --------- | ------------------------------------------------ |
+| H0  | Recording, and a test of how to recognise a hand    | none      | scratch only, recording in `clips/` (not in git) |
+| H1  | Rules that turn hand sightings into `down` and `up` | none      | `src/hands/switch.ts`, since replaced            |
 
 E1, the +2 and DNF check, is described under its own heading. It works with the spacebar and does not wait for the hands.
-
-H0 and H1 are independent and branch from `main`. H2, H3 and H4 are stacked in that order. H3 and H4 wait for the owner's review before merge because they change how the app is used.
-
-Work in a separate git worktree. Other sessions are editing `src/app/App.test.tsx` and `src/app/app.css` in the shared folder now, so land their work before H3.
 
 ## What was measured on 2026-12-23
 
@@ -143,10 +136,10 @@ Two desk recordings were made on 2026-12-23: five solves in the first and three 
 
 ## H1: the rules
 
+Replaced on 2026-12-23 by `src/hands/handsFree.ts`. `switch.ts` was never used and is gone.
+
 - [x] Build `src/hands/switch.ts` test first.
 - [x] Unit: a touch and lift gives one `down` and one `up` with the first frame's times. A one-frame flicker gives nothing. One hand alone gives no `down`. `unsure` gives nothing. A gap in the frames gives no `up`.
-- [ ] Live: replay H0's labelled sightings through it and the real `step()`. All 5 solves give one time each, within 34 ms of the labelled time.
-- [ ] Perf: no box. It does a few comparisons per frame.
 
 The live check waits for H0. The code does not.
 
@@ -179,44 +172,60 @@ The picture had to favour an ending by 1.5 a frame. Real +2s favour theirs by on
 - [ ] Live: film 3 solves stopped one turn short and 3 stopped several turns short. Each gets the right penalty or none.
 - [ ] Live: 20 ordinary solves get no penalty.
 
-## H2: seeing the pads
+## What was built
 
-- [ ] Build the recogniser H0 chose in `src/hands/pads.ts`, as a pure function on small brightness arrays. Reading camera frames stays in `src/platform/`.
-- [ ] Move `watchFrames` from `AnalysisPlatform` to `Platform`. Hand start must work without the cube models or a graphics card. Update its callers in the same change.
-- [ ] Handle the real pixel format. The fake camera gave NV12. An unknown format turns hand start off with a notice.
-- [ ] Unit: clear, hand, half-covered and dimmed pads from small arrays made from H0. No pictures go in git.
-- [ ] Live: play H0's recording as Edge's fake camera. The sightings match the offline run on at least 99% of frames.
-- [ ] Perf: measure frames lost with the cube reader running, first on `main`, then with this change. Fail if it loses over 1 percentage point more frames, or if a frame's check takes over 2 ms at the 99th percentile. If it fails, move the check to a worker.
+**The owner's rules.** Ready needs both wrists inside their boxes and still for 0.5 s, with the cube lying still in view. Not ready is the default. The cube moving, a wrist leaving, or either out of view drops ready at once and restarts the 0.5 s. Escape undoes ready until both hands have left and come back.
 
-## H3: setup
+- **Start:** both wrists lift, then the cube is picked up and turned. The clock shows only once that is certain, counted from the lift. If it is not certain, nothing is shown or saved. Certain means at least 0.5 s after the lift, the cube 15 pixels up, and three readings in a row that say it is being turned, or 2 s in the air.
+- **Stop:** the cube lies still and both wrists are back. The time is the wrists' landing. If the wrists are not seen within 1 s, it is the cube's landing plus 64 ms, and a notice says the time may be 0.05 s off.
+- **Gaps:** the cube may be missing from the readings for up to 100 ms without dropping ready.
+- **A solved-looking cube never gets ready.**
+- **Inspection:** the first ready starts the countdown as a press of space does. With inspection counting up, it starts at the lift. The next ready is for the solve. The countdown runs on through ready and Escape, and a second Escape does what Escape did before.
+- **Spacebar:** takes over at once. Its times are never adjusted.
+- **Inactive** while a window, the menu or a text box is open, while the page is hidden, or without the camera. A running solve can always be stopped.
+- **If the camera is lost during a hands-free solve,** the clock keeps running and a key stops it.
 
-- [ ] Add **Hand start** to the ☰ menu. Its window shows the whole camera picture, because the panel crops the sides.
-- [ ] Let the owner drag two pads into place. Then ask for hands off for 2 seconds and hands on for 2 seconds.
-- [ ] Refuse to save when the two looks are too alike, and say what to change.
-- [ ] Add a **Start with hands** setting, off by default. It can be turned on only after the pads are learned.
-- [ ] Unit: saving, loading, damaged saved data, and the refusal.
-- [ ] Live: do the whole setup in Edge on H0's recording, with screenshots at 1280 and 1920 wide.
-- [ ] Perf: closing the window leaves no extra camera reader running.
-- [ ] Owner reviews the window.
+**Files.** `src/hands/` (rules, wrists, cube, setup), `src/platform/smallPicture.ts`, `src/reading/sight.ts`, `src/app/useHandsFree.ts`, `src/viz/HandsSetup.tsx`.
 
-## H4: hands start the timer
+**Setup.** ☰, then **Hands-free setup**, shown when the setting is on. Two boxes are dragged onto the wrists, then **Learn** asks for three rests with a lift after each. One rest was not enough: some single rests found none of the solves. The places are kept per browser address, so per port.
 
-- [ ] `useHands` sends `down` and `up` to the same `dispatch` the spacebar uses.
-- [ ] Ignore hands while a window, the menu or a text box is open, or while the page is hidden. A solve in progress can always be stopped.
-- [ ] Require the hands to leave the pads after a stop before they can get the timer ready again.
-- [ ] When the camera closes, slows down or moves, show a notice and leave the spacebar in charge.
-- [ ] Unit, through `App`: start and stop by hand, start by hand and stop by key, inspection off, down and up, a menu open, and the camera lost during a solve.
-- [ ] Live, comparison first: in a test build the hands only write to a log while the spacebar runs 50 real solves. No false stop is allowed. Report the count of false starts.
-- [ ] Live, real use: 10 solves by hand on the real camera. Label the true lift and landing from video. Every time is within 34 ms.
-- [ ] Analysis: those 10 solves still get their move lists.
-- [ ] Perf: time from the end of a solve to its saved analysis, against `main` on the same machine with games closed. Fail if the median is over 0.3 s slower.
-- [ ] Owner reviews before merge.
+### Results in the real app
+
+The recordings were played into the app at normal speed in Edge, with the real cube reader. Settings were chosen on the first recording. The second is weak evidence, because it had been looked at many times before.
+
+|                                      | First recording      | Second recording |
+| ------------------------------------ | -------------------- | ---------------- |
+| Solves found                         | 5 of 5               | 3 of 3           |
+| Start error, ms                      | 0, 0, 0, -16, 0      | -7, -6, -6       |
+| Stop error, ms                       | -32, 16, 16, 16, -16 | -32, -32, -32    |
+| False starts shown                   | 0                    | 0                |
+| Stops during a solve                 | 0                    | 0                |
+| Ready outside a solve                | 2                    | 9                |
+| The same without the 0.5 s, replayed | 5                    | 15               |
+| Clock appears after the lift, s      | 0.67 to 0.85         | 0.79 to 1.11     |
+| Time settles after the landing, s    | 0.41 to 0.55         | 0.49 to 0.58     |
+
+- The two in the first recording came while the cube was being put down just before a solve. The screen was cleared for 1.1 s and 0.9 s. The nine in the second are deliberate rests, filmed as practice touches.
+- Sliding the cube aside at 46.2 s and 48.5 s starts nothing.
+- The rests before the solves lasted 0.98, 0.96, 1.01, 1.79 and 0.78 s, and 2.37, 1.27 and 1.22 s. None was under 0.5 s. The green bars came 0.16 to 0.64 s after the 0.5 s was up, so a 0.78 s rest shows them for a moment only.
+- **Setup is the weak point.** Of eight lessons taken from each recording, all eight on the second found 3 of 3. On the first, six found 5 of 5, one found 4 of 5 and one found none, because the left wrist had rested differently during that lesson. Setup had accepted it. The timer then never got ready, which is visible, and no false time was saved.
+- The learner first refused a box when it looked over 0.5 alike without the hand. That refused most real lessons, because a dark sleeve and a dark jacket look alike. The limit is now 0.9, chosen on the first recording: boxes that worked stayed at 0.82 or below, and a box with no wrist in it was 0.98.
+
+**Cost.** Copying the wrist area takes 1.7 ms a frame (99th percentile 3 ms) with the reader running. The cube reader runs only while both wrists rest and during a solve: on 34% of frames in the first recording and 70% in the second. Over the three solves of the second recording it read 4,045 frames, against 4,002 when the same solves were timed with the spacebar, at 14 ms a frame both times.
+
+**Not tested:** the real webcam, inspection on film, typing or using the mouse with the cube in view, changed light, and a bumped camera. In the solves filmed with the keyboard the cube is never put down, so this timer cannot time them.
+
+### Before it stops being a trial
+
+- [ ] 50 real solves with the spacebar while the hands only write to a log. No false stop is allowed.
+- [ ] 10 real solves by hand, with every time within 34 ms of the video, and their move lists still made.
+- [ ] Owner reviews the setup window and the ready screen.
 
 ## Risks
 
-- **A false stop ruins a solve.** Five solves cannot show it is rare, which is why H4 has the 50-solve comparison. Zero false stops in 50 still allows a true rate of about 6%.
-- **Resting your hands may start a solve.** A real Stackmat has the same trait, but it is not next to your keyboard. Pad placement and the ready colour are the defences. If H0 shows more than 1 false start, add a requirement that the cube is lying still in view.
-- **Recording may hide the lift.** Video recording starts when the timer gets ready, and camera gaps of up to 93 ms were measured around that moment on 2026-12-22. A lift inside a gap is timed late. H4's timing check covers it. The first fix to try is a longer hold time.
+- **A false stop ruins a solve.** Five solves cannot show it is rare, which is why the 50-solve comparison is still to do. Zero false stops in 50 still allows a true rate of about 6%.
+- **Resting your hands may get the timer ready.** It then clears the screen, but only picking up the cube starts it.
+- **Recording may hide the lift.** Video recording starts when the timer gets ready, and camera gaps of up to 93 ms were measured around that moment on 2026-12-22. A lift inside a gap is timed late. The 10-solve check covers it. The first fix to try is a longer hold time.
 - **Tilting the camera may hurt cube reading.** Run **Check camera** and one analysed solve before recording the rest of H0.
 - **Changed light or a bumped camera makes the learned looks wrong.** The empty desk look can be refreshed while the pads are clear. The hand look needs setup again.
 
