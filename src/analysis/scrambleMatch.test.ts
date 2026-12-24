@@ -44,7 +44,7 @@ describe("compareEdit", () => {
 
   it("follows the moves from how the cube was held", () => {
     const moves = [
-      { move: "F'", at: 200 },
+      { move: "B'", at: 200 },
       { move: "R'", at: 600 },
     ];
     expect(compareEdit("R", "R U", record({ hold: ["x"], moves }))).toBe("solved");

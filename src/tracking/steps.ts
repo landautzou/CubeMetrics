@@ -77,6 +77,14 @@ function goals(colour: Face): Goal[] {
   ];
 }
 
+export function stepReached(colour: Face, names: readonly StepName[]): (state: string) => boolean {
+  const wanted = goals(colour).filter((goal) => names.includes(goal.name));
+  return (state) => {
+    const centred = recentre(state);
+    return wanted.some((goal) => goal.reached(centred));
+  };
+}
+
 function reach(states: readonly string[], list: readonly Goal[]): { name: StepName; at: number }[] {
   const firstFrom = (goal: Goal, from: number) => {
     for (let k = from; k < states.length; k++) if (goal.reached(states[k]!)) return k;

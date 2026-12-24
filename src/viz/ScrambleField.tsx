@@ -36,10 +36,9 @@ export function ScrambleField(props: {
   const match = first === undefined ? null : compareEdit(first, scramble, record);
   return (
     <div className="cm-scramble-field">
-      <input
-        type="text"
+      <textarea
+        rows={2}
         aria-label="Scramble"
-        title={scramble}
         spellCheck={false}
         value={draft}
         onBlur={() => (untouched.current = true)}
@@ -49,13 +48,19 @@ export function ScrambleField(props: {
         }}
         onChange={(e) => put(e.currentTarget.value)}
         onKeyDown={(e) => {
-          if (e.key === "Enter" && changed) save();
+          if (e.key !== "Enter") return;
+          e.preventDefault();
+          if (changed) save();
         }}
       />
       {changed && (
         <div className="cm-scramble-buttons">
-          <input type="button" value="Save scramble" onClick={save} />
-          <input type="button" value="Cancel" onClick={() => put(scramble)} />
+          <button type="button" onClick={save}>
+            Save scramble
+          </button>
+          <button type="button" onClick={() => put(scramble)}>
+            Cancel
+          </button>
         </div>
       )}
       {problem !== null && (
@@ -64,12 +69,14 @@ export function ScrambleField(props: {
         </div>
       )}
       {!changed && match !== null && (
-        <>
-          <div className={match === "mismatch" ? "cm-wrong-note" : "cm-match-note"} role="status">
+        <div className="cm-scramble-match">
+          <span className={match === "mismatch" ? "cm-wrong-note" : "cm-match-note"} role="status">
             {verdict(match, record)}
-          </div>
-          <input type="button" value="Put back the first scramble" onClick={() => props.onChange(first!)} />
-        </>
+          </span>
+          <button type="button" className="cm-linkbtn cm-link" title={first} onClick={() => props.onChange(first!)}>
+            Put back the first scramble
+          </button>
+        </div>
       )}
       {!changed && match === null && props.wrong && record?.start === undefined && (
         <div className="cm-wrong-note">Wrong scramble</div>

@@ -457,13 +457,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           />
         )}
         {analysis.live ? (
-          <Cube3D
-            show={deps.showCube}
-            setup={analysis.live.scramble}
-            moves={analysis.live.moves}
-            demo={null}
-            label="Live cube"
-          />
+          <Cube3D show={deps.showCube} setup={analysis.live.scramble} moves={analysis.live.moves} label="Live cube" />
         ) : (
           facelets && <CubeNet facelets={facelets} />
         )}
@@ -471,7 +465,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
 
       <Notices notices={notices.shown} style={hide} onDismiss={notices.dismiss} />
       {dialog && <div className="cm-gray" data-testid="overlay" onClick={() => setDialog(null)} />}
-      {dialog?.type === "solve" && solves[dialog.index] && (
+      {dialog?.type === "solve" && solves[dialog.index] && (dialog.step === undefined || review) && (
         <SolvePopup
           number={dialog.index + 1}
           solve={solves[dialog.index]!}
@@ -480,20 +474,22 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             review && {
               ...review,
               algorithms: analysis.algorithms,
-              showCube: deps.showCube,
+              showReplay: deps.showReplay,
+              tps: settings.betterTps,
+              onTps: (betterTps) => setSettings((s) => ({ ...s, betterTps })),
               onReadings: review.readings
                 ? () => deps.download(`cubemetrics_solve${dialog.index + 1}_readings.json`, review.readings!)
                 : null,
             }
           }
           format={format}
+          {...(dialog.step === undefined ? {} : { opensOn: dialog.step })}
           onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
           onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}
           onScramble={(scramble) => changeSolve(solves[dialog.index]!.id, (s) => withScramble(s, scramble))}
           onDelete={() => remove(dialog.index)}
           onCopy={copy}
           onOpenUrl={deps.openUrl}
-          onOneSolve={() => setDialog({ type: "stats", measure: "single", start: dialog.index })}
           onRetry={() => {
             retryScramble(solves[dialog.index]!.scramble);
             setDialog(null);
