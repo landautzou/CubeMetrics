@@ -634,6 +634,33 @@ describe("a solve that did not start from its scramble", () => {
   });
 });
 
+describe("a solve with the cube covered part of the way", () => {
+  it("says when the cube was not seen", () => {
+    const gaps = [
+      { from: 7_310, to: 8_480 },
+      { from: 12_000, to: 13_040 },
+    ];
+    show({ ...record(4, [step("cross", 0, 400, 2000)]), gaps });
+    expect(screen.getByRole("note")).toHaveTextContent("Not seen: 7.3 to 8.5 s, 12.0 to 13.0 s");
+  });
+
+  it("breaks the speed line where the cube was not seen", () => {
+    const moves = [500, 1000, 2500, 4000].map((at) => ({ at, move: "D" as const }));
+    const whole = record(4, [step("cross", 0, 500, 4500)], { moves });
+    const line = () => document.querySelector(".cm-speed")!.getAttribute("d")!;
+    const { unmount } = show(whole);
+    expect(line().match(/M/g)).toHaveLength(1);
+    unmount();
+    show({ ...whole, gaps: [{ from: 2000, to: 3000 }] });
+    expect(line().match(/M/g)).toHaveLength(2);
+  });
+
+  it("says nothing when the cube was seen all the way", () => {
+    show(record(4, [step("cross", 0, 400, 2000)]));
+    expect(screen.queryByText(/Not seen/)).toBeNull();
+  });
+});
+
 describe("a solve that could not be analysed", () => {
   const failed = (read: AnalysisRecord["read"]): AnalysisRecord => ({
     ...record(9, []),

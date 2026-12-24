@@ -4,7 +4,7 @@ import type { MoveEvent, StepRecord } from "../storage/solveStore";
 import { stepCases } from "../tracking/cases";
 import { followHolds, holdMoves, nameMoves } from "../tracking/naming";
 import { packClip, type PackedClip, type Reading } from "../tracking/readings";
-import { streamTurns } from "../tracking/reconstruct";
+import { streamTurns, type Gap } from "../tracking/reconstruct";
 import { cfopSteps, type TimedMove } from "../tracking/steps";
 import { judgeEnding, type Ending } from "../tracking/ending";
 import type { Habits } from "./habits";
@@ -19,6 +19,7 @@ export interface Found {
   colour: Face | null;
   hold: Move[];
   start?: string;
+  gaps?: Gap[];
   moves: MoveEvent[];
   steps: StepRecord[];
 }
@@ -85,6 +86,9 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
           colour: steps?.colour ?? null,
           hold,
           ...(found.start === undefined ? {} : { start: found.start }),
+          ...(found.gaps && {
+            gaps: found.gaps.map(({ from, to }) => ({ from: Math.round(from - start), to: Math.round(to - start) })),
+          }),
           moves: moves satisfies MoveEvent[],
           steps: steps ? stepCases(from, counted, steps, hold) : [],
         },

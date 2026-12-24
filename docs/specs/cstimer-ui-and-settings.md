@@ -325,6 +325,13 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
   - The time is centred in the box between that column's right edge and the cube net panel's left edge.
   - The comparison label is positioned outside the time's box, so it doesn't move the centre.
   - The average lines are centred under the time and comparison together.
+  - The lcd font has no letters and no plus, so those come from the text font, which looks far larger at the same size. The "+" of a +2 is about a third of the digits' size and hangs beside them, so the digits stay centred. "DNF" is under half the digits' height. The same holds for the "+2" and "DNF" of the inspection, and "DNF" in an average is made smaller to match its digits.
+  - A time of eight characters or more, such as 1:04.34+, is drawn smaller, so its comparison stays clear of the camera.
+- **Notices.**
+  - Every notice is a small box at the top left, over the statistics, newest first. They never cover the ☰ button, the scramble or the time, and never move the layout. An open ☰ menu lies over them. Each has a × that closes it, and screen readers read each one out when it appears.
+  - At most three show at once. A fourth pushes the oldest out for good.
+  - A notice about times, changes or videos that were not saved, or that may be lost, is not pushed out. It keeps its place ahead of the others until it is closed. If there are more than three of these, the rest wait and appear as places open up.
+  - They are hidden while the screen is cleared for timing, and come back after.
   - The ☰ icon sits in the top-left corner, over the left column.
   - The scramble is centred vertically in the bar. A quarter of a letter's height is added between moves. The longest scrambles, 21 moves, still fit on one line in a window 1366 px wide.
 - **Settings not shown, because they don't apply to a single-session 3x3 timer or need things this app doesn't have:**

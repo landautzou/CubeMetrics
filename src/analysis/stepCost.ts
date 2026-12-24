@@ -1,4 +1,5 @@
 import type { AnalysisRecord, CaseKey, MoveEvent } from "../storage/solveStore";
+import { averageTps } from "./speed";
 
 export const LOOK_OK = 300;
 export const PAUSE_MS = 500;
@@ -38,7 +39,7 @@ export interface Pace {
   perSecond: number;
 }
 
-type Timed = Pick<AnalysisRecord, "moves" | "steps">;
+type Timed = Pick<AnalysisRecord, "moves" | "steps" | "gaps">;
 
 const isRotation = (move: string) => /^[xyz]/.test(move);
 
@@ -116,26 +117,38 @@ export function costliest(costs: readonly StepCost[]): number | null {
   return best?.index ?? null;
 }
 
+function outside(from: number, to: number, gaps: AnalysisRecord["gaps"] = []): { from: number; to: number }[] {
+  const left: { from: number; to: number }[] = [];
+  let at = from;
+  for (const gap of gaps) {
+    if (gap.to <= at || gap.from >= to) continue;
+    if (gap.from > at) left.push({ from: at, to: gap.from });
+    at = gap.to;
+  }
+  if (to > at) left.push({ from: at, to });
+  return left;
+}
+
 export function pauses(record: Timed): Pause[] {
   const found: Pause[] = [];
   let last = 0;
   eventsByStep(record).forEach((events, step) => {
     const names = events.map((event) => event.move);
     events.forEach(({ move, at }, k) => {
-      const ms = at - last;
+      const still = outside(last, at, record.gaps).filter((part) => part.to - part.from >= PAUSE_MS);
       last = at;
-      if (ms < PAUSE_MS) return;
+      if (still.length === 0) return;
       const nth = names.slice(0, k + 1).filter((name) => name === move).length;
       const of = names.filter((name) => name === move).length;
-      found.push({ at: at - ms, ms, step, before: move, nth, of, startsStep: k === 0 });
+      for (const { from, to } of still)
+        found.push({ at: from, ms: to - from, step, before: move, nth, of, startsStep: k === 0 });
     });
   });
   return found;
 }
 
 export function pace(record: Timed): Pace {
-  const { moves, steps } = record;
+  const { moves } = record;
   const turns = turnCount(moves.map((event) => event.move));
-  const span = steps.length > 0 ? steps.at(-1)!.end - steps[0]!.start : 0;
-  return { turns, rotations: moves.length - turns, perSecond: span > 0 ? (turns / span) * 1000 : 0 };
+  return { turns, rotations: moves.length - turns, perSecond: averageTps(record) };
 }

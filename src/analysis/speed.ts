@@ -9,7 +9,7 @@ export type Timed = Pick<AnalysisRecord, "moves" | "steps"> & { gaps?: readonly 
 
 const SPREAD = 260;
 
-const isSeen = (at: number, gaps: readonly Gap[] = []) => !gaps.some(({ from, to }) => at >= from && at <= to);
+export const isSeen = (at: number, gaps: readonly Gap[] = []) => !gaps.some(({ from, to }) => at >= from && at <= to);
 
 export const turnsSeen = ({ moves, gaps }: Timed): number[] =>
   moves.filter(({ move, at }) => !/^[xyz]/.test(move) && isSeen(at, gaps)).map((event) => event.at);
