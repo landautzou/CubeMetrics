@@ -1,18 +1,34 @@
 import type { CSSProperties, ReactNode } from "react";
 import type { Settings } from "../settings/settings";
 
-type Average = { kind: "ao5" | "ao12"; text: string };
+const LONG_TIME = 7;
 
-function TimeText({ text, small }: { text: string; small: boolean }) {
-  const m = /^(.*\.)(\d+)(\+?)$/.exec(text);
-  if (!small || !m) return <>{text}</>;
+type Average = { kind: "ao5" | "ao12"; time: string };
+
+export function TimeText({ text, small }: { text: string; small: boolean }) {
+  if (text.includes("DNF"))
+    return text.split(/(DNF)/).map((part, i) =>
+      part === "DNF" ? (
+        <span key={i} className="cm-dnf">
+          DNF
+        </span>
+      ) : (
+        part
+      ),
+    );
+  const [, before, whole, decimals, after] = /^(\+?)(.*?)((?<=\.)\d+)?(\+?)$/.exec(text)!;
   return (
     <>
-      {m[1]}
-      <span className="cm-adp" data-testid="decimals">
-        {m[2]}
-      </span>
-      {m[3]}
+      {before && <span className="cm-plus cm-plus-before">+</span>}
+      {whole}
+      {small && decimals ? (
+        <span className="cm-adp" data-testid="decimals">
+          {decimals}
+        </span>
+      ) : (
+        decimals
+      )}
+      {after && <span className="cm-plus cm-plus-after">+</span>}
     </>
   );
 }
@@ -26,6 +42,7 @@ export function TimeDisplay(props: {
   inspectionIcon: boolean;
   onAverage: (kind: Average["kind"]) => void;
   averagesStyle: CSSProperties | undefined;
+  roomBelow: boolean;
   children?: ReactNode;
 }) {
   const { diff } = props;
@@ -36,8 +53,8 @@ export function TimeDisplay(props: {
         ? "var(--t4)"
         : "var(--t5)";
   return (
-    <main className="cm-timer-area">
-      <div className="cm-timer">
+    <main className={`cm-timer-area${props.roomBelow ? " cm-room-below" : ""}`}>
+      <div className="cm-timer" data-long={props.text.length > LONG_TIME || undefined}>
         {diff && (
           <span className="cm-diff cm-ghost" aria-hidden="true">
             {diff.text}
@@ -72,13 +89,16 @@ export function TimeDisplay(props: {
           <div className="cm-avg" style={props.averagesStyle}>
             {props.averages.map((a) => (
               <span key={a.kind} className="cm-click" onClick={() => props.onAverage(a.kind)}>
-                {a.text}
+                <span className="cm-avg-name">{a.kind}:</span>{" "}
+                <span className="cm-avg-time">
+                  <TimeText text={a.time} small={false} />
+                </span>
               </span>
             ))}
           </div>
         )}
       </div>
-      {props.children}
+      {props.roomBelow && <div className="cm-under-time">{props.children}</div>}
     </main>
   );
 }
