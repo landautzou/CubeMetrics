@@ -4,7 +4,17 @@ import type { StepName } from "../tracking/steps";
 import type { Penalty } from "../stats/stats";
 import { costliest, pace, pauses, stepCosts, type Pause, type StepCost, type UndoneRun } from "../analysis/stepCost";
 import { startUnseen } from "../analysis/scrambleMatch";
-import { betterRun, betterTimeline, firstTurnSeen, stepsLeft, turnsMade, yoursTimeline } from "../analysis/playback";
+import { lookAhead } from "../analysis/lookAhead";
+import {
+  betterRun,
+  betterTimeline,
+  crossRun,
+  firstTurnSeen,
+  stepsLeft,
+  turnsMade,
+  yoursTimeline,
+} from "../analysis/playback";
+import type { Shades } from "../cube/view";
 import { ReplayCube, type ShowReplay } from "./ReplayCube";
 import { isSeen } from "../analysis/speed";
 import { SpeedGraph } from "./SpeedGraph";
@@ -328,6 +338,7 @@ function CubePlayer(props: {
   showReplay: ShowReplay;
   setup: string;
   turns: readonly string[];
+  shades: Shades;
   at: number;
   whose: Whose;
   hasBetter: boolean;
@@ -368,6 +379,7 @@ function CubePlayer(props: {
           show={props.showReplay}
           setup={props.setup}
           turns={props.turns}
+          shades={props.shades}
           at={props.at}
           turnedBack={turnedBack}
         />
@@ -423,10 +435,20 @@ function Replay(props: AnalysisProps & { record: AnalysisRecord }) {
   const better = useMemo(
     () =>
       costs.map(({ alg }, index) => {
-        if (alg === null) return null;
+        const { name } = steps[index]!;
         const before = costs.slice(0, index).flatMap((cost) => cost.moves);
         const start = [setup, ...before].filter(Boolean).join(" ");
-        return betterRun({ colour, name: steps[index]!.name, alg, start });
+        if (name === "cross" && colour !== null) return crossRun(colour, start);
+        return alg === null ? null : betterRun({ colour, name, alg, start });
+      }),
+    [costs, setup, colour, steps],
+  );
+  const shades = useMemo(
+    () =>
+      lookAhead({
+        colour,
+        start: setup,
+        steps: costs.map(({ index, moves }) => ({ name: steps[index]!.name, moves })),
       }),
     [costs, setup, colour, steps],
   );
@@ -470,6 +492,7 @@ function Replay(props: AnalysisProps & { record: AnalysisRecord }) {
         showReplay={props.showReplay}
         setup={isBetter ? run.start : setup}
         turns={cubeLine.turns}
+        shades={shades[playback.step]!}
         at={isBetter ? turnsMade(betterLine, playback.slots) : turnsMade(line, at, playback.movedTo)}
         whose={whose}
         hasBetter={run !== null}

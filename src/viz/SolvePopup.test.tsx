@@ -49,7 +49,7 @@ const review = (current: AnalysisRecord | null, video: string | null = null): Po
   history: current ? [current] : [],
   video,
   algorithms: null,
-  showReplay: () => ({ load: () => {}, at: () => {}, turnBack: () => {}, stop: () => {} }),
+  showReplay: () => ({ load: () => {}, shade: () => {}, at: () => {}, turnBack: () => {}, stop: () => {} }),
   tps: 5,
   onTps: () => {},
 });

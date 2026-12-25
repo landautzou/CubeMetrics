@@ -65,6 +65,8 @@ const CUBIES = new Map<string, number[]>();
 PLACES.forEach((p, i) => CUBIES.set(p.pos.join(","), [...(CUBIES.get(p.pos.join(",")) ?? []), i]));
 export const PIECES: readonly (readonly number[])[] = [...CUBIES.values()].filter((group) => group.length > 1);
 
+export const pieceName = (faces: string) => FACE_ORDER.filter((face) => faces.includes(face)).join("");
+
 function quarterSources(layer: Layer): Uint8Array {
   const { face, depths } = LAYERS[layer];
   const axis = FACES[face].normal;
