@@ -35,6 +35,7 @@ export const FIT_FLOOR = 2.94;
 export const STRETCH_FLOOR = 0.5;
 export const SOLVED_FLOOR = 8;
 const DIM_SOLVED_FLOOR = 5;
+const OTHER_START_FLOOR = 5;
 export const SEEN_AGAIN_FLOOR = 4.3;
 const STRETCH = 1000;
 const SEEN_AGAIN = 3000;
@@ -78,6 +79,7 @@ function joined(
   readings: readonly Reading[],
   start: string,
   { run: backward, from: reached }: Backward,
+  settings: SearchSettings,
 ): FaceTurn[] | null {
   const n = readings.length;
   const from = reached();
@@ -90,6 +92,14 @@ function joined(
   if (solved) consider(solved.score, () => forward.turnsTo(n - 1, solved.index));
   const begun = from === 0 ? backward.steps[n - 1]!.states.get(stateKey(start)) : undefined;
   if (begun) consider(begun.score, () => undo(backward.turnsTo(n - 1, begun.index), readings));
+
+  const scrambled = stateKey(start);
+  let still = 0;
+  frameFits(readings.slice(0, n - 1), start, [], settings).forEach(({ score }, i) => {
+    still += score;
+    const met = i >= from - 1 ? backward.steps[n - 2 - i]!.states.get(scrambled) : undefined;
+    if (met) consider(still + met.score, () => undo(backward.turnsTo(n - 2 - i, met.index), readings));
+  });
 
   for (let i = Math.max(from - 1, 0); i < n - 1; i++) {
     const ahead = forward.steps[i]!.states;
@@ -227,9 +237,12 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
       back.reach(0);
       const anyStart = options.anyStart && solvedFit >= SOLVED_FLOOR;
       const other = anyStart ? fromSolved(readings, start, solved, settings, back) : null;
-      if (other && first.outcome.kind === "noFit") return other;
-      if (seen !== null && !looksSolved) return seen;
       const whole = settle(forward, readings, start, solved, settings, back);
+      if (first.outcome.kind === "noFit") {
+        if (whole.outcome.kind === "full") return whole;
+        if (other) return other;
+      }
+      if (seen !== null && !looksSolved) return seen;
       if (whole.outcome.kind === "full") return whole;
       if (other && other.fit > whole.fit) return other;
       const later = anyStart && first.turns.length === 0 ? fromFirstStepSeen(readings, solved, settings, back) : null;
@@ -271,7 +284,11 @@ function fromSolved(
   const turns = undo(setup, readings);
   const { fit, gaps, lost, late } = judge(turns, readings, from, options, settings);
   if (fit < (options.floor ?? FIT_FLOOR) || gaps.length > 0 || lost !== null || late !== undefined) return null;
-  return { turns, outcome: { kind: "full" }, fit, ...(from === scrambled ? {} : { start }) };
+  if (from === scrambled) return { turns, outcome: { kind: "full" }, fit };
+  const before = readings.filter((r) => r.at < (turns[0]?.at ?? Infinity));
+  const fitOf = (state: string) => meanFit(frameFits(before, state, [], settings));
+  if (fit < OTHER_START_FLOOR || fitOf(from) < fitOf(scrambled)) return null;
+  return { turns, outcome: { kind: "full" }, fit, start };
 }
 
 function seenAgainFrom(fits: readonly Fit[]): number | null {
@@ -358,7 +375,7 @@ function settle(
 ): TurnSearch {
   const floor = options.floor ?? FIT_FLOOR;
   if (readings.length === 0) return { turns: [], outcome: { kind: "noFit" }, fit: 0 };
-  const both = back ? joined(forward, readings, start, back) : null;
+  const both = back ? joined(forward, readings, start, back, settings) : null;
   const turns = both ?? forward.best();
   const { fit, gaps, lost, late } = judge(turns, readings, start, options, settings);
   if (fit < floor || tidyTurns(turns).some((t) => t.at <= readings[0]!.at + EDGE))

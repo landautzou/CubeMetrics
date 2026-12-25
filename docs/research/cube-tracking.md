@@ -326,6 +326,19 @@ Solves 70 to 85, filmed that evening and trained on by neither reader. Through t
 
 With both changes the shipped reader gives 16 of 16, and the older one still misses solve 76. The ten solves of 23 December come out as before. The risk is invented turns, because a cube one turn short of solved often passes the lower floor: on these solves that ending scores 0.8 to 8.7, and 5 or more on 8 of 15. So the worst case was made on purpose. Eight solves were cut one or two turns short and also covered for 2 s part way, so the forward search is lost, and finished as judged, as unsure and as solved. Twelve whole solves were covered the same way. All 39 results are the same as before the change, and so are 18 milder ones.
 
+### Turns made up at the start (measured, 2026-12-25)
+
+All 32 solves of 23 and 24 December were read by the shipped reader and put through the app's analysis. 28 match their checked turn list. Two were reported as complete with made-up turns at the start: `dec23-1` (14 turns wrong) and `mat-5` (34 wrong). Two have no checked list: solve 71, which fits well throughout, and `mat-3`, whose start looks made up too.
+
+In both, the first seconds are read poorly, and the forward search gets nowhere: in `dec23-1` it follows the bad frames away from the scramble, and `mat-5` was not scrambled as listed. The backward search is right up to the bad frames, then goes on through them and ends in some other start, which was reported as where the cube really began.
+
+- **Join at the scramble.** The cube does not move until the first turn, so the scrambled state is now also tried as standing still up to any frame where the backward search holds exactly that state. With 800 states kept out of about 4 × 10^19, meeting it by chance is not a concern. `dec23-1` now has all 73 turns right. The backward search does not meet the scramble in `mat-3`, `mat-5` or `mat-7`; `mat-7` was not scrambled as listed.
+- **Turn down a start that is poorly supported.** A start other than the scramble is used only if the solve fits at least 5 and the frames before the first turn fit it at least as well as they fit the scramble. The floor was chosen on these same solves. Five badly wrong ones scored 4.2 to 4.9, and `dec23-1` (5.6) lost to the scramble, 6.0 against 8.0. Starts with every turn right scored 5.8 or more, and two with 2 turns wrong 5.2 and 5.7. One badly wrong start still passes at 5.7: solve 74 on the older reader with an early scramble move changed. When it is turned down, the solve is picked up from the first step seen well, as in "A solve whose start was not seen". `mat-5` now gives its last part with every turn right, from 12.9 s, and says the rest was not seen. `mat-3` starts at 11.4 s.
+
+No solve that was right before changed. Old and new code were also run side by side on 72 awkward versions of these solves: the last scramble move dropped or changed, an early scramble move changed, the start blanked, the solve cut one or two turns short, frames thinned out, and the 2.5 s before the first turn replaced with frames from later in the solve. 64 came out the same and 8 changed. In five of the replaced starts, 15 to 20 made-up turns became none. In two, a complete solve with made-up turns became a shorter one with none. In the last, a complete solve became a partial one that still has 15 turns wrong.
+
+What is left: with an early scramble move changed, `dec23-1` still comes out complete with 14 turns wrong, because the scramble it is given cannot be met and fits worse than the made-up start.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.
