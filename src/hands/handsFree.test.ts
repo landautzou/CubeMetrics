@@ -1,13 +1,15 @@
 import desk from "../fixtures/hands/desk.json";
 import { createHandsFree, type HandsSignal } from "./handsFree";
+import type { CubeSight } from "./cube";
 import type { Wrist } from "./wrists";
 
 const FRAME = 1000 / 60;
 const REST_Y = 600;
 
-type CubeNow = "still" | "sliding" | "turning" | "held still" | "carried" | "unseen" | "solved";
+type CubeNow =
+  "still" | "sliding" | "turning" | "held still" | "carried" | "unseen" | "solved" | "solved in the air" | "nudged";
 
-function scene() {
+function scene(cubeLateBy = 0) {
   const hands = createHandsFree();
   const said: HandsSignal[] = [];
   let left: Wrist = { resting: false, since: 0 };
@@ -15,32 +17,36 @@ function scene() {
   let at = 0;
   let frame = 0;
   let y = REST_Y;
+  let late: CubeSight[] = [];
   const place = (wrist: Wrist, resting: boolean | undefined) =>
     resting === undefined || resting === wrist.resting ? wrist : { resting, since: at };
   const cubeNow = (now: CubeNow) => {
     frame++;
     const wobble = frame % 2 ? 25 : 0;
     if (now === "still" || now === "solved") y = REST_Y;
-    if (now === "sliding") y = REST_Y + wobble;
+    if (now === "sliding" || now === "nudged") y = REST_Y + wobble;
     if (now === "carried") y = 420 + 3 * (frame % 20);
     if (now === "turning") y = 380 + wobble;
-    if (now === "held still") y = 380;
+    if (now === "held still" || now === "solved in the air") y = 380;
     return {
       at,
       cube: now === "unseen" ? null : { x: 700, y },
       turning: now === "turning" ? 0.95 : 0.1,
-      plain: now === "solved" ? 1 : 0.4,
+      plain: now === "solved" || now === "solved in the air" || now === "nudged" ? 1 : 0.4,
     };
   };
   const self = {
     said,
     hands,
-    during(ms: number, cube: CubeNow, wrists: { left?: boolean; right?: boolean } = {}) {
-      left = place(left, wrists.left);
-      right = place(right, wrists.right);
+    during(ms: number, cube: CubeNow, wrists: { left?: boolean; right?: boolean; near?: boolean } = {}) {
+      left = { ...place(left, wrists.left), near: wrists.near === true };
+      right = { ...place(right, wrists.right), near: wrists.near === true };
       for (const until = at + ms; at < until; at += FRAME) {
         said.push(...hands.see({ type: "wrists", at, left, right }));
-        said.push(...hands.see({ type: "cube", ...cubeNow(cube) }));
+        late.push(cubeNow(cube));
+        for (const sight of late.filter((s) => s.at <= at - cubeLateBy))
+          said.push(...hands.see({ type: "cube", ...sight }));
+        late = late.filter((s) => s.at > at - cubeLateBy);
       }
       return self;
     },
@@ -224,18 +230,26 @@ describe("stopping", () => {
   });
 
   it("lets the clock run on when the wrists leave again, and after a second when the cube never came down", () => {
-    const { hands } = solving();
-    const from = (start: number, ms: number, near: boolean) => {
-      const said: string[] = [];
-      for (let at = start; at < start + ms; at += FRAME)
-        said.push(...hands.see({ type: "wrists", at, left: hint(near), right: hint(near) }).map((s) => s.did));
-      return said;
+    const run = solving();
+    const then = (ms: number, near: boolean) => {
+      const before = run.said.length;
+      return run.during(ms, "turning", { near }).did().slice(before);
     };
-    expect(from(6_400, 200, true)).toEqual(["landing"]);
-    expect(from(6_600, 200, false)).toEqual(["resumed"]);
-    expect(from(6_800, 3_000, true)).toEqual(["landing", "resumed"]);
-    expect(from(9_800, 200, false)).toEqual([]);
-    expect(from(10_000, 200, true)).toEqual(["landing"]);
+    expect(then(200, true)).toEqual(["landing"]);
+    expect(then(200, false)).toEqual(["resumed"]);
+    expect(then(3_000, true)).toEqual(["landing", "resumed"]);
+    expect(then(200, false)).toEqual([]);
+    expect(then(200, true)).toEqual(["landing"]);
+  });
+
+  it("does not take wrists near their places for a landing in the first three seconds, but still stops on a real one", () => {
+    const started = () => readied().during(300, "still", NONE).during(1_000, "turning");
+    const { hands } = started();
+    const said: HandsSignal[] = [];
+    for (let at = 2_400; at < 4_500; at += FRAME)
+      said.push(...hands.see({ type: "wrists", at, left: hint(true), right: hint(true) }));
+    expect(said).toEqual([{ did: "landing", at: expect.closeTo(4_000, -2) }]);
+    expect(started().during(500, "still", BOTH).did()).toEqual(["ready", "lifted", "started", "stopped"]);
   });
 
   it("holds the clock for one wrist or none only once the cube is down", () => {
@@ -254,6 +268,48 @@ describe("stopping", () => {
   it("is worked out from the cube when the wrists are not seen landing", () => {
     const { said } = solving().during(1_200, "solved");
     expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_300 + 64, -2), from: "cube" });
+  });
+
+  describe("when the cube is picked up again at once", () => {
+    const LATE = 250;
+    const late = () =>
+      scene(LATE).during(300, "still").during(1_000, "still", BOTH).during(300, "still", NONE).during(5_000, "turning");
+    const LANDED = 6_600;
+    const stops = (said: HandsSignal[]) => said.filter((s) => s.did === "stopped" || s.did === "resumed");
+
+    it.each([150, 250, 400])("still stops at the landing, with the hands down for only %i ms", (ms) => {
+      const { said } = late().during(ms, "solved", BOTH).during(2_000, "turning", NONE);
+      expect(stops(said)).toEqual([{ did: "stopped", at: expect.closeTo(LANDED, -2), from: "wrists" }]);
+    });
+
+    it("stops when the hands touched too briefly to be seen resting", () => {
+      const { said } = late().during(120, "solved", { near: true }).during(2_000, "turning");
+      expect(stops(said)).toEqual([{ did: "stopped", at: expect.closeTo(LANDED + 80, -2), from: "cube" }]);
+    });
+
+    it("stops when the hands were not seen at all, once the cube lay there solved", () => {
+      const { said } = late().during(400, "solved").during(2_000, "turning");
+      expect(stops(said)).toEqual([{ did: "stopped", at: expect.closeTo(LANDED + 64, -2), from: "cube" }]);
+    });
+
+    it("counts from when the cube came down, not from a nudge on the desk", () => {
+      const { said } = late()
+        .during(150, "solved")
+        .during(100, "nudged")
+        .during(300, "solved")
+        .during(2_000, "turning");
+      expect(stops(said)).toEqual([{ did: "stopped", at: expect.closeTo(LANDED + 80, -2), from: "cube" }]);
+    });
+
+    it("runs on when the cube was put down unsolved without the hands landing", () => {
+      const { said } = late().during(400, "still").during(2_000, "turning");
+      expect(stops(said).map((s) => s.did)).toEqual(["resumed"]);
+    });
+
+    it("runs on when the hands came near with a solved-looking cube still in the air", () => {
+      const { said } = late().during(300, "solved in the air", { near: true }).during(2_000, "turning");
+      expect(stops(said).map((s) => s.did)).toEqual(["resumed"]);
+    });
   });
 
   it("does not come from a pause with the cube in the air, and a stop needs the wrists to leave before the next ready", () => {

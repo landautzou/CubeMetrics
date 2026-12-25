@@ -142,6 +142,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     find: findSolve,
   } = useSolves(store, library.solves, notify);
   const [scramble, setScramble] = useState<string | null>(null);
+  const [nextUp, setNextUp] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [menu, setMenu] = useState(false);
   const [search, setSearch] = useState<string | null>(null);
@@ -167,6 +168,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     void wanted.then((next) => {
       if (request === scrambleRequest.current) setScramble(next);
       upcoming.current ??= deps.nextScramble();
+      void upcoming.current.then(setNextUp);
     });
   }, [deps]);
   const newScramble = useCallback(() => {
@@ -395,8 +397,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     Number.isFinite(previous.time)
       ? last.time - previous.time
       : null;
-  const cleared = settings.clearScreen && (timer.phase === "holding" || timer.phase === "solving");
-  const facelets = useMemo(() => netFacelets(scramble), [scramble]);
+  const landed = timer.phase === "solving" && timer.pausedAt !== undefined;
+  const cleared = settings.clearScreen && (timer.phase === "holding" || (solving && !landed));
+  const shownScramble = landed ? (nextUp ?? scramble) : scramble;
+  const facelets = useMemo(() => netFacelets(shownScramble), [shownScramble]);
 
   const vars = {
     "--timer-size": String(settings.timerSize),
@@ -405,9 +409,9 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const hide: CSSProperties | undefined = cleared ? { visibility: "hidden", opacity: 0 } : undefined;
 
   return (
-    <div className="cm" style={vars} data-testid="app" onClick={() => setMenu(false)}>
+    <div className={cleared ? "cm cm-cleared" : "cm"} style={vars} data-testid="app" onClick={() => setMenu(false)}>
       <Topbar
-        scramble={scramble}
+        scramble={shownScramble}
         settings={settings}
         note={scrambleNote}
         style={hide}

@@ -60,17 +60,20 @@ The page is off when there is nothing to show. A failed solve shows why it faile
 ## Playing
 
 - **Yours** plays the solve from the step's first turn to the end, at the speed it was solved. Pauses after the first turn are kept.
-- **Better** plays only that step's better algorithm, from the position the step really started in, and stops. It is greyed out when there is none. "Better" is the name everywhere outside the setup of the list.
+- **Better** plays only that step's better algorithm, from the position the step really started in, and stops. It is greyed out when there is none. For the cross it is one of the shortest ways there is, 8 turns or fewer, preferring turns that are easy to make, after turning the cross colour to the bottom. "Better" is the name everywhere outside the setup of the list.
 - Clicking a step, Yours or Better shows the starting position at once, waits 0.3 s, then plays. The play button waits 0.3 s too.
 - A half turn is shown as two quick quarter turns.
 - **The speed slider** works at once, also while playing. For Yours it starts at the solve's own turns a second, which is real speed, every time a solve is opened. Moving it scales the whole solve, pauses included, so the rhythm is kept, and the video plays at the same rate (a browser allows 1/16 to 16 times). A mark on the track shows real speed, and the handle snaps to it when dragged near. For Better it sets the turns a second, 1 to 9. The app remembers that one, and it starts at 5.
 - **The slider under the graph** moves through the solve like a video's. It is on the graph's time axis. Dragging it pauses, chooses Yours, and moves the cube, the video and the picked step. The layers turn with it, forwards and backwards, and stop part way when it stops part way through a turn. A turn ends at its recorded time and is spread over up to 0.4 s before it, or the time since the turn before. Play goes on from there. The arrow keys move it by half a second. Through a stretch that was not seen, the cube keeps its last known position.
 - With the video showing, Yours follows the video's own clock, and the video's own controls move the cube too. While Better plays the video stands still at the step.
+- **Looking ahead.** During the cross and the pairs, solved pieces and the ones being solved keep their colours. The next pair is at half brightness, and everything else is nearly black. During the last pair the whole last layer is at half brightness. From OLL on every piece has its colours. A step whose pieces cannot be worked out is shown in full colour. The owner picked half brightness on 2026-12-24 from 30 to 90%.
 - The cube is seen from the front, a little above and a little to the left, so three faces show. Dragging spins it around its own upright line and tips it, over the top as well, so it never leans to one side. A click turns it back, and never plays or pauses. A drag never counts as a click.
 
 ## Checks
 
 - `src/analysis/playback.test.ts`: which turn is being made at a time and how far it is, half turns, the position a better algorithm starts from.
+- `src/analysis/lookAhead.test.ts`: which pieces are next and which are hidden at each step.
+- `src/analysis/crossSolver.test.ts`: every cross in 8 turns or fewer, and never longer than needed.
 - `src/analysis/stepCost.test.ts`: pauses, unnecessary moves, rotations, stretches not seen.
 - `src/viz/Analysis.test.tsx`: the picked step, Fix first, the lists, playing, both sliders, the video, stretches not seen, unfinished and failed solves.
 - `src/viz/SolvePopup.test.tsx`: the pages, the penalty buttons, the fields and the video buttons.

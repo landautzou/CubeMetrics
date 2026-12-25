@@ -1,7 +1,8 @@
 import type { SolveStore, Store } from "../storage/solveStore";
 import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
-import type { ReplayView } from "../cube/view";
+import { pieceName } from "../cube/moves";
+import type { ReplayView, Shades } from "../cube/view";
 
 export type { Store, AnalysisPlatform };
 
@@ -152,7 +153,13 @@ type Player = HTMLElement & {
   timestamp: number;
 };
 
+interface Paint {
+  color: { setHex: (hex: number) => void; multiplyScalar: (by: number) => void };
+  clone: () => Paint;
+}
+
 interface ThreeObject {
+  kpuzzleFaceletInfo: Record<keyof typeof PIECE_ORDER, readonly (readonly { facelet: { material: Paint } }[])[]>;
   quaternion: { set: (x: number, y: number, z: number, w: number) => void };
   rotateOnWorldAxis: (axis: { x: number; y: number; z: number }, angle: number) => void;
   material?: { color?: { getHex: () => number }; opacity: number; transparent: boolean; needsUpdate: boolean };
@@ -171,6 +178,12 @@ const radians = (degrees: number) => (degrees * Math.PI) / 180;
 const [LONGITUDE, LATITUDE] = [radians(FRONT_LEFT.cameraLongitude), radians(FRONT_LEFT.cameraLatitude)];
 const SCREEN_RIGHT = { x: Math.cos(LONGITUDE), y: 0, z: -Math.sin(LONGITUDE) };
 const CUBE_UP = { x: 0, y: 1, z: 0 };
+const PIECE_ORDER = {
+  EDGES: ["UF", "UR", "UB", "UL", "DF", "DR", "DB", "DL", "FR", "FL", "BR", "BL"],
+  CORNERS: ["UFR", "URB", "UBL", "ULF", "DRF", "DFL", "DLB", "DBR"],
+} as const;
+const NEXT_BRIGHTNESS = 0.5;
+const HIDDEN = 0x474e5a;
 const RADIANS_PER_PX = 0.01;
 const QUARTER_TURN_MS = 1000;
 
@@ -181,6 +194,23 @@ function solidBody(puzzle: ThreeObject) {
     material.transparent = false;
     material.needsUpdate = true;
   });
+}
+
+function shader(puzzle: ThreeObject) {
+  const stickers = (["EDGES", "CORNERS"] as const).flatMap((orbit) =>
+    PIECE_ORDER[orbit].flatMap((faces, i) =>
+      puzzle.kpuzzleFaceletInfo[orbit][i]!.map(({ facelet }) => {
+        const next = facelet.material.clone();
+        next.color.multiplyScalar(NEXT_BRIGHTNESS);
+        const hidden = facelet.material.clone();
+        hidden.color.setHex(HIDDEN);
+        return { name: pieceName(faces), facelet, paints: { full: facelet.material, next, hidden } };
+      }),
+    ),
+  );
+  return (shades: Shades) => {
+    for (const { name, facelet, paints } of stickers) facelet.material = paints[shades.get(name) ?? "full"];
+  };
 }
 
 function freeDrag(host: HTMLElement, turnView: (right: number, down: number) => void) {
@@ -205,6 +235,8 @@ function showReplay(host: HTMLElement): ReplayView {
   let stopped = false;
   let [setup, alg, timestamp] = ["", "", 0];
   let [spin, tip] = [0, 0];
+  let shades: Shades = new Map();
+  let paint: ReturnType<typeof shader> | null = null;
   const turnTo = (toSpin: number, toTip: number) => {
     [spin, tip] = [toSpin, toTip];
     puzzle?.quaternion.set(0, 0, 0, 1);
@@ -231,6 +263,8 @@ function showReplay(host: HTMLElement): ReplayView {
     try {
       puzzle = await made.experimentalCurrentThreeJSPuzzleObject();
       solidBody(puzzle);
+      paint = shader(puzzle);
+      paint(shades);
       const views = Array.from(await made.experimentalCurrentVantages());
       draw = () => views.forEach((view) => view.scheduleRender());
       draw();
@@ -242,6 +276,11 @@ function showReplay(host: HTMLElement): ReplayView {
     load: (from, turns) => {
       [setup, alg] = [from, turns.join(" ")];
       if (player) Object.assign(player, { experimentalSetupAlg: setup, alg });
+    },
+    shade: (wanted) => {
+      shades = wanted;
+      paint?.(shades);
+      draw();
     },
     at: (turn) => {
       timestamp = turn * QUARTER_TURN_MS;
