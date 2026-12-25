@@ -436,6 +436,18 @@ describe("analysis session", () => {
     expect(vi.mocked(ports.save).mock.calls[0]![0]).toMatchObject({ id: 7, outcome: "full" });
   });
 
+  it("gives the turn search nothing that is read after a solve was handed over", () => {
+    const made = harness();
+    const { session, pushed } = made;
+    session.ready();
+    session.arm(SCRAMBLE);
+    const { readings } = film(made, { id: 1 });
+    session.readings(readings);
+    session.finished();
+    session.readings(readings.slice(-2));
+    expect(pushed).toHaveLength(readings.length);
+  });
+
   it("says at the arm that a reader still starting cannot read this solve", () => {
     const { session, ports, show } = harness();
     session.arm(SCRAMBLE);

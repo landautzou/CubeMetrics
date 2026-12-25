@@ -111,9 +111,12 @@ export const initialSession: SessionState = {
   now: { status: "idle" },
 };
 
+const handedOver = (now: SessionStatus) =>
+  now.status === "finishing" && (now.waiting.for === "search" || now.waiting.for === "save");
+
 export function readerFree({ reader, now }: SessionState): boolean {
   if (reader.kind !== "ready" || now.status === "reading") return false;
-  return now.status !== "finishing" || now.waiting.for === "search" || now.waiting.for === "save";
+  return now.status !== "finishing" || handedOver(now);
 }
 
 type Out = { state: SessionState; effects: SessionEffect[] };
@@ -237,6 +240,7 @@ export function step(state: SessionState, event: SessionEvent): Out {
     case "readings": {
       const now = state.now;
       if (state.drains > 0 || (now.status !== "reading" && now.status !== "finishing")) return stay;
+      if (handedOver(now)) return stay;
       const tally = { ...now.tally, read: now.tally.read + event.read, seen: now.tally.seen + event.count };
       return { state: { ...state, now: { ...now, tally } }, effects: [{ type: "push" }] };
     }

@@ -36,7 +36,7 @@ type CaptureAction =
   | { type: "opening" }
   | { type: "source"; source: CaptureSource }
   | { type: "refused"; problem: CaptureProblem }
-  | { type: "frame"; frame: FrameSample }
+  | { type: "frame"; frame: FrameSample; recent: readonly number[] }
   | { type: "unplayable" };
 
 const CLOSED: Capture = { status: "closed" };
@@ -67,6 +67,17 @@ function measure(capture: Extract<Capture, { status: "measuring" }>, frame: Fram
   return { status: "accepted", source: capture.source, fps, standard, width: frame.width, height: frame.height };
 }
 
+function measureAgain(
+  capture: Extract<Capture, { status: "rejected" }>,
+  frame: FrameSample,
+  recent: readonly number[],
+): Capture {
+  const { source, problem } = capture;
+  if (source?.kind !== "camera" || problem.kind !== "slow") return capture;
+  const again = measure({ status: "measuring", source, times: recent.slice(0, -1) }, frame);
+  return again.status === "accepted" ? again : capture;
+}
+
 function reduce(capture: Capture, action: CaptureAction): Capture {
   switch (action.type) {
     case "close":
@@ -78,6 +89,7 @@ function reduce(capture: Capture, action: CaptureAction): Capture {
     case "refused":
       return { status: "rejected", source: null, problem: action.problem };
     case "frame":
+      if (capture.status === "rejected") return measureAgain(capture, action.frame, action.recent);
       return capture.status === "measuring" ? measure(capture, action.frame) : capture;
     case "unplayable":
       return capture.status === "measuring" && capture.source.kind === "file"
@@ -102,6 +114,7 @@ function letGo(source: CaptureSource) {
 export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">) {
   const [capture, dispatch] = useReducer(reduce, CLOSED);
   const request = useRef(0);
+  const recent = useRef<number[]>([]);
 
   const source = sourceOf(capture);
   useEffect(() => {
@@ -142,7 +155,10 @@ export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">)
     },
     [deps],
   );
-  const frame = useCallback((sample: FrameSample) => dispatch({ type: "frame", frame: sample }), []);
+  const frame = useCallback((sample: FrameSample) => {
+    recent.current = [...recent.current, sample.time].slice(-FRAMES_TO_MEASURE);
+    dispatch({ type: "frame", frame: sample, recent: recent.current });
+  }, []);
   const unplayable = useCallback(() => dispatch({ type: "unplayable" }), []);
 
   return { capture, source, close, camera, file, frame, unplayable };

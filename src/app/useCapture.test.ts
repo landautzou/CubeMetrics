@@ -129,6 +129,29 @@ describe("measuring the frame rate", () => {
     });
   });
 
+  it("takes a slow webcam as soon as it keeps up, without opening it again", async () => {
+    const { hook, deps, frames, current, grantCamera } = setup();
+    act(() => hook.result.current.camera());
+    const { stream, stop } = await grantCamera();
+    frames(30, 20);
+    const slow = current();
+    frames(10, 30, 1.5);
+    expect(current()).toBe(slow);
+    frames(20, 30, 1.5 + 10 / 30);
+    expect(current()).toMatchObject({ status: "accepted", source: { kind: "camera", stream }, standard: 30 });
+    expect(deps.openCamera).toHaveBeenCalledTimes(1);
+    expect(stop).not.toHaveBeenCalled();
+  });
+
+  it("does not measure a slow file again", () => {
+    const { hook, frames, current } = setup();
+    act(() => hook.result.current.file(video("film.mp4")));
+    frames(30, 24);
+    const slow = current();
+    frames(60, 60, 2);
+    expect(current()).toBe(slow);
+  });
+
   it("keeps the verdict while later frames arrive", () => {
     const { hook, frames, current } = setup();
     act(() => hook.result.current.file(video("solve.mp4")));

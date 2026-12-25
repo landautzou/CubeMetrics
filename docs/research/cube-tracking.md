@@ -347,6 +347,28 @@ On the 32 solves of 23 and 24 December, going back 10, 5, 3, 2 or 1 s first gave
 
 Time to finish, one solve at a time on an idle computer: 2.0 to 2.4 s before, 0.6 to 0.9 s after, on six solves whose end is seen well. A solve that needs the longer search gains nothing: solve 80 took 5.7 s before and 6.4 s after.
 
+### When the graphics card is overloaded (measured, 2026-12-25)
+
+The owner reported "Scramble not checked" far more often, and solves without an analysis. To look for the cause, the real app ran in a second browser with a recording as its camera: solve #70, from its scramble to its end.
+
+On a free card the app was fine, and also with 8 processor cores kept busy. It went wrong when something else used the graphics card. One CubeMetrics tab left open is enough, because between solves the app read every frame it could. With a second tab open and idle, one run of each:
+
+|                                       | Before   | Now     |
+| ------------------------------------- | -------- | ------- |
+| Frames waiting before the start       | 34 to 36 | 1 to 3  |
+| Frames waiting during the solve       | 28 to 52 | 3 to 10 |
+| Frames of the solve that came through | 582      | 774     |
+| Analysis shown after the stop         | 5.7 s    | 1.7 s   |
+
+What changed:
+
+- **Fewer frames between solves.** The app now reads about 15 a second, and every frame again once the hands rest for the hands-free timer. Eight recorded scrambles are followed to the end at 60, 15 and 8 frames a second alike (a ninth was not scrambled from solved and is never checked). Of 51 scrambles with a planted mistake, the right fix was listed for 45 at 15 frames a second and 48 at 60; after the fix 50 of 51 went on, at both rates. At 10 a second only 46 went on.
+- **"Couldn't tell if this was solved" on a solved cube.** The ending needed 6 readings in the 350 ms around the stop. A busy card managed 5, all of them clearly solved. It now needs 3. Thinned to 3 readings, 8 filmed endings gave the same answer as with all of them, and 15 real solves were called solved in 74 of 75 tries, unsure once and wrong never.
+- **A camera judged once.** The frame rate was measured from the camera's first 30 frames only. If those came slowly, the webcam was "too slow" for good, and nothing was read until it was turned off and on. It is now measured until it passes.
+- **Late readings.** Readings that arrived after a solve was handed over still went to the turn search, which answered with an error. They are dropped now.
+
+Not solved: when something heavier runs during the solve itself, such as a second copy reading a solve at the same time, frames are lost and the turns may still not be worked out. That happened in one run of the new version. "Scramble not checked" came up in these runs only when the reader was still loading as the scramble began, so it is not proven that this was the owner's case.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.

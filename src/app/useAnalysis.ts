@@ -15,6 +15,7 @@ import type { SetupFolder } from "../analysis/siteFiles";
 import { CHECK_MS, checkCamera, holdFinding, type Finding } from "../analysis/cameraCheck";
 import { createSession, readerFree, type Fault, type Session } from "../analysis/session";
 import type { Box, FrameSize } from "../reading/finder";
+import { createIdlePace } from "../reading/gate";
 import { analysisFor, keepReadings } from "../storage/library";
 import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
 import { cameraFromHold } from "../tracking/naming";
@@ -218,8 +219,10 @@ export function useAnalysis(options: {
       reader.post({ type: "finish" });
     };
     lookAt.current = toReader;
+    const idlePace = createIdlePace();
     const toFollower = (frame: VideoFrame, at: number) => {
-      if (probe.current || !readerFree(current.state) || !wants(at)) return false;
+      if (probe.current || !readerFree(current.state)) return false;
+      if (!idlePace(at, watcherRef.current?.wantsCube() ?? false) || !wants(at)) return false;
       reader.post({ type: "frame", frame, at, spare: true }, [frame]);
       return true;
     };

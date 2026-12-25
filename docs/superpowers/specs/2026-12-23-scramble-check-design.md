@@ -14,6 +14,7 @@ The camera follows the scramble as it is made and says when it goes wrong, so a 
 
 ## Calls made while building
 
+- It reads about 15 frames a second, so that the graphics card is not kept busy between solves. While the hands-free timer needs the cube, it reads every frame.
 - A solve whose scramble was never seen is not marked: nobody saw anything go wrong. One where only part was seen is marked. This is a reading of the owner's answer, not their words.
 - Each solve gets one explanation of its scramble:
   - The analysis can also find that the cube did not start from its scramble. It then says so in the solve window, the solve gets the same mark in the list, and the window does not repeat "Wrong scramble".

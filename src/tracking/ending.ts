@@ -7,7 +7,7 @@ export type Ending = "solved" | "+2" | "DNF" | "unsure";
 
 const BEFORE_STOP = 50;
 const AFTER_STOP = 300;
-const LEAST_FRAMES = 6;
+const LEAST_FRAMES = 3;
 const LEAST_FIT = 6;
 const LEAST_LEAD = 1.5;
 const LEAST_LEAD_AGREED = 0.75;
