@@ -66,7 +66,7 @@ export type SessionStatus =
 
 export interface SessionState {
   reader: ReaderStatus;
-  offset: number | null;
+  clock: { offset: number; at: number } | null;
   drains: number;
   now: SessionStatus;
 }
@@ -106,7 +106,7 @@ export const FRAMES_AFTER_STOP_MS = READ_PAST_STOP_MS + 250;
 
 export const initialSession: SessionState = {
   reader: { kind: "starting" },
-  offset: null,
+  clock: null,
   drains: 0,
   now: { status: "idle" },
 };
@@ -138,7 +138,7 @@ function arm(state: SessionState, scramble: string | null): Out {
 function stop(state: SessionState, solve: StoppedSolve): Out {
   if (state.now.status !== "reading") return { state, effects: [] };
   const { tally } = state.now;
-  const offset = state.offset ?? 0;
+  const offset = state.clock?.offset ?? 0;
   const timed = {
     solve,
     start: solve.stoppedAt - solve.base.ms - offset,
@@ -158,8 +158,10 @@ function stop(state: SessionState, solve: StoppedSolve): Out {
 }
 
 function frame(state: SessionState, at: number, arrivedAt: number): Out {
-  const offset = state.offset === null ? arrivedAt - at : Math.min(state.offset, arrivedAt - at);
-  const timed = { ...state, offset };
+  const { clock } = state;
+  const sameClock = clock !== null && at >= clock.at;
+  const offset = sameClock ? Math.min(clock.offset, arrivedAt - at) : arrivedAt - at;
+  const timed = { ...state, clock: { offset, at } };
   const now = state.now;
   if (now.status === "reading") {
     return { state: { ...timed, now: { ...now, tally: counted(now.tally, at) } }, effects: [{ type: "read" }] };

@@ -1,5 +1,5 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { parseMoves, recentre } from "../cube/moves";
+import { applyMoves, parseMoves, recentre } from "../cube/moves";
 import { followScramble, type ScrambleState } from "./follow";
 import { simulateReadings, turnsByCentre } from "./simulate";
 
@@ -8,8 +8,20 @@ const SOLVED = recentre(scrambleToFacelets(""));
 const TOP_AND_BACK = [1, 0, 0, 0, 0, 1];
 const THREE_FACES = [1, 1, 0, 0, 0, 1];
 
-function follow(made: string, options: { scramble?: string; present?: number[]; wrong?: number } = {}) {
-  const turns = turnsByCentre("", parseMoves(made), 1000, 400);
+interface Played {
+  scramble?: string;
+  present?: number[];
+  wrong?: number;
+  pause?: { after: number; ms: number };
+  unseen?: [number, number];
+  covered?: [number, number];
+}
+
+function follow(made: string, options: Played = {}) {
+  const { pause, unseen, covered } = options;
+  const turns = turnsByCentre("", parseMoves(made), 1000, 400).map((turn, i) =>
+    pause && i >= pause.after ? { ...turn, at: turn.at + pause.ms } : turn,
+  );
   const readings = simulateReadings({
     start: SOLVED,
     turns,
@@ -19,15 +31,20 @@ function follow(made: string, options: { scramble?: string; present?: number[]; 
     hidden: 0.1,
     seed: 5,
     present: options.present ?? TOP_AND_BACK,
+    gaps: unseen ? [unseen] : [],
   });
   const follower = followScramble(options.scramble ?? SCRAMBLE);
-  const states: ScrambleState[] = readings.map((reading) => follower.push(reading));
-  return { last: states.at(-1)!, warned: states.some((s) => s.kind === "wrong") };
+  const states: ScrambleState[] = readings.map((reading) => {
+    const hidden = covered && reading.at >= covered[0] && reading.at < covered[1];
+    return follower.push(hidden ? { ...reading, present: new Float32Array(6).fill(0.02) } : reading);
+  });
+  const kinds = states.map((s) => s.kind).filter((kind, i, all) => kind !== all[i - 1]);
+  return { last: states.at(-1)!, warned: kinds.includes("wrong"), kinds };
 }
 
 describe("followScramble", () => {
   it("follows a right scramble to its end with only the top and back in view, and never warns", () => {
-    expect(follow(SCRAMBLE)).toEqual({ last: { kind: "following", done: 10, total: 10 }, warned: false });
+    expect(follow(SCRAMBLE)).toMatchObject({ last: { kind: "following", done: 10, total: 10 }, warned: false });
   });
 
   it("counts the moves made so far", () => {
@@ -36,7 +53,7 @@ describe("followScramble", () => {
 
   it("accepts a half turn made as two quarters, and opposite faces turned in either order", () => {
     expect(follow("R U U F' L D' D' B R' U L2 F").warned).toBe(false);
-    expect(follow("L' R U", { scramble: "R L' U" })).toEqual({
+    expect(follow("L' R U", { scramble: "R L' U" })).toMatchObject({
       last: { kind: "following", done: 3, total: 3 },
       warned: false,
     });
@@ -149,6 +166,70 @@ describe("followScramble", () => {
     const made = Array.from({ length: 80 }, (_, i) => faces[(i * 5 + Math.floor(i / 6)) % 6]!);
     const { last } = follow(["R", "U2", ...made].join(" "), { present: THREE_FACES, wrong: 0 });
     expect(last).toMatchObject({ kind: "wrong", slip: { number: 3 } });
+  });
+
+  const DONE = { kind: "following", done: 10, total: 10 };
+
+  it("is unsure while hands cover the cube, never warns, and follows on from where it was", () => {
+    const { last, kinds } = follow(SCRAMBLE, { pause: { after: 4, ms: 3000 }, covered: [2400, 5000] });
+    expect(kinds).toEqual(["following", "unsure", "following"]);
+    expect(last).toEqual(DONE);
+  });
+
+  it("catches up with right turns made out of view, without a warning", () => {
+    expect(follow(SCRAMBLE, { unseen: [2500, 3700] })).toMatchObject({ last: DONE, warned: false });
+  });
+
+  it("names a wrong turn made out of view", () => {
+    expect(follow("R U2 F' L U", { unseen: [2450, 2900] }).last).toMatchObject({
+      kind: "wrong",
+      slip: { number: 5, expected: "D2", did: "U", fix: ["U'"] },
+    });
+  });
+
+  it("does not warn about a wrong turn undone at once", () => {
+    expect(follow("R U2 F' L U U' D2 B R' U L2 F")).toMatchObject({ last: DONE, warned: false });
+  });
+
+  it("takes the warning back once a wrong turn is undone, even if that was out of view", () => {
+    const pause = { after: 5, ms: 3000 };
+    const made = "R U2 F' L U U' D2 B R' U L2 F";
+    for (const unseen of [undefined, [5900, 6300] as [number, number]]) {
+      const { last, kinds } = follow(made, { pause, unseen });
+      expect(kinds).toEqual(["following", "wrong", "following"]);
+      expect(last).toEqual(DONE);
+    }
+  });
+
+  it("lists two wrong turns to undo, last one first, and follows on once both are", () => {
+    expect(follow("R U2 F' L U R").last).toEqual({
+      kind: "wrong",
+      slip: {
+        number: 5,
+        expected: "D2",
+        did: "U",
+        fix: ["R'", "U'"],
+        next: 4,
+        made: ["R", "U2", "F'", "L", "U", "R"],
+      },
+    });
+    const fixed = follow("R U2 F' L U R R' U' D2 B R' U L2 F", { pause: { after: 6, ms: 4000 } });
+    expect(fixed).toMatchObject({ last: DONE, warned: true });
+  });
+
+  it.each([
+    ["a middle slice", "R U2 F' M", ["R'", "L"], ["R", "L'"]],
+    ["a wide turn", "R U2 F' l", ["R'"], ["R"]],
+  ])("undoes %s made instead of a face turn with the face turns it amounts to", (_, played, undo, turned) => {
+    const { last } = follow(played);
+    if (last.kind !== "wrong") throw new Error(`the follower says ${last.kind}`);
+    expect(last.slip.number).toBe(4);
+    expect(last.slip.made.slice(0, 3)).toEqual(["R", "U2", "F'"]);
+    expect(last.slip.made.slice(3).sort()).toEqual([...turned].sort());
+    const back = applyMoves(scrambleToFacelets(""), [...last.slip.made, ...last.slip.fix]);
+    const next = parseMoves(SCRAMBLE).slice(0, last.slip.next);
+    expect(back).toBe(applyMoves(scrambleToFacelets(""), next));
+    expect(undo.length).toBe(turned.length);
   });
 
   it("follows on after a warning was fixed", () => {

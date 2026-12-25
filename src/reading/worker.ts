@@ -132,11 +132,28 @@ let timeWanted = false;
 const line = createLine<Waiting>();
 const gate = createFrameGate();
 
+async function answer(ready: Pipeline, batch: Waiting[]) {
+  const started = performance.now();
+  const read = await readBatch(ready, batch, last).finally(() =>
+    batch.forEach(({ texture }) => ready.cropper.release(texture)),
+  );
+  const gpuMs = performance.now() - started;
+  last = read.last;
+  const wanted = new Set(batch.filter((waiting) => !waiting.onlySight).map(({ at }) => at));
+  const readings = read.readings.filter((r) => wanted.has(r.at));
+  const boxes = read.boxes.filter((_, i) => !batch[i]!.onlySight);
+  const transfer = readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer]);
+  const { size, sights } = read;
+  scope.postMessage({ type: "cube", sights });
+  if (wanted.size > 0)
+    scope.postMessage({ type: "readings", readings, boxes, size, lag: line.waiting(), gpuMs }, transfer);
+}
+
 async function pump(ready: Pipeline) {
   if (busy) return;
   busy = true;
-  try {
-    while (true) {
+  while (true) {
+    try {
       if (timeWanted) {
         timeWanted = false;
         scope.postMessage({ type: "timed", ms: await timeBatch(ready), frames: BATCH });
@@ -144,29 +161,13 @@ async function pump(ready: Pipeline) {
       }
       const batch = line.next();
       if (batch === null) break;
-      if (batch === "finished") {
-        scope.postMessage({ type: "finished" });
-        continue;
-      }
-      const started = performance.now();
-      const read = await readBatch(ready, batch, last);
-      const gpuMs = performance.now() - started;
-      last = read.last;
-      batch.forEach(({ texture }) => ready.cropper.release(texture));
-      const wanted = new Set(batch.filter((waiting) => !waiting.onlySight).map(({ at }) => at));
-      const readings = read.readings.filter((r) => wanted.has(r.at));
-      const boxes = read.boxes.filter((_, i) => !batch[i]!.onlySight);
-      const transfer = readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer]);
-      const { size, sights } = read;
-      scope.postMessage({ type: "cube", sights });
-      if (wanted.size > 0)
-        scope.postMessage({ type: "readings", readings, boxes, size, lag: line.waiting(), gpuMs }, transfer);
+      if (batch === "finished") scope.postMessage({ type: "finished" });
+      else await answer(ready, batch);
+    } catch (error) {
+      fail(error);
     }
-  } catch (error) {
-    fail(error);
-  } finally {
-    busy = false;
   }
+  busy = false;
 }
 
 scope.onmessage = async ({ data }) => {
@@ -179,8 +180,9 @@ scope.onmessage = async ({ data }) => {
   if (data.type === "time") {
     timeWanted = true;
   } else if (data.type === "frame") {
-    if (ready && gate(data.at, line.waiting()))
-      line.push({ texture: ready.cropper.store(data.frame), at: data.at, onlySight: data.onlySight ?? false });
+    const onlySight = data.onlySight ?? false;
+    if (ready && gate(data.at, line.waiting(), onlySight || data.spare))
+      line.push({ texture: ready.cropper.store(data.frame), at: data.at, onlySight });
     data.frame.close();
   } else {
     line.finish();

@@ -219,7 +219,7 @@ export function useAnalysis(options: {
     lookAt.current = toReader;
     const toFollower = (frame: VideoFrame, at: number) => {
       if (probe.current || !readerFree(current.state) || !wants(at)) return false;
-      reader.post({ type: "frame", frame, at }, [frame]);
+      reader.post({ type: "frame", frame, at, spare: true }, [frame]);
       return true;
     };
     readScramble.current = toFollower;
@@ -240,6 +240,11 @@ export function useAnalysis(options: {
       usable.files
         .write("habits", new Blob([JSON.stringify(learned)]))
         .catch((error: unknown) => setNote(`The learned camera position could not be kept: ${reason(error)}`));
+    };
+    const brokeDown = (why: string) => {
+      current.broken(why);
+      if (ready) setModels((n) => n + 1);
+      ready = false;
     };
     reader.listen(
       (message) => {
@@ -275,10 +280,10 @@ export function useAnalysis(options: {
             probe.current = null;
             setCheck(null);
           }
-          current.broken(message.reason);
+          brokeDown(message.reason);
         }
       },
-      (why) => current.broken(why),
+      brokeDown,
     );
     search.listen(
       (message) => {
