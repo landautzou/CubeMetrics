@@ -16,7 +16,7 @@ With an NVIDIA graphics card, make `clips/training/venv-gpu` the same way but in
 ## Each time
 
 1. Record each clip's readings with `tools/readings/record.py`, as for the move search.
-2. Label the frames of every exactly recovered solve. A solve that is not recovered in full is refused, so no label is wrong. Frames within 150 ms of a move are left out.
+2. Label the frames of every exactly recovered solve. A solve that is not recovered in full is refused, so no label is wrong. Frames within 150 ms of a move are labelled in part: the stickers that move are left out.
 
    ```sh
    node clips/training/labels.mjs label <readings.json> <video file name in clips/> <start seconds>
@@ -34,13 +34,15 @@ With an NVIDIA graphics card, make `clips/training/venv-gpu` the same way but in
    clips/training/venv/Scripts/python -I tools/training/train.py clips --hold-out new-4 new-9 --check new-11
    ```
 
+   To go on from a reader already trained, give it with `--start`. After the camera or the light changes, name the clips recorded since with `--favour`, by the start of their names, so they fill half of each round. `tools/training/average.py` averages the weights of readers trained from the same start.
+
 5. Judge the new reader on the held-back solves, beside the original. Both read the same kept pictures.
 
    ```sh
    clips/training/venv/Scripts/python -I tools/training/judge.py clips/models/reader-<date>.onnx clips/readings/new-4.json clips/readings/new-9.json
    ```
 
-Use the new reader only if its stickers right and its move recovery improve on the held-back solves. Compare stickers right on the same stickers for both readers, since a reader that calls more stickers visible is scored on harder ones. Otherwise keep the original and write down why.
+Use the new reader only if its stickers right and its move recovery improve on the held-back solves, and it still recovers solves from older camera positions. Stickers right is held down by answers that are right in their moves but off in their times, so move recovery decides. Compare stickers right on the same stickers for both readers, since a reader that calls more stickers visible is scored on harder ones. Otherwise keep the original and write down why.
 
 If `clips/algorithms/jperm.json` exists (from `tools/algorithms/fetch-jperm.mjs`), labelling uses J Perm's algorithms as naming hints.
 
