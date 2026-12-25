@@ -83,6 +83,29 @@ describe("a wrist in its zone", () => {
     expect(said.at(-1)!.since).toBe(20 * FRAME);
   });
 
+  it("is near its place once it looks about as it did in the rest before the solve, however well that matched", () => {
+    const other = seen(4);
+    const blend = (part: number): Patch => ({
+      ...other,
+      values: seen(1).values.map((v, i) => Math.round(part * v + (1 - part) * other.values[i]!)),
+    });
+    const part = times(100, (i) => i / 100).find((p) => likeness(blend(p), LOOK) >= 0.62)!;
+    const wrist = createWrist([LOOK]);
+    times(40, (i) => wrist(i * FRAME, blend(part)));
+    times(40, (i) => wrist((40 + i) * FRAME, seen(4, i * 9), true));
+    expect(wrist(80 * FRAME, seen(4), true).near).toBe(false);
+    expect(wrist(81 * FRAME, blend(part), true)).toMatchObject({ resting: false, near: true });
+
+    const clear = createWrist([LOOK]);
+    let at = 0;
+    const next = (patch: Patch, landing = false) => clear((at += FRAME), patch, landing);
+    times(40, () => next(seen(1)));
+    times(10, (i) => next(seen(4, i * 9)));
+    expect(times(20, () => next(blend(part))).at(-1)!.resting).toBe(true);
+    times(10, (i) => next(seen(4, i * 9), true));
+    expect(times(12, () => next(blend(part), true)).at(-1)).toMatchObject({ resting: true, near: false });
+  });
+
   it("says a wrist that stops being recognised without moving has faded, not lifted, until it moves", () => {
     const wrist = createWrist([LOOK]);
     const other = seen(4);

@@ -27,8 +27,9 @@ const SETTLE_MS = 80;
 const LOOK_AGAIN_MS = 100;
 const BLIND_MS = 500;
 const LANDING_MS = 1000;
-const NEAR = 0.7;
+const NEAR = 0.75;
 const DULLEST = 0.25;
+const PROPER_REST_MS = 400;
 
 function difference(a: Patch, b: Patch): number {
   let sum = 0;
@@ -105,11 +106,15 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
   let movedAt: number | null = null;
   let lookedAt = -Infinity;
   let alike = false;
+  let bestLike = 0;
+  let restLike = 1;
 
   const forgetLook = () => {
     alike = false;
     lookedAt = -Infinity;
   };
+
+  const likeLooks = (patch: Patch) => Math.max(...looks.map((look) => likeness(patch, look)));
 
   const landedAt = (smooth: Patch): number => {
     let k = recent.length - 1;
@@ -117,7 +122,7 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
     return recent[k]!.at;
   };
 
-  const see = (at: number, patch: Patch): Wrist => {
+  const see = (at: number, patch: Patch, landing: boolean): Wrist => {
     const last = recent.at(-1);
     const blind = last !== undefined && at - last.at > BLIND_MS;
     if (blind) recent = [];
@@ -129,7 +134,10 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
     calmSince = moved < rules.calm ? (calmSince ?? at) : null;
     const settled = calmSince !== null && at - calmSince >= SETTLE_MS;
     if ((wrist.resting || settled) && at - lookedAt >= LOOK_AGAIN_MS) {
-      alike = looks.some((look) => likeness(patch, look) >= rules.alike);
+      const like = likeLooks(patch);
+      alike = like >= rules.alike;
+      bestLike = wrist.resting ? Math.max(bestLike, like) : like;
+      if (wrist.resting && !landing && at - wrist.since >= PROPER_REST_MS) restLike = bestLike;
       lookedAt = at;
     }
     if (!wrist.resting) {
@@ -154,8 +162,8 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
   };
 
   return (at: number, patch: Patch, landing = false): Wrist => {
-    const now = see(at, patch);
+    const now = see(at, patch, landing);
     if (!landing) return now;
-    return { ...now, near: now.resting || looks.some((look) => likeness(patch, look) >= NEAR) };
+    return { ...now, near: likeLooks(patch) >= NEAR * restLike };
   };
 }
