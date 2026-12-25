@@ -217,7 +217,28 @@ The recordings were played into the app at normal speed in Edge, with the real c
 
 **Cost.** Copying the wrist area takes 1.7 ms a frame (99th percentile 3 ms) with the reader running. With the scramble check on, the reader already runs between solves, and the hands add nothing to it. With the check off, it runs only while both wrists rest and during a solve. Inside the solves the reader read 5,806 frames of the first recording, the same as when they were timed with the spacebar, and 3,833 of the second against 3,822.
 
-**Not tested:** the real webcam, inspection on film, typing or using the mouse with the cube in view, changed light, and a bumped camera. In the solves filmed with the keyboard the cube is never put down, so this timer cannot time them.
+### Dull light, a moved camera and grain (measured, 2026-12-24)
+
+The owner reported that starts and stops had become inaccurate. The reader that went live that evening is not the cause: on the second recording its signals and all six times are the same as the older reader's. The picture had changed. In the owner's videos of that evening the right wrist's box had about half the contrast of these recordings (27 against 56), though with other things in the box, because the hands never rest in them.
+
+A wrist counted as moving, or as landed, by fixed steps of brightness. In a dull picture the same movement makes smaller steps, so stops came early and starts late. Grain alone changes a still picture by about 2.5 a frame, which was also the limit for lying still, so a little more of it kept the timer from ever getting ready. The pictures are now smoothed before they are compared, and the limits for moving and landed follow the contrast of the landed wrist. The limits themselves did not change: of 18 sets tried on the first recording, the old one is best.
+
+Both recordings, replayed as filmed, and with the contrast halved and grain added (2 or 2.5 grey levels):
+
+| Recording and light | Before: solves, start and stop error, ms | After                        |
+| ------------------- | ---------------------------------------- | ---------------------------- |
+| First, as filmed    | 5 of 5, -16 to 0, -48 to 16              | 5 of 5, -16 to 16, -16 to 32 |
+| First, dull, 2      | 5 of 5, 0 to 16, -96 to -48              | 5 of 5, -16 to 0, -16 to 16  |
+| First, dull, 2.5    | 0 of 5                                   | 5 of 5, -16 to 0, -16 to 16  |
+| Second, as filmed   | 3 of 3, -6, -32                          | 3 of 3, -6 to 26, -32        |
+| Second, dull, 2     | 3 of 3, -6 to 26, -96 to 32              | 3 of 3, -6 to 26, -80 to -48 |
+| Second, dull, 2.5   | 0 of 3                                   | 3 of 3, -6 to 26, -80 to -48 |
+
+The second recording was not used to choose anything. As filmed, two of its three starts are now 16 and 32 ms later than before. Its stops in dull light are still up to 80 ms early. A lesson taught as filmed works in the dull pictures too.
+
+A moved camera needs setup again. With the picture moved 6 of its 320 pixels nothing changes; moved 8 both ways or 12 sideways, one to two of three solves are missed.
+
+**Not tested:** the real webcam, inspection on film, typing or using the mouse with the cube in view, really changed light, and a bumped camera. In the solves filmed with the keyboard the cube is never put down, so this timer cannot time them.
 
 ### Checks still worth making
 

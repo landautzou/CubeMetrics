@@ -13,6 +13,8 @@ import type { FrameWatcher } from "./useAnalysis";
 
 const MOST_WAITING = 3;
 const UNREADABLE = "This camera's pictures can't be read for the hands-free timer.";
+const FROM_CUBE =
+  "Your hands were not seen landing, so this time came from the cube and can be 0.05 s off. If it keeps happening, run Hands-free setup again.";
 
 export type Lesson = LearnStep | Learned | null;
 
@@ -68,8 +70,7 @@ export function useHandsFree(options: {
       for (const signal of signals) {
         dispatch({ type: "hands", at: signal.at + offset, did: signal.did });
         if (signal.did === "started" && currentPhase() !== "solving") release();
-        if (signal.did === "stopped" && signal.from === "cube")
-          notify("Your hands were not seen landing, so this time was worked out from the cube. It can be 0.05 s off.");
+        if (signal.did === "stopped" && signal.from === "cube") notify(FROM_CUBE);
       }
     };
     const teach = (at: number, picture: Patch) => {
