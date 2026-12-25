@@ -98,6 +98,7 @@ describe("the reader behind the analysis", () => {
     say(0, READY);
     arm();
     film(100);
+    say(0, { type: "cube", sights: [] });
     say(0, { type: "failed", reason: "The graphics card was lost: driver reset" });
     say(0, { type: "failed", reason: "The graphics card was lost: driver reset" });
     await loaded(2);
@@ -108,6 +109,15 @@ describe("the reader behind the analysis", () => {
     expect(frames(readers[1]!.sent).map((m) => m.at)).toEqual([200]);
     expect(searched.filter((m) => m.type === "start")).toHaveLength(2);
     expect(notify).toHaveBeenCalledExactlyOnceWith("Solve analysis: The graphics card was lost: driver reset");
+  });
+
+  it("does not start the reader again when it breaks before it has read anything", async () => {
+    const { readers, say, film } = await setup();
+    say(0, READY);
+    film(100);
+    say(0, { type: "failed", reason: "out of memory" });
+    await act(async () => {});
+    expect(readers).toHaveLength(1);
   });
 
   it("does not keep starting a reader that never gets ready", async () => {

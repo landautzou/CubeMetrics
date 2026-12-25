@@ -2,7 +2,7 @@ import { scrambleToFacelets } from "../cube/cube";
 import { FACE_ORDER, applyMoves, recentre, type Face, type Move } from "../cube/moves";
 import type { MoveEvent, StepRecord } from "../storage/solveStore";
 import { stepCases } from "../tracking/cases";
-import { followHolds, holdMoves, moveOfTurn, nameMoves, turnsOfMove } from "../tracking/naming";
+import { holdMoves, moveOfTurn, nameMoves, turnsOfMove } from "../tracking/naming";
 import { packClip, type PackedClip, type Reading } from "../tracking/readings";
 import { streamTurns, type Gap } from "../tracking/reconstruct";
 import { tidyTurns, type FaceTurn } from "../tracking/search";
@@ -62,14 +62,11 @@ function fromStart(named: readonly TimedMove[], start: number): { hold: Move[]; 
 export function startAnalysis(scramble: string, kit: AnalysisKit) {
   const readings: Reading[] = [];
   const turns = streamTurns(scramble, { anyStart: true });
-  const holds = followHolds(kit.habits.camera);
 
   return {
-    cube: () => holds.name(turns.sofar()),
     push(reading: Reading) {
       readings.push(reading);
       turns.push(reading);
-      holds.push(reading);
     },
     ending: (stop: number) => judgeEnding(readings, stop, scramble, turns.sofar()),
     finish(start: number, ending: Ending): Analysed {

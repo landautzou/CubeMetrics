@@ -2,7 +2,6 @@ import {
   CAMERA,
   cameraFromHold,
   firstTurn,
-  followHolds,
   learnCamera,
   nameErrors,
   nameMoves,
@@ -198,33 +197,6 @@ describe("measuring names", () => {
     ["y y'", 2],
   ])("starts the list of %s at move %i", (moves, first) => {
     expect(firstTurn(parseMoves(moves))).toBe(first);
-  });
-});
-
-describe("following the hold while the solve is read", () => {
-  const follow = (turns: FaceTurn[], readings: Reading[], camera: Camera = CAMERA) => {
-    const holds = followHolds(camera);
-    for (const reading of readings) holds.push(reading);
-    return holds.name(turns);
-  };
-
-  it("names each turn by where its face is in the hand, and each change of hold as a rotation", () => {
-    const [turns, readings] = simulateMoves("R y U x' R", { pauseMs: 600 });
-    expect(follow(turns, readings)).toEqual(parseMoves("R y U x' R"));
-  });
-
-  it("starts with the rotation to the hold the cube is in", () => {
-    const [turns, readings] = simulateMoves("R U", { pauseMs: 600, startHold: parseMoves("x2") });
-    expect(follow(turns, readings)).toEqual(parseMoves("x2 R U"));
-  });
-
-  it("leaves a real solve in the same position and hold as the full naming", () => {
-    const clip = unpackClip(solve2at60);
-    const turns = solve2at60.turns as FaceTurn[];
-    const named = nameMoves(turns, clip.readings, { camera: camera60 as Camera, startHold: clip.startHold });
-    const start = scrambleToFacelets(clip.scramble);
-    const live = follow(turns, clip.readings, camera60 as Camera);
-    expect(applyMoves(start, live)).toBe(applyMoves(start, [...clip.startHold, ...named.map((m) => m.move)]));
   });
 });
 

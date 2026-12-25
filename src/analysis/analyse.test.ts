@@ -46,15 +46,6 @@ describe("startAnalysis", () => {
     expect(result.found.steps.at(-1)!.end).toBe(result.found.moves.at(-1)!.at);
   });
 
-  it("gives the moves read so far, named as the cube is held, for the live cube", () => {
-    const readings = solveReadings(SCRAMBLE, SOLUTION);
-    const next = turnsByCentre(SCRAMBLE, parseMoves(SOLUTION))[7]!.at;
-    const analysis = startAnalysis(SCRAMBLE, KIT);
-    expect(analysis.cube()).toEqual([]);
-    for (const reading of readings.filter((r) => r.at <= next - 150)) analysis.push(reading);
-    expect(analysis.cube()).toEqual(parseMoves(SUNE));
-  });
-
   it("keeps the hold the cube was in before the timer started, so the moves after it land on the right faces", () => {
     const held = applyMoves(scrambleToFacelets(""), parseMoves("x2"));
     const turns = parseMoves(SOLUTION).flatMap((move, j) =>

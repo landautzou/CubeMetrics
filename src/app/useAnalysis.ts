@@ -161,6 +161,7 @@ export function useAnalysis(options: {
     if (!wantReader || !usable) return;
     let live = true;
     let ready = false;
+    let hasRead = false;
     let was = "idle";
     const reader = usable.startReader();
     const search = usable.startSearch();
@@ -243,48 +244,46 @@ export function useAnalysis(options: {
     };
     const brokeDown = (why: string) => {
       current.broken(why);
-      if (ready) setModels((n) => n + 1);
+      if (ready && hasRead) setModels((n) => n + 1);
       ready = false;
     };
-    reader.listen(
-      (message) => {
-        if (message.type === "ready") {
-          ready = true;
-          current.ready();
-          if (timingRef.current) time();
-        } else if (message.type === "cube") {
-          watcherRef.current?.cube(message.sights);
-        } else if (message.type === "readings") {
-          const looking = probe.current;
-          const readings = take(message.readings);
-          const shared = readings.length < message.readings.length;
-          if (!looking && current.state.drains > 0) return giveBack(readings);
-          if (!looking) beforeStart.current?.push(...readings.map(copied));
-          if (!looking) return current.readings(readings, shared ? readings.length : message.boxes.length);
-          looking.readings.push(...readings);
-          looking.boxes.push(...message.boxes);
-          looking.size = message.size;
-        } else if (message.type === "finished") {
-          const looked = probe.current;
-          if (!looked?.finishing) return current.finished();
+    reader.listen((message) => {
+      if (message.type === "ready") {
+        ready = true;
+        current.ready();
+        if (timingRef.current) time();
+      } else if (message.type === "cube") {
+        hasRead = true;
+        watcherRef.current?.cube(message.sights);
+      } else if (message.type === "readings") {
+        const looking = probe.current;
+        const readings = take(message.readings);
+        const shared = readings.length < message.readings.length;
+        if (!looking && current.state.drains > 0) return giveBack(readings);
+        if (!looking) beforeStart.current?.push(...readings.map(copied));
+        if (!looking) return current.readings(readings, shared ? readings.length : message.boxes.length);
+        looking.readings.push(...readings);
+        looking.boxes.push(...message.boxes);
+        looking.size = message.size;
+      } else if (message.type === "finished") {
+        const looked = probe.current;
+        if (!looked?.finishing) return current.finished();
+        probe.current = null;
+        checked(looked);
+      } else if (message.type === "timed") {
+        const timing = { ms: message.ms, frames: message.frames };
+        setTimingWanted(false);
+        setKit((k) => ({ ...k, timing }));
+        usable.files.write("timing", new Blob([JSON.stringify(timing)])).catch(() => {});
+      } else {
+        setTimingWanted(false);
+        if (probe.current) {
           probe.current = null;
-          checked(looked);
-        } else if (message.type === "timed") {
-          const timing = { ms: message.ms, frames: message.frames };
-          setTimingWanted(false);
-          setKit((k) => ({ ...k, timing }));
-          usable.files.write("timing", new Blob([JSON.stringify(timing)])).catch(() => {});
-        } else {
-          setTimingWanted(false);
-          if (probe.current) {
-            probe.current = null;
-            setCheck(null);
-          }
-          brokeDown(message.reason);
+          setCheck(null);
         }
-      },
-      brokeDown,
-    );
+        brokeDown(message.reason);
+      }
+    }, brokeDown);
     search.listen(
       (message) => {
         if (message.type === "ending") current.judged(message.ending);
