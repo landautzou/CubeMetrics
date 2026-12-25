@@ -142,6 +142,31 @@ describe("followScramble", () => {
     expect(states.at(-1)).toEqual({ kind: "lost" });
   });
 
+  const unreadable = (from: number, ms: number) =>
+    seen(recentre(scrambleToFacelets("B2 D' R F2 U' L2 B D R2 F' U R2 D2 L")), "", from, ms).map((reading) => ({
+      ...reading,
+      stickers: reading.stickers.map((chance) => chance / 2 + 1 / 14),
+    }));
+
+  it("does not say it lost track because hands or blur make the cube hard to read", () => {
+    const follower = followScramble(SCRAMBLE);
+    const wrong = recentre(scrambleToFacelets("R U2 F"));
+    const states = [...seen(SOLVED, "R U2 F", 0, 5000), ...unreadable(5100, 8000), ...seen(wrong, "", 13200, 3000)].map(
+      (r) => follower.push(r),
+    );
+    expect(states.some((s) => s.kind === "lost")).toBe(false);
+    expect(states.at(-1)).toMatchObject({ kind: "wrong", slip: { number: 3, fix: ["F2"] } });
+  });
+
+  it("follows from the start again once a lost cube has been solved", () => {
+    const far = recentre(scrambleToFacelets("B2 D' R F2 U' L2 B D R2 F' U R2 D2 L"));
+    const follower = followScramble(SCRAMBLE);
+    const lost = [...seen(SOLVED, "R U2 F", 0, 5000), ...seen(far, "", 5100, 6000)].map((r) => follower.push(r));
+    const again = seen(SOLVED, SCRAMBLE, 11200, 8000).map((r) => follower.push(r));
+    expect(lost.at(-1)).toEqual({ kind: "lost" });
+    expect(again.at(-1)).toEqual({ kind: "following", done: 10, total: 10 });
+  });
+
   it("lists the same moves again once the cube has been turned about and held still", () => {
     const far = recentre(scrambleToFacelets("B2 D' R F2 U' L2 B D R2 F' U R2 D2 L"));
     const wrong = recentre(scrambleToFacelets("R U2 F"));

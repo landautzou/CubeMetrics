@@ -53,7 +53,7 @@ Why it used to lose track after 4 or 5 wrong moves:
 
 Now it searches round every likely wrong position, further while the cube is covered, and can come back to the last wrong position it was sure of. Memory stays fixed: at 12,000 positions it drops the least likely and keeps 8,000.
 
-It says it lost track after 3 s of seeing a cube that fits nothing it knows.
+It says it lost track after 3 s of clearly seeing a cube that fits nothing it knows. Time when hands or blur make the stickers hard to read does not count. Until 2026-12-24 it did, so reading the fix off the screen with the cube tilted away was enough to lose it. The note then says to solve the cube and scramble again, which starts the check over.
 
 ## Measured on real scrambles
 
@@ -80,4 +80,14 @@ Eight scrambles from the owner's recording of 2026-12-23, from the last solve's 
 - On the 144 slips used while tuning: 132 right, 6 wrong lists, 5 without a warning, 1 lost.
 - Scramble 2 lost every slip in one version. Turning the cube about after the scramble counted as losing track, and getting back needed a clearer view than the camera gave. The last wrong position it was sure of now needs no more evidence than before.
 
-Not measured: scrambles really made wrong, and the second recording, whose scrambles are not known.
+**Fixing a slip** (2026-12-24), on three real scrambles from solved, filmed by the owner. A slip is planted, the footage runs on, 6 s of the clip's least readable half second follow, then the same footage plays backwards at half speed as the fix.
+
+|                                      | Before   | Now      |
+| ------------------------------------ | -------- | -------- |
+| Said it lost track                   | 23 of 24 | 0 of 24  |
+| Listed the right fix before the wait | 22 of 24 | 22 of 24 |
+| Followed the scramble again after    | 24 of 24 | 24 of 24 |
+
+The 17 clips of that evening, all scrambled right, raise no false warning in either version. Turning a state and looking it up are also faster: alone, the worst case stays within 0.05 s of the camera.
+
+Not measured: scrambles really made and fixed wrong on camera, and the second recording, whose scrambles are not known.

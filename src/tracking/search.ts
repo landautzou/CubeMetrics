@@ -177,7 +177,14 @@ function stillness(): (reading: Reading) => number {
 
 export function turnState(state: Uint8Array, turn: Pick<FaceTurn, "face" | "quarters">): Uint8Array {
   const { sources } = TURNS[FACE_ORDER.indexOf(turn.face) * 3 + turn.quarters - 1]!;
-  return state.map((_, i) => state[sources[i]!]!);
+  const after = new Uint8Array(54);
+  for (let i = 0; i < 54; i++) after[i] = state[sources[i]!]!;
+  return after;
+}
+
+export function stateNumber(state: Uint8Array): number {
+  const [hi, lo] = hashOf(state);
+  return hi * 2 ** 21 + (lo >>> 11);
 }
 
 export function stateScorer(settings: SearchSettings = SETTINGS) {
