@@ -39,8 +39,10 @@ function scene(cubeLateBy = 0) {
     said,
     hands,
     during(ms: number, cube: CubeNow, wrists: { left?: boolean; right?: boolean; near?: boolean } = {}) {
-      left = { ...place(left, wrists.left), near: wrists.near === true };
-      right = { ...place(right, wrists.right), near: wrists.near === true };
+      left = place(left, wrists.left);
+      right = place(right, wrists.right);
+      left = { ...left, near: wrists.near ?? left.resting };
+      right = { ...right, near: wrists.near ?? right.resting };
       for (const until = at + ms; at < until; at += FRAME) {
         said.push(...hands.see({ type: "wrists", at, left, right }));
         late.push(cubeNow(cube));
@@ -207,6 +209,12 @@ describe("starting", () => {
     expect(said.at(-1)).toEqual({ did: "started", at: said.at(-2)!.at });
   });
 
+  it("is not lost to a wrist that came back near its place after the turns, when the cube is read late", () => {
+    const run = scene(300).during(300, "still").during(1_100, "still", BOTH).during(300, "still", NONE);
+    run.during(100, "carried").during(250, "turning").during(500, "turning", { left: true });
+    expect(run.did()).toEqual(["ready", "lifted", "started"]);
+  });
+
   it("comes from nothing else: one wrist, a lift without the cube, or a cube moved and put down", () => {
     const one = readied().during(300, "still", { left: false }).during(3_000, "turning");
     expect(one.did()).not.toContain("started");
@@ -252,6 +260,16 @@ describe("stopping", () => {
     expect(started().during(500, "still", BOTH).did()).toEqual(["ready", "lifted", "started", "stopped"]);
   });
 
+  it("runs on through wrists that pause in a solve without looking as they did at rest", () => {
+    expect(
+      solving()
+        .during(150, "turning", { ...BOTH, near: false })
+        .during(500, "turning", NONE)
+        .did()
+        .at(-1),
+    ).toBe("started");
+  });
+
   it("holds the clock for one wrist or none only once the cube is down", () => {
     const { hands } = solving();
     for (let at = 6_400; at < 7_000; at += FRAME)
@@ -278,8 +296,12 @@ describe("stopping", () => {
     const stops = (said: HandsSignal[]) => said.filter((s) => s.did === "stopped" || s.did === "resumed");
 
     it.each([150, 250, 400])("still stops at the landing, with the hands down for only %i ms", (ms) => {
-      const { said } = late().during(ms, "solved", BOTH).during(2_000, "turning", NONE);
-      expect(stops(said)).toEqual([{ did: "stopped", at: expect.closeTo(LANDED, -2), from: "wrists" }]);
+      for (const near of [true, false]) {
+        const { said } = late()
+          .during(ms, "solved", { ...BOTH, near })
+          .during(2_000, "turning", NONE);
+        expect(stops(said)).toEqual([{ did: "stopped", at: expect.closeTo(LANDED, -2), from: "wrists" }]);
+      }
     });
 
     it("stops when the hands touched too briefly to be seen resting", () => {

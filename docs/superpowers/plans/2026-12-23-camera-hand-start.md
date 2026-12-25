@@ -238,6 +238,16 @@ The second recording was not used to choose anything. As filmed, two of its thre
 
 A moved camera needs setup again. With the picture moved 6 of its 320 pixels nothing changes; moved 8 both ways or 12 sideways, one to two of three solves are missed.
 
+### A quicker hold (measured, 2026-12-25)
+
+The owner found the end slow. The time was right, but on the first recording the clock ran on for 0.22 to 0.29 s after the hands landed (0.32 to 0.40 s before the dull light change). The quick check for wrists back in place asked for a likeness of 0.7 to the lesson, and on that recording the right wrist reaches only 0.61 to 0.68 at rest, so the clock waited for both wrists to be quite still.
+
+Each wrist is now compared with how alike it was in the rest before that solve, and is back at three quarters of that. Landed wrists score 0.79 or more by 33 ms after landing, and wrists in a solve 0.69 at most. The clock now holds between 0.11 s before and 0.03 s after the landing in all eight solves, filmed and dull, with the reader 130 to 400 ms late. Lowering the fixed limit was not safe: in a solve both wrists reach 0.59. Asking for the cube to be down as well was safe, but had to wait for the reader.
+
+Only a rest of 0.4 s or more before the solve counts for this, so a hand that hovers after the lift does not lower the mark. Wrists that rest without matching that well still count towards the stop, but the pause is no longer shown for them: in the second recording, made dull, both hands paused in the air 3.5 s into a solve and the clock stood still for 0.3 s.
+
+The start had a fault of its own when the reader was late: the pick-up was judged against where the wrists were by then, not when the frame was taken. With the reader 300 ms late, one start of eight was lost. None is now.
+
 **Not tested:** the real webcam, inspection on film, typing or using the mouse with the cube in view, really changed light, and a bumped camera. In the solves filmed with the keyboard the cube is never put down, so this timer cannot time them.
 
 ### Checks still worth making
