@@ -64,6 +64,19 @@ describe("how a solve ended", () => {
       ]);
     });
 
+    const readAtTheStop = (count: number) =>
+      filmed.map(({ stop, turns, clip }) => {
+        const { readings } = unpackClip(clip);
+        const near = readings.filter((r) => r.at >= stop - 50 && r.at <= stop + 300);
+        const few = Array.from({ length: count }, (_, i) => near[Math.floor((i * near.length) / count)]!);
+        return judgeEnding(few, stop, clip.scramble, turns as FaceTurn[]);
+      });
+
+    it("tells them apart from three frames, all a busy graphics card may read, but not from two", () => {
+      expect(readAtTheStop(3)).toEqual(endings.map(({ judged }) => judged));
+      expect(new Set(readAtTheStop(2))).toEqual(new Set(["unsure"]));
+    });
+
     it("is never wrong, only unsure, when the track was lost or a turn was half made", () => {
       expect(endings.filter(({ ending, judged }) => judged !== ending && judged !== "unsure")).toEqual([]);
     });

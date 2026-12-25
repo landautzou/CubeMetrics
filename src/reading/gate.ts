@@ -1,6 +1,17 @@
 export const BATCH = 8;
 const MIN_GAP_MS = 25;
 const FAR_BEHIND = 2 * BATCH;
+const IDLE_GAP_MS = 60;
+
+export function createIdlePace() {
+  let kept = -Infinity;
+  return (at: number, everyFrame: boolean) => {
+    const since = at - kept;
+    if (!everyFrame && since >= 0 && since < IDLE_GAP_MS) return false;
+    kept = at;
+    return true;
+  };
+}
 
 export function createFrameGate() {
   let kept = -Infinity;

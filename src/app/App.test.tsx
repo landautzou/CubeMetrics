@@ -1894,7 +1894,7 @@ describe("camera panel", () => {
       await during(100, "away", "still");
       await during(300, "rest", "still");
       const checking = sent.filter((m) => m.type === "frame");
-      expect(checking.length).toBeGreaterThan(65);
+      expect(checking.length).toBeGreaterThan(50);
       expect(checking.some((m) => m.onlySight)).toBe(false);
       act(() => heard.follow({ type: "failed", scramble: "R U R' U'", reason: "test" }));
       await during(100, "rest", "still");
@@ -1917,8 +1917,8 @@ describe("camera panel", () => {
       await during(200, "rest", "still");
       read(heard, 1_290);
       act(() => heard.reader({ type: "finished" }));
-      read(heard, 1_400, 1_450);
-      expect(followedTimes(followed)).toEqual([100, 250, 1_200, 1_250, 1_280, 1_290, 1_400, 1_450]);
+      read(heard, 1_400, 1_420);
+      expect(followedTimes(followed)).toEqual([100, 250, 1_200, 1_250, 1_280, 1_290, 1_400, 1_420]);
     });
 
     it("keeps a solve's own readings from the scramble check", async () => {

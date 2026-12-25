@@ -4,7 +4,7 @@ import type { AnalysisPlatform } from "../platform/browser";
 import type { FromReader, ToReader } from "../reading/protocol";
 import { memorySolveStore } from "../storage/memorySolveStore";
 import { CAMERA } from "../tracking/naming";
-import { useAnalysis } from "./useAnalysis";
+import { useAnalysis, type FrameWatcher } from "./useAnalysis";
 
 const FILES: Record<string, string> = {
   reader: "model",
@@ -45,7 +45,9 @@ async function setup() {
   };
   const notify = vi.fn<(text: string) => void>();
   const store = memorySolveStore();
-  const watcherRef = { current: null };
+  const watcherRef: { current: FrameWatcher | null } = { current: null };
+  const watchCube = (wanted: boolean) =>
+    void (watcherRef.current = { frame: () => {}, wantsCube: () => wanted, cube: () => {} });
   const hook = renderHook(() =>
     useAnalysis({
       analysis,
@@ -70,6 +72,7 @@ async function setup() {
     notify,
     loaded,
     close,
+    watchCube,
     answer: (message: FromSearch) => act(() => answer(message)),
     film: (at: number) => act(() => film({ close } as unknown as VideoFrame, at, at)),
     say: (reader: number, message: FromReader) => act(() => readers[reader]!.say(message)),
@@ -78,6 +81,7 @@ async function setup() {
 }
 
 const READY: FromReader = { type: "ready", adapter: "test" };
+const at60 = (n: number) => Array.from({ length: n }, (_, i) => (i * 1000) / 60);
 const frames = (sent: ToReader[]) => sent.filter((m) => m.type === "frame");
 
 describe("the reader behind the analysis", () => {
@@ -91,6 +95,40 @@ describe("the reader behind the analysis", () => {
       [100, true],
       [200, undefined],
     ]);
+  });
+
+  it("reads about 15 frames a second between solves, and closes the others", async () => {
+    const { readers, close, say, film } = await setup();
+    say(0, READY);
+    for (const at of at60(60)) film(at);
+    expect(frames(readers[0]!.sent)).toHaveLength(15);
+    expect(close).toHaveBeenCalledTimes(45);
+  });
+
+  it("reads every frame between solves while the hands-free timer needs the cube", async () => {
+    const { readers, say, film, watchCube } = await setup();
+    say(0, READY);
+    watchCube(true);
+    for (const at of at60(30)) film(at);
+    watchCube(false);
+    for (const at of at60(30)) film(500 + at);
+    const read = frames(readers[0]!.sent).map((m) => m.at);
+    expect([read.filter((at) => at < 500).length, read.filter((at) => at >= 500).length]).toEqual([30, 7]);
+  });
+
+  it("reads every frame of a solve", async () => {
+    const { readers, say, film, arm } = await setup();
+    say(0, READY);
+    arm();
+    for (const at of at60(60)) film(at);
+    expect(frames(readers[0]!.sent)).toHaveLength(60);
+  });
+
+  it("goes on reading between solves when the camera's clock starts again", async () => {
+    const { readers, say, film } = await setup();
+    say(0, READY);
+    for (const at of [90_000, 0, 17, 67]) film(at);
+    expect(frames(readers[0]!.sent).map((m) => m.at)).toEqual([90_000, 0, 67]);
   });
 
   it("starts the reader again when it breaks, says so once, and reads the next solve", async () => {
