@@ -1,7 +1,7 @@
 import { scrambleToFacelets } from "../cube/cube";
 import { FACE_ORDER, parseMoves, recentre, type Face, type Move } from "../cube/moves";
 import type { Reading } from "./readings";
-import { SETTINGS, stateScorer, tidyTurns, turnState, type FaceTurn } from "./search";
+import { SETTINGS, stateNumber, stateScorer, tidyTurns, turnState, type FaceTurn } from "./search";
 
 type Turn = Pick<FaceTurn, "face" | "quarters">;
 
@@ -22,6 +22,7 @@ export type ScrambleState =
 
 interface Node {
   id: number;
+  key: number;
   state: Uint8Array;
   onTrack: boolean;
   done: number;
@@ -56,6 +57,7 @@ const FOLLOW_FLOOR = 3;
 const LOST_AFTER = 3000;
 const LOST_FLOOR = 5;
 const IN_VIEW = 1;
+const READABLE = 0.85;
 const BACK_FOR = 500;
 const BACK_FLOOR = 6;
 const SURELY_BEGUN = 3;
@@ -72,7 +74,21 @@ const turnOf = (move: string): Turn => ({
 });
 const undone = ({ face, quarters }: Turn): Turn => ({ face, quarters: (4 - quarters) as 1 | 2 | 3 });
 const tidied = (turns: readonly Turn[]) => tidyTurns(turns.map((t) => ({ ...t, at: 0 }))).map(written);
-const keyOf = (state: Uint8Array) => String.fromCharCode(...state);
+
+function readable({ present, stickers }: Reading): boolean {
+  let sure = 0;
+  let count = 0;
+  for (let face = 0; face < 6; face++) {
+    if (present[face]! < 0.5) continue;
+    for (let i = face * 9; i < face * 9 + 9; i++) {
+      let most = 0;
+      for (let k = i * 7; k < i * 7 + 6; k++) most = Math.max(most, stickers[k]!);
+      sure += most;
+      count++;
+    }
+  }
+  return count > 0 && sure / count >= READABLE;
+}
 
 interface Fit {
   at: number;
@@ -86,18 +102,18 @@ const mean = (fits: readonly Fit[], of: (fit: Fit) => number) =>
 
 function buildGraph(start: string, scramble: readonly Turn[]) {
   let nodes: Node[] = [];
-  const index = new Map<string, number>();
-  const add = (state: Uint8Array, node: Omit<Node, "state" | "around" | "wide" | "id">): Node => {
-    const key = keyOf(state);
+  const index = new Map<number, number>();
+  const add = (state: Uint8Array, node: Omit<Node, "state" | "around" | "wide" | "id" | "key">): Node => {
+    const key = stateNumber(state);
     const was = index.get(key);
     if (was !== undefined) return nodes[was]!;
     const id = nodes.length;
-    const made = { ...node, id, state, wide: false, around: new Int32Array(TURNS.length).fill(-1) };
+    const made = { ...node, id, key, state, wide: false, around: new Int32Array(TURNS.length).fill(-1) };
     nodes.push(made);
     index.set(key, id);
     return made;
   };
-  const step = (from: Node, turn: Turn, node: Omit<Node, "state" | "around" | "wide" | "id">): Node => {
+  const step = (from: Node, turn: Turn, node: Omit<Node, "state" | "around" | "wide" | "id" | "key">): Node => {
     const to = add(turnState(from.state, turn), node);
     const first = FACE_ORDER.indexOf(turn.face) * 3 - 1;
     from.around[first + turn.quarters] = to.id;
@@ -168,7 +184,7 @@ function buildGraph(start: string, scramble: readonly Turn[]) {
     index.clear();
     nodes.forEach((node, n) => {
       node.id = n;
-      index.set(keyOf(node.state), n);
+      index.set(node.key, n);
       node.around = node.around.map((other) => (other < 0 ? -1 : now[other]!));
       if (node.around.includes(-1)) node.wide = false;
     });
@@ -281,7 +297,7 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
     const passed = reading.at - (lastAt ?? reading.at);
     lastAt = reading.at;
     if (fit >= LOST_FLOOR) astray = 0;
-    else if (inView) astray += passed;
+    else if (inView && readable(reading)) astray += passed;
     const settled = reading.at - bestSince >= SETTLED_FOR;
     const sure = settled && fit >= BACK_FLOOR && mean(fits, (f) => f.lead) >= HELD_AHEAD;
     if (node.onTrack && fit >= FOLLOW_FLOOR && (sure || node.done >= SURELY_BEGUN)) begun = true;
