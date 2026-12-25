@@ -9,6 +9,7 @@ import { unpackClip, type RecordedClip } from "../../src/tracking/readings";
 import { findTurns, reconstructSolve, turnErrors } from "../../src/tracking/reconstruct";
 import type { FaceTurn } from "../../src/tracking/search";
 import { turnsByCentre } from "../../src/tracking/simulate";
+import { movingLabels } from "./moving";
 
 const ALGORITHMS = "clips/algorithms/jperm.json";
 const CAMERA_FILE = "clips/readings/camera-60.json";
@@ -35,10 +36,16 @@ function label(readingsPath: string, video: string, start: number, out?: string)
     console.error(`${clip.name}: the reconstruction is ${result.outcome.kind}, so no frame is labelled`);
     process.exit(1);
   }
+  const moving = movingLabels(clip, result.turns, new Set(labels.map((l) => l.at)));
   const path = resolve(out ?? `clips/training/${clip.name}.labels.json`);
   mkdirSync(dirname(path), { recursive: true });
-  writeFileSync(path, JSON.stringify({ name: clip.name, video: basename(video), start, turns: result.turns, labels }));
-  console.log(`${clip.name}: ${labels.length} of ${clip.readings.length} frames labelled, written to ${path}`);
+  writeFileSync(
+    path,
+    JSON.stringify({ name: clip.name, video: basename(video), start, turns: result.turns, labels, moving }),
+  );
+  console.log(
+    `${clip.name}: ${labels.length} of ${clip.readings.length} frames labelled, ${moving.length} more in part, written to ${path}`,
+  );
 }
 
 function knownTurns(clip: RecordedClip): FaceTurn[] {
