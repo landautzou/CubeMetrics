@@ -41,6 +41,7 @@ const STRETCH = 1000;
 const SEEN_AGAIN = 3000;
 const LONGEST_GAP = 4000;
 const EDGE = 300;
+const NEAR_TAIL = 3000;
 const TAIL = 10_000;
 const SOLVED = recentre(scrambleToFacelets(""));
 
@@ -223,13 +224,14 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
       if (seen?.outcome.kind === "full" && !looksSolved) return seen;
       const solved = { ...options, expectSolved: true };
       const back = searchBackward(readings, settings);
-      back.reach(
-        Math.max(
-          0,
-          readings.findIndex((r) => r.at >= readings.at(-1)!.at - TAIL),
-        ),
-      );
-      const first = settle(forward, readings, start, solved, settings, back);
+      const joinedWithin = (span: number) => {
+        const from = readings.findIndex((r) => r.at >= readings.at(-1)!.at - span);
+        back.reach(Math.max(0, from));
+        return settle(forward, readings, start, solved, settings, back);
+      };
+      const near = joinedWithin(NEAR_TAIL);
+      if (near.outcome.kind === "full") return near;
+      const first = joinedWithin(TAIL);
       if (first.outcome.kind === "full") return first;
       if (seen?.outcome.kind === "full") return seen;
       const solvedFit = readings.length === 0 ? -Infinity : endFit(readings, SOLVED, [], settings);
