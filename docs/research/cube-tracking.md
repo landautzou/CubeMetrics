@@ -170,7 +170,7 @@ Both solves are still for about 1.1 s before the first turn and after the last. 
 
 In the app, one wrong scramble turn, or a first turn within 300 ms of the first frame, failed the whole solve with "The turns could not be worked out". Now, when nothing fits the scramble, the search runs backwards over the whole solve from a solved cube, which needs no scramble. On the 17 recorded solves (trained reader) it finds the true start and every turn with one scramble turn reversed. With the video cut to 100 ms before the first turn, 15 are exact and 2 differ by one turn.
 
-The backward search invents turns if the cube is not solved at the end, sometimes with a fit above the floor (3.95 and 5.33). So the last 300 ms must fit a solved cube: solved endings score 8.9 to 15.9, endings one, three and eight turns short score 7.2 at most, and the floor is 8.
+The backward search invents turns if the cube is not solved at the end, sometimes with a fit above the floor (3.95 and 5.33). So the last 300 ms must fit a solved cube: solved endings score 8.9 to 15.9, endings one, three and eight turns short score 7.2 at most (8.7 on the solves of 24 December), and the floor is 8. Since 2026-12-24 it is 5 when the scramble is taken as right, see "Sixteen new solves".
 
 ### A solve whose start was not seen (measured, 2026-12-23)
 
@@ -316,6 +316,15 @@ Trained from the shipped reader on 9 of the new position's solves, 11 in the sec
 | solve 14       | 88.4 → 89.1%   | 0                   | 0                  |
 
 With every other frame left out, solve 1 is lost by both readers and the others are right with both. Mat-5, which the first stage alone recovers, is still lost, though the second stage trained on it. The second stage alone lost the end of an old camera's solve; the average does not.
+
+### Sixteen new solves (measured, 2026-12-24)
+
+Solves 70 to 85, filmed that evening and trained on by neither reader. Through the app's analysis the older reader gave 15 of 16 right and the one shipped that day 14. The older one missed solve 76, by 3 turns from a wrong start. On 13 of the 16 the two agree on every turn. The two the shipped reader missed came from the search, not the reader:
+
+- **Solve 80** was lost by the shipped reader. About 12 turns fall within one second under the hands, and the forward search drops the true path there. The backward search has it, and the two overlap for a second, but the backward search was not carried that far: the cube at the end scored 7.9 as solved, and the floor was 8. That floor keeps turns from being invented when the start is not known. When the scramble fits, both ends are fixed, so the floor for that case is now 5, and all 95 turns come out right.
+- **Solve 71** was not scrambled as listed: 12 stickers differ, clear to see for 3.8 s before the first turn. The turns fitted the scramble in part (3.3), so the true start was never tried. It is now tried whenever the scramble gives no full solve, and is used if it fits better (7.3).
+
+With both changes the shipped reader gives 16 of 16, and the older one still misses solve 76. The ten solves of 23 December come out as before. The risk is invented turns, because a cube one turn short of solved often passes the lower floor: on these solves that ending scores 0.8 to 8.7, and 5 or more on 8 of 15. So the worst case was made on purpose. Eight solves were cut one or two turns short and also covered for 2 s part way, so the forward search is lost, and finished as judged, as unsure and as solved. Twelve whole solves were covered the same way. All 39 results are the same as before the change, and so are 18 milder ones.
 
 ## Not verified
 
