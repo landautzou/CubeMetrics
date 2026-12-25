@@ -339,6 +339,14 @@ No solve that was right before changed. Old and new code were also run side by s
 
 What is left: with an early scramble move changed, `dec23-1` still comes out complete with 14 turns wrong, because the scramble it is given cannot be met and fits worse than the made-up start.
 
+### A shorter wait after the stop (measured, 2026-12-25)
+
+Most of the wait was the backward search over the last 10 s. It now goes back 3 s first, and on to 10 s and then to the first frame only if that does not give a full solve.
+
+On the 32 solves of 23 and 24 December, going back 10, 5, 3, 2 or 1 s first gave the same number of wrong turns every time. 3 s was kept to leave some room. Old and new code were also run on 165 awkward versions of 15 of these solves (cut short, frames thinned out, 1 or 2 s covered, a wrong scramble, the start replaced). All came out the same but two, which differ by 0.01 in the fit and have no turn wrong either way.
+
+Time to finish, one solve at a time on an idle computer: 2.0 to 2.4 s before, 0.6 to 0.9 s after, on six solves whose end is seen well. A solve that needs the longer search gains nothing: solve 80 took 5.7 s before and 6.4 s after.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.

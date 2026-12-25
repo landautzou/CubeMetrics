@@ -355,6 +355,16 @@ describe("a solve whose start was not seen", () => {
     );
   });
 
+  it("works out a solve seen to its end by going back over only its last few seconds", () => {
+    const { stream, searchedFor } = push(SOLVE_READINGS);
+    const began = performance.now();
+    const found = stream.finish({ ending: "solved" });
+    const took = performance.now() - began;
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(found.turns, SOLVE_TURNS)).toBe(0);
+    expect(took).toBeLessThan(searchedFor * (6000 / SOLVE_READINGS.at(-1)!.at));
+  });
+
   it("says a solve cannot be worked out in less time than one more search takes", () => {
     const short = SOLVE_TURNS.slice(0, -5);
     const readings = simulateReadings({
