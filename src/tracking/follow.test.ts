@@ -1,7 +1,10 @@
 import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, parseMoves, recentre } from "../cube/moves";
 import { followScramble, type ScrambleState } from "./follow";
+import { unpackClip } from "./readings";
 import { simulateReadings, turnsByCentre } from "./simulate";
+import scramble71Wrong from "../fixtures/readings/scramble-71-wrong.json";
+import solve80DimEnd from "../fixtures/readings/solve-80-dim-end.json";
 
 const SCRAMBLE = "R U2 F' L D2 B R' U L2 F";
 const SOLVED = recentre(scrambleToFacelets(""));
@@ -147,6 +150,22 @@ describe("followScramble", () => {
       ...reading,
       stickers: reading.stickers.map((chance) => chance / 2 + 1 / 14),
     }));
+
+  it("says the scramble is wrong when a finished cube is clearly seen with stickers that do not match it", () => {
+    const { readings, scramble } = unpackClip(scramble71Wrong);
+    const follower = followScramble(scramble);
+    const kinds = readings.map((reading) => follower.push(reading).kind);
+    expect(kinds).toContain("following");
+    expect(kinds.at(-1)).toBe("lost");
+  }, 60_000);
+
+  it("does not call a scramble wrong while the cube matches it", () => {
+    const { readings, scramble } = unpackClip(solve80DimEnd);
+    const follower = followScramble(scramble);
+    const states = readings.filter((r) => r.at < 1900).map((reading) => follower.push(reading));
+    expect(states.map((s) => s.kind)).not.toContain("lost");
+    expect(states.some((s) => s.kind === "following" && s.done === s.total)).toBe(true);
+  }, 60_000);
 
   it("does not say it lost track because hands or blur make the cube hard to read", () => {
     const follower = followScramble(SCRAMBLE);

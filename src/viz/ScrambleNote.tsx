@@ -20,7 +20,7 @@ function howToFix({ fix, next }: Slip, total: number): string {
 function textOf(note: ScrambleNoteState): string {
   if (note.kind === "wrong") return `${whatHappened(note.slip)} ${howToFix(note.slip, note.total)}`;
   if (note.kind === "lost")
-    return "Wrong scramble. The camera lost track of your moves. Solve the cube and scramble it again.";
+    return "Wrong scramble, and the camera cannot tell how to fix it. Solve the cube and scramble it again.";
   if (note.kind === "short") return `Saw ${note.done} of ${note.total} moves`;
   return "Scramble not checked";
 }
