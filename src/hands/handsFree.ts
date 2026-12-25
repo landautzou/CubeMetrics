@@ -19,6 +19,7 @@ interface Lifted {
 
 interface Solving {
   phase: "solving";
+  startedAt: number;
   y: number;
   nearSince: number | null;
   awaySince: number | null;
@@ -42,6 +43,7 @@ const HANDS_AFTER_CUBE_MS = 64;
 const NEAR_MS = 40;
 const AWAY_MS = 100;
 const PAUSE_MS = 1000;
+const NO_LANDING_MS = 3000;
 const STALE_MS = 1000;
 const LATE_MS = 1000;
 
@@ -105,7 +107,15 @@ export function createHandsFree() {
     if (cube.still && cube.still.since > pickedUpAt) return unready(at);
     const solvingNow = turns === TURNS || at - pickedUpAt >= NO_TURN_MS;
     if (!solvingNow || at - state.at < CONFIRM_MS || left.resting || right.resting) return [];
-    now = { phase: "solving", y: state.y, nearSince: null, awaySince: null, paused: "no", pausedAt: 0 };
+    now = {
+      phase: "solving",
+      startedAt: state.at,
+      y: state.y,
+      nearSince: null,
+      awaySince: null,
+      paused: "no",
+      pausedAt: 0,
+    };
     return [{ did: "started", at: state.at }];
   };
 
@@ -120,7 +130,7 @@ export function createHandsFree() {
     const away = awaySince !== null && at - awaySince >= AWAY_MS;
     const next: Solving = { ...state, nearSince, awaySince };
     now = next;
-    if (state.paused === "no" && landed) {
+    if (state.paused === "no" && landed && at - state.startedAt >= NO_LANDING_MS) {
       next.paused = "yes";
       next.pausedAt = at;
       return [{ did: "landing", at: down ? Math.min(at, down.downAt + HANDS_AFTER_CUBE_MS) : at }];

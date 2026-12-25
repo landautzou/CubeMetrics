@@ -238,6 +238,16 @@ describe("stopping", () => {
     expect(from(10_000, 200, true)).toEqual(["landing"]);
   });
 
+  it("does not take wrists near their places for a landing in the first three seconds, but still stops on a real one", () => {
+    const started = () => readied().during(300, "still", NONE).during(1_000, "turning");
+    const { hands } = started();
+    const said: HandsSignal[] = [];
+    for (let at = 2_400; at < 4_500; at += FRAME)
+      said.push(...hands.see({ type: "wrists", at, left: hint(true), right: hint(true) }));
+    expect(said).toEqual([{ did: "landing", at: expect.closeTo(4_000, -2) }]);
+    expect(started().during(500, "still", BOTH).did()).toEqual(["ready", "lifted", "started", "stopped"]);
+  });
+
   it("holds the clock for one wrist or none only once the cube is down", () => {
     const { hands } = solving();
     for (let at = 6_400; at < 7_000; at += FRAME)

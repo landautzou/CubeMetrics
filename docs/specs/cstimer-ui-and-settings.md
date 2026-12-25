@@ -92,7 +92,7 @@ The main screen, both popups and a new settings dialog are rebuilt to match the 
 29. As a cuber, I want to choose which keys stop the timer (Any key, Spacebar or letters, Spacebar), defaulting to Any key, so that I can avoid accidental stops.
 30. As a cuber, I want the clock to run on screen in 0.1 s steps while I solve by default ("Timer update is: 0.1s"), with Update, Seconds, Inspection and None ("solve") also available, so that I can see my time as it goes.
 31. As a cuber, I want a voice to call out "8 seconds" and "12 seconds" during inspection, like a WCA judge, at a volume I can set, so that I know how much inspection time I've used.
-32. As a cuber, I want everything except the time to disappear from the moment I hold to start until I stop, so that I can practise without distraction. The time shows 0.00 while I hold, red and then green, with a green bar on each side once it is ready. During inspection the held time stays the countdown. (Changed 2026-12-23. It replaces "Hide all elements when timing", which was off by default and only cleared the screen once a solve ran.)
+32. As a cuber, I want everything except the time to disappear from the moment I hold to start until I stop, so that I can practise without distraction. It is all back the moment I stop, with no fade; with the hands-free timer that is when my hands land, with the next scramble, and the time joins the list once the stop is sure. The time shows 0.00 while I hold, red and then green, with a green bar on each side once it is ready. During inspection the held time stays the countdown. (Changed 2026-12-23. It replaces "Hide all elements when timing", which was off by default and only cleared the screen once a solve ran.)
 
 ### Left column: current vs best
 

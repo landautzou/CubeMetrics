@@ -1759,7 +1759,13 @@ describe("camera panel", () => {
       expect(screen.getByTestId("time")).toHaveTextContent(/^0\.00$/);
       await during(5_000, "away", "turning");
       expect(listRows()).toHaveLength(0);
-      await during(600, "rest", "still");
+      expect(cleared()).toBe(true);
+      await during(100, "rest", "still");
+      expect(cleared()).toBe(false);
+      expect(listRows()).toHaveLength(0);
+      expect(screen.getByTestId("scramble")).toHaveTextContent("F2 D");
+      await during(500, "rest", "still");
+      expect(screen.getByTestId("scramble")).toHaveTextContent("F2 D");
       expect(within(listRows()[0]!).getByText(/^5\.[23]\d$/)).toBeInTheDocument();
       await during(1_500, "rest", "still");
       expect(cleared()).toBe(false);
