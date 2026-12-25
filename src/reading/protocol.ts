@@ -4,7 +4,7 @@ import type { Box, FrameSize } from "./finder";
 
 export type ToReader =
   | { type: "start"; reader: ArrayBuffer; detector: ArrayBuffer }
-  | { type: "frame"; frame: VideoFrame; at: number; onlySight?: true }
+  | { type: "frame"; frame: VideoFrame; at: number; onlySight?: true; spare?: true }
   | { type: "finish" }
   | { type: "time" };
 

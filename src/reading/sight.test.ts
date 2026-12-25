@@ -24,4 +24,9 @@ describe("what the hands-free timer is told about the cube", () => {
     expect(cubeSight(5, SIZE, { ...BOX, sure: 0.8 }, faces([]), 0.9)).toEqual(nothing);
     expect(cubeSight(5, SIZE)).toEqual(nothing);
   });
+
+  it("knows where a covered cube is, but not how plain it is", () => {
+    const covered = { ...faces([]), present: new Float32Array(6).fill(0.4) };
+    expect(cubeSight(5, SIZE, BOX, covered)).toEqual({ at: 5, cube: { x: 640, y: 550 }, turning: 0, plain: null });
+  });
 });

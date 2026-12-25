@@ -2,9 +2,10 @@ import { scrambleToFacelets } from "../cube/cube";
 import { FACE_ORDER, applyMoves, recentre, type Face, type Move } from "../cube/moves";
 import type { MoveEvent, StepRecord } from "../storage/solveStore";
 import { stepCases } from "../tracking/cases";
-import { followHolds, holdMoves, nameMoves } from "../tracking/naming";
+import { holdMoves, moveOfTurn, nameMoves, turnsOfMove } from "../tracking/naming";
 import { packClip, type PackedClip, type Reading } from "../tracking/readings";
 import { streamTurns, type Gap } from "../tracking/reconstruct";
+import { tidyTurns, type FaceTurn } from "../tracking/search";
 import { cfopSteps, type TimedMove } from "../tracking/steps";
 import { judgeEnding, type Ending } from "../tracking/ending";
 import type { Habits } from "./habits";
@@ -42,17 +43,30 @@ function withLastTurn(scramble: string, hold: readonly Move[], moves: readonly T
   return last === undefined ? moves : [...moves, { move: last, at: moves.at(-1)!.at }];
 }
 
+const EARLY_START = 300;
+
+function fromStart(named: readonly TimedMove[], start: number): { hold: Move[]; moves: TimedMove[] } {
+  let held = SOLVED;
+  let next = 0;
+  const misread: FaceTurn[] = [];
+  for (const { move, at } of named) {
+    if (at > start || (at >= start - EARLY_START && !isRotation(move))) break;
+    misread.push(...turnsOfMove(held, move).map((turn) => ({ ...turn, at })));
+    held = applyMoves(held, [move]);
+    next++;
+  }
+  const left = tidyTurns(misread).map((turn) => ({ move: moveOfTurn(held, turn), at: turn.at }));
+  return { hold: holdMoves(held), moves: [...left, ...named.slice(next)] };
+}
+
 export function startAnalysis(scramble: string, kit: AnalysisKit) {
   const readings: Reading[] = [];
   const turns = streamTurns(scramble, { anyStart: true });
-  const holds = followHolds(kit.habits.camera);
 
   return {
-    cube: () => holds.name(turns.sofar()),
     push(reading: Reading) {
       readings.push(reading);
       turns.push(reading);
-      holds.push(reading);
     },
     ending: (stop: number) => judgeEnding(readings, stop, scramble, turns.sofar()),
     finish(start: number, ending: Ending): Analysed {
@@ -72,12 +86,8 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
         camera: kit.habits.camera,
         algorithms: kit.algorithms,
       });
-      const before = (at: number) => at < start || at <= seenFrom;
-      const held = named.filter((m) => before(m.at) && isRotation(m.move)).map((m) => m.move);
-      const hold = holdMoves(applyMoves(SOLVED, held));
-      const moves = named
-        .filter((m) => m.at <= until && !(before(m.at) && isRotation(m.move)))
-        .map(({ move, at }) => ({ move, at: Math.round(at - start) }));
+      const { hold, moves: made } = fromStart(named, Math.max(start, seenFrom));
+      const moves = made.filter((m) => m.at <= until).map(({ move, at }) => ({ move, at: Math.round(at - start) }));
       if (!moves.some((m) => !isRotation(m.move))) return failed(NO_TURN);
       const from = found.start ?? scramble;
       const counted = ending === "+2" ? withLastTurn(from, hold, moves) : moves;

@@ -2,7 +2,7 @@ import { startAnalysis, type AnalysisKit } from "./analyse";
 import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, parseMoves, recentre } from "../cube/moves";
 import { CAMERA, heldPose, turnsOfMove } from "../tracking/naming";
-import { simulateReadings, turnsByCentre } from "../tracking/simulate";
+import { simulateMoves, simulateReadings, turnsByCentre } from "../tracking/simulate";
 import type { Ending } from "../tracking/ending";
 import solve3at60 from "../fixtures/readings/solve-3-60.json";
 import { packClip, unpackClip, type Reading } from "../tracking/readings";
@@ -46,15 +46,6 @@ describe("startAnalysis", () => {
     expect(result.found.steps.at(-1)!.end).toBe(result.found.moves.at(-1)!.at);
   });
 
-  it("gives the moves read so far, named as the cube is held, for the live cube", () => {
-    const readings = solveReadings(SCRAMBLE, SOLUTION);
-    const next = turnsByCentre(SCRAMBLE, parseMoves(SOLUTION))[7]!.at;
-    const analysis = startAnalysis(SCRAMBLE, KIT);
-    expect(analysis.cube()).toEqual([]);
-    for (const reading of readings.filter((r) => r.at <= next - 150)) analysis.push(reading);
-    expect(analysis.cube()).toEqual(parseMoves(SUNE));
-  });
-
   it("keeps the hold the cube was in before the timer started, so the moves after it land on the right faces", () => {
     const held = applyMoves(scrambleToFacelets(""), parseMoves("x2"));
     const turns = parseMoves(SOLUTION).flatMap((move, j) =>
@@ -82,6 +73,14 @@ describe("startAnalysis", () => {
     expect(result.found.hold).toEqual(["x2"]);
     expect(result.found.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
     expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
+  });
+
+  it("leaves out a turn misread while the cube was turned about before the timer started, and keeps the faces right", () => {
+    const [, readings] = simulateMoves("F y L' R U R' U'", { pauseMs: 700, fps: 60 });
+    const result = analyse(readings, 500 + 2.5 * 700, "", "DNF");
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.found.hold).toEqual(["y"]);
+    expect(result.found.moves.map((m) => m.move).join(" ")).toBe("R U R' U'");
   });
 
   it("analyses a wrongly scrambled solve from the state the cube was really in", () => {

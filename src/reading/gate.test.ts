@@ -25,4 +25,24 @@ describe("frame gate", () => {
     expect(times.slice(0, 4).map((at) => gate(at, 20))).toEqual([true, false, true, false]);
     expect(times.slice(4).map((at) => gate(at, 2))).toEqual([true, true]);
   });
+
+  it("leaves out more spare frames the further behind it is, and none of a solve's 30 a second", () => {
+    const kept = (waiting: number, spare: boolean) => {
+      const gate = createFrameGate();
+      return at60(120).filter((at) => gate(at, waiting, spare)).length;
+    };
+    expect([3, 12, 32, 64].map((waiting) => kept(waiting, true))).toEqual([120, 60, 40, 20]);
+    expect([3, 12, 32, 64].map((waiting) => kept(waiting, false))).toEqual([120, 60, 60, 60]);
+  });
+
+  it("reads no frame twice", () => {
+    const gate = createFrameGate();
+    expect([0, 17, 17, 33].map((at) => gate(at, 0))).toEqual([true, true, false, true]);
+  });
+
+  it("goes on at once when the camera's clock starts again while the reader is behind", () => {
+    const gate = createFrameGate();
+    gate(90_000, 20);
+    expect([0, 17, 33].map((at) => gate(at, 20))).toEqual([true, false, true]);
+  });
 });

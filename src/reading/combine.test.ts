@@ -1,4 +1,4 @@
-import { combine } from "./combine";
+import { combine, turnChance } from "./combine";
 
 const series = (n: number, value: (i: number) => number) => Float32Array.from({ length: n }, (_, i) => value(i));
 
@@ -79,5 +79,12 @@ describe("combine", () => {
         0.4876891, 0.8106623, 0.8166372, 0.5496836,
       ]),
     );
+  });
+});
+
+describe("turnChance", () => {
+  it("averages a frame's own three views", () => {
+    const turning = Float32Array.from([0.9, 0.9, 0.9, 0, 0.3, 0.6, 1, 1, 1]);
+    expect([0, 1, 2].map((frame) => turnChance(turning, frame))).toEqual(close([0.9, 0.3, 1]));
   });
 });

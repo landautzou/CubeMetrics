@@ -1,4 +1,4 @@
-import { NOT_SEEN, NO_TURN, startAnalysis, type AnalysisKit } from "./analyse";
+import { NOT_SEEN, NO_TURN, startAnalysis, type AnalysisKit, type Found } from "./analyse";
 import { READ_PAST_STOP_MS, createSession, type SessionPorts, type StoppedSolve } from "./session";
 import { scrambleToFacelets } from "../cube/cube";
 import { parseMoves, recentre } from "../cube/moves";
@@ -49,7 +49,9 @@ const base = (id: number, ms: number): AnalysisRecord => ({
   steps: [],
 });
 
-function harness(options: { save?: (record: AnalysisRecord) => Promise<void> } = {}) {
+const FOUND: Found = { outcome: "full", colour: null, hold: [], moves: [], steps: [] };
+
+function harness(options: { save?: (record: AnalysisRecord) => Promise<void>; found?: Found } = {}) {
   const sent: number[] = [];
   const pushed: Reading[] = [];
   const statuses: string[] = [];
@@ -62,9 +64,11 @@ function harness(options: { save?: (record: AnalysisRecord) => Promise<void> } =
     startSearch: (scramble) => void (analysis = startAnalysis(scramble, KIT)),
     push: (readings) => {
       pushed.push(...readings);
+      if (options.found) return;
       for (const reading of readings) analysis!.push(reading);
     },
     finishSearch: (start, stop) => {
+      if (options.found) return session.analysed({ ok: true, found: options.found });
       const ending = analysis!.ending(stop);
       const result = analysis!.finish(start, ending);
       queueMicrotask(() => {
@@ -92,6 +96,24 @@ function harness(options: { save?: (record: AnalysisRecord) => Promise<void> } =
 }
 
 const settle = () => new Promise((resolve) => setTimeout(resolve, 0));
+
+const FILMED = 4_000;
+
+function film(made: ReturnType<typeof harness>, options: { id: number; clock?: number; later?: number }) {
+  const { session, stop } = made;
+  const { id, clock = 0, later = 0 } = options;
+  const at = Array.from({ length: 121 }, (_, i) => Math.round((i * FILMED) / 120));
+  const stoppedAt = FILMED - READ_PAST_STOP_MS - 100;
+  const show = (times: number[]) =>
+    times.map((t, i) => session.frame(i, t + clock, t + later + OFFSET + LATENCY + (i % 7 === 3 ? 0 : 60)));
+  show(at.filter((t) => t <= stoppedAt));
+  const solve = stop(id, stoppedAt);
+  session.stop({ ...solve, stoppedAt: solve.stoppedAt + later });
+  const taken = show(at.filter((t) => t > stoppedAt)).filter(Boolean).length;
+  return { taken, readings: at.map((t) => ({ ...solveReadings("", 1)[0]!, at: t + clock })) };
+}
+
+const WANTED_AFTER_STOP = 15;
 
 describe("analysis session", () => {
   it("reads from the arm to half a second past the stop, then saves the moves, steps and cases of the solve", async () => {
@@ -276,6 +298,126 @@ describe("analysis session", () => {
     session.finished();
     session.readings(readings.slice(8, 16));
     expect(pushed).toEqual(readings.slice(8, 16));
+  });
+
+  it("drops the readings of two cancelled starts in a row, and keeps those of the solve that follows", async () => {
+    const made = harness({ found: FOUND });
+    const { session, ports, pushed, show, finishes } = made;
+    const cancelled = solveReadings("", 300);
+    session.ready();
+    for (let start = 0; start < 2; start++) {
+      session.arm(SCRAMBLE);
+      show(cancelled);
+      session.cancel();
+    }
+    session.arm(SCRAMBLE);
+    const { readings } = film(made, { id: 6, clock: 1_000, later: 1_000 });
+    expect(finishes()).toBe(3);
+    for (let start = 0; start < 2; start++) {
+      session.readings(cancelled);
+      session.finished();
+    }
+    expect(ports.save).not.toHaveBeenCalled();
+    session.readings(readings);
+    session.finished();
+    await settle();
+    expect(pushed).toEqual(readings);
+    expect(vi.mocked(ports.save).mock.calls[0]![0]).toMatchObject({ id: 6, read: { seen: readings.length } });
+  });
+
+  it("asks the reader for nothing when a start is cancelled before the camera gave a frame", () => {
+    const { session, show, finishes, pushed } = harness({ found: FOUND });
+    const readings = solveReadings("", 300);
+    session.ready();
+    session.arm(SCRAMBLE);
+    session.cancel();
+    session.arm(SCRAMBLE);
+    show(readings);
+    session.readings(readings);
+    expect(finishes()).toBe(0);
+    expect(pushed).toEqual(readings);
+  });
+
+  it("times each of two solves in a row by the frames that came quickest, whatever others were held up by", async () => {
+    const made = harness({ found: FOUND });
+    const { session, ports, waits, finishes } = made;
+    session.ready();
+    for (const [id, later] of [
+      [1, 0],
+      [2, 60_000],
+    ] as const) {
+      session.arm(SCRAMBLE);
+      const { taken, readings } = film(made, { id, clock: later, later });
+      expect(taken).toBe(WANTED_AFTER_STOP);
+      waits[0]!();
+      expect(finishes()).toBe(id);
+      session.readings(readings);
+      session.finished();
+      await settle();
+    }
+    const [first, second] = vi.mocked(ports.save).mock.calls.map(([record]) => record);
+    expect(first).toMatchObject({ id: 1, outcome: "full", videoStart: -START });
+    expect(second).toEqual({ ...first, id: 2 });
+    expect(session.state.now.status).toBe("done");
+  });
+
+  it("ignores the wait of a solve already saved when the next one has just stopped", async () => {
+    const made = harness({ found: FOUND });
+    const { session, show, stop, waits, finishes } = made;
+    session.ready();
+    session.arm(SCRAMBLE);
+    film(made, { id: 1 });
+    session.finished();
+    await settle();
+    session.arm(SCRAMBLE);
+    show(solveReadings("", 1_000).map((r) => ({ ...r, at: r.at + 5_000 })));
+    session.stop(stop(2, 6_000));
+    waits[0]!();
+    expect(finishes()).toBe(1);
+    waits[1]!();
+    expect(finishes()).toBe(2);
+  });
+
+  it("keeps the times of a solve filmed after the camera's clock started again", async () => {
+    const made = harness({ found: FOUND });
+    const { session, ports, show } = made;
+    session.ready();
+    show(solveReadings("", 200).map((r) => ({ ...r, at: r.at + 90_000 })));
+    session.arm(SCRAMBLE);
+    const { taken } = film(made, { id: 2, later: 100_000 });
+    session.finished();
+    await settle();
+    expect(vi.mocked(ports.save).mock.calls[0]![0].videoStart).toBe(-START);
+    expect(taken).toBe(WANTED_AFTER_STOP);
+  });
+
+  it("says how long the camera paused during a solve", async () => {
+    const { session, ports, show, stop } = harness({ found: FOUND });
+    session.ready();
+    session.arm(SCRAMBLE);
+    show(solveReadings("", 3_000).filter((r) => r.at <= 1_000 || r.at >= 2_400));
+    session.stop(stop(4, 2_000));
+    session.finished();
+    show([{ ...solveReadings("", 1)[0]!, at: 3_100 }]);
+    session.finished();
+    await settle();
+    expect(vi.mocked(ports.save).mock.calls[0]![0].read!.longestGapMs).toBe(1_400);
+  });
+
+  it("fails a stopped solve when the reader breaks before it is read, and saves nothing for it", async () => {
+    const made = harness({ found: FOUND });
+    const { session, ports, waits } = made;
+    session.ready();
+    session.arm(SCRAMBLE);
+    const { readings } = film(made, { id: 7 });
+    session.broken("out of memory");
+    waits[0]!();
+    session.readings(readings);
+    session.finished();
+    await settle();
+    expect(session.state.now).toEqual({ status: "failed", reason: "out of memory" });
+    expect(ports.save).not.toHaveBeenCalled();
+    expect(ports.report).toHaveBeenCalledExactlyOnceWith("out of memory");
   });
 
   it("says at the arm that the last solve is still being analysed, and finishes that one", async () => {
