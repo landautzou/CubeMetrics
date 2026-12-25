@@ -12,6 +12,8 @@ import solve9 from "../fixtures/readings/solve-9.json";
 import solve7Start from "../fixtures/readings/solve-7-start.json";
 import solve71OtherStart from "../fixtures/readings/solve-71-other-start.json";
 import solve80DimEnd from "../fixtures/readings/solve-80-dim-end.json";
+import solvePoorStart from "../fixtures/readings/solve-poor-start.json";
+import solveUnknownStart from "../fixtures/readings/solve-unknown-start.json";
 
 const clip2 = unpackClip(solve2);
 const SOLVE_SCRAMBLE = clip2.scramble;
@@ -158,6 +160,23 @@ describe("a solve that does not start from its scramble", () => {
     const fit = (scramble: string) =>
       frameFits(before, recentre(scrambleToFacelets(scramble)), []).reduce((sum, f) => sum + f.score, 0);
     expect(fit(found.start!)).toBeGreaterThan(1.5 * fit(clip.scramble));
+  }, 120_000);
+
+  it("starts from the scramble when the cube is seen poorly until the first turn", () => {
+    const clip = unpackClip(solvePoorStart);
+    const found = find(clip.readings, clip.scramble);
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(found.start).toBeUndefined();
+    expect(turnErrors(found.turns, solvePoorStart.turns as FaceTurn[])).toBe(0);
+  }, 120_000);
+
+  it("does not make up the turns before the cube is seen well when the scramble is not met either", () => {
+    const clip = unpackClip(solveUnknownStart);
+    const found = find(clip.readings, clip.scramble);
+    expect(found.seenFrom).toBeGreaterThan(8000);
+    expect(found.gaps![0]).toEqual({ from: clip.readings[0]!.at, to: found.seenFrom });
+    const later = (solveUnknownStart.turns as FaceTurn[]).filter((t) => t.at > found.seenFrom!);
+    expect(turnErrors(found.turns, later)).toBe(0);
   }, 120_000);
 
   it("keeps a first turn made just after the timer was armed when the scramble is right", () => {
