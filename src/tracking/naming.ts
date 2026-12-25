@@ -83,6 +83,10 @@ export function turnsOfMove(held: string, move: Move): { face: Face; quarters: 1
   }));
 }
 
+export function moveOfTurn(held: string, turn: { face: Face; quarters: 1 | 2 | 3 }): Move {
+  return faceMove(FACE_ORDER.find((face) => held[CENTRE[face]] === turn.face)!, turn.quarters);
+}
+
 const HOLDS: Move[][] = (() => {
   const found = new Map<string, Move[]>([[centresOf(SOLVED), []]]);
   for (const sequence of found.values()) {
