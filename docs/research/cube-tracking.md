@@ -300,6 +300,23 @@ Stickers right, both readers scored on the stickers both call visible:
 
 The trained reader also calls 13 to 21% more stickers visible; on stickers either reader calls visible it gets 89.6 to 93.9% right against 79.9 to 83.3%. All three new solves are recovered exactly by both. Without the solved ending, solve 9 has 10 wrong turns with the original and none with the trained reader. On the old camera it is worse (29 wrong turns without the ending), so it is used for the new camera only. Scoring each reader only on the stickers it calls visible gives a misleading tie (90.9 against 90.2% on solve 14), because the trained reader also answers on harder stickers.
 
+### Training on the camera's new position (measured, 2026-12-24)
+
+On the solves recorded on 23 December the shipped reader got 70 to 87% of stickers right, against 88 to 94% on the solves of 20 December. The camera now sees the yellow, orange and green faces most, which the older solves rarely showed. Turning the picture before reading, in steps up to 180°, changed little, so the trouble is not the angle in the picture.
+
+Trained from the shipped reader on 9 of the new position's solves, 11 in the second stage. They filled half of each round and the older solves the other half, and with the frames near a turn labelled in part. Held back: Dec 23 solves 1 and 6, mat-2, and solves 4, 9 and 14. Dec 23 solve 5 and solve 11 chose the rounds. A rate of 1.5×10⁻⁵ swung up and down and was dropped; 3×10⁻⁶ and then 4×10⁻⁶ rose. The reader in use since is the average of the best round of each stage. The held-back solves also helped choose between the stages and their average, so these figures are a little kind to it.
+
+| Held back      | Stickers right | Turns wrong, before | Turns wrong, after |
+| -------------- | -------------- | ------------------- | ------------------ |
+| Dec 23 solve 1 | 69.5 → 72.0%   | 73 of 73            | 0                  |
+| Dec 23 solve 6 | 78.0 → 80.4%   | 15 of 55            | 0                  |
+| mat-2          | 86.7 → 88.9%   | 0                   | 0                  |
+| solve 4        | 90.2 → 91.1%   | 0                   | 0                  |
+| solve 9        | 93.7 → 94.0%   | 0                   | 0                  |
+| solve 14       | 88.4 → 89.1%   | 0                   | 0                  |
+
+With every other frame left out, solve 1 is lost by both readers and the others are right with both. Mat-5, which the first stage alone recovers, is still lost, though the second stage trained on it. The second stage alone lost the end of an old camera's solve; the average does not.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.

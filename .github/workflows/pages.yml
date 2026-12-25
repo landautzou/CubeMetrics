@@ -24,8 +24,8 @@ jobs:
           node-version-file: .nvmrc
           cache: npm
       - run: npm ci
-      - name: Fetch the models from the models-v1 release
-        run: gh release download models-v1 --dir public/models
+      - name: Fetch the models from the models-v2 release
+        run: gh release download models-v2 --dir public/models
         env:
           GH_TOKEN: ${{ github.token }}
       - run: npm run build

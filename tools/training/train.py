@@ -1,14 +1,19 @@
-"""Fine-tune a copy of cubevision v7's reader on the owner's labelled frames.
+"""Fine-tune a reader on the owner's labelled frames: cubevision v7's, or one trained from it.
 
-    clips/training/venv/Scripts/python -I tools/training/train.py clips --hold-out new-4 new-9 --check new-11
+    clips/training/venv/Scripts/python -I tools/training/train.py clips --hold-out new-4 new-9 --check new-11 \
+        [--start clips/models/reader-acer-60-any.onnx] [--favour dec23 mat]
 
 Labels come from tools/training/labels.ts (clips/training/<clip>.labels.json), which
 writes them only for exactly recovered solves. The pictures come from
 tools/training/crops.py (clips/training/crops/<clip>.npz), so no video is needed. A sticker
-is a training target only where the original reader called it visible, on a face it
-called present; the rest are ignored. The held-out clips are never trained on, nor is the checking clip, which
-chooses the round to keep. Writes clips/models/reader-<date>.onnx after each better round,
-which takes any number of views per call (its first dimension is named batch).
+is a training target only where its colour is known ("." is not) and the reader training
+starts from calls it visible in that same varied view, on a face it calls present. The rest
+only hold the new reader to the old one's idea of what is hidden. The held-out clips are
+never trained on, nor are the checking clips, which choose the round to keep. --favour names
+the clips, by the start of their names, that fill half of each round, so a few clips of a new
+camera position or light are not drowned out by many older ones. Writes
+clips/models/reader-<date>.onnx after each better round, and never over a file it did not
+write. It takes any number of views per call (its first dimension is named batch).
 
     clips/training/venv/Scripts/python -I tools/training/train.py reexport clips/models/reader-acer-60.onnx clips/models/reader-acer-60-any.onnx
 
@@ -23,6 +28,7 @@ import json
 import os
 import random
 import sys
+from concurrent.futures import ThreadPoolExecutor
 
 import cv2
 import numpy as np
@@ -39,14 +45,18 @@ import record  # noqa: E402
 
 FACES = "URFDLB"
 HIDDEN = 6
+UNKNOWN = -1
+WARM_UP = 100
+CENTRES = torch.arange(54) % 9 == 4
 
 
-def labelled_pictures(folder, labels):
-    """Yields (wide picture, stickers) for every labelled frame kept by crops.py."""
-    wanted = {round(labels["start"] * 1000 + label["at"], 1): label["stickers"] for label in labels["labels"]}
-    for at, wide in crops.pictures(os.path.join(folder, "training", "crops", f"{labels['name']}.npz")):
-        if at in wanted:
-            yield wide, wanted[at]
+def labelled_pictures(folder, labels, moving=True):
+    """Yields (jpeg of the wide picture, stickers) for every labelled frame kept by crops.py."""
+    frames = labels["labels"] + (labels.get("moving", []) if moving else [])
+    wanted = crops.by_time((labels["start"] * 1000 + label["at"], label["stickers"]) for label in frames)
+    for at, jpeg in crops.files(os.path.join(folder, "training", "crops", f"{labels['name']}.npz")):
+        if (stickers := wanted(at)) is not None:
+            yield jpeg.copy(), stickers
 
 
 class GridSample(torch.nn.Module, OnnxToTorchModule):
@@ -113,139 +123,207 @@ def prepare(model):
     return model
 
 
+def spot(size, reach):
+    """A soft-edged ellipse somewhere in the picture, 0 to 1."""
+    mask = np.zeros((size, size), np.float32)
+    centre = (random.randint(size // 5, 4 * size // 5), random.randint(size // 5, 4 * size // 5))
+    axes = (random.randint(size // 24, int(size * reach)), random.randint(size // 24, int(size * reach)))
+    cv2.ellipse(mask, centre, axes, random.uniform(0, 180), 0, 360, 1.0, -1)
+    return cv2.GaussianBlur(mask, (0, 0), random.uniform(1, 8))[:, :, None]
+
+
 def varied(wide):
-    """A training view: the cube tilted, shifted, scaled and lit a little differently each time."""
+    """A training view: the cube tilted, shifted, scaled, lit, blurred, glared on and covered a little differently."""
     crop = crops.view(
         wide,
-        random.uniform(-25, 25),
+        random.uniform(-28, 28),
         random.uniform(-0.06, 0.06),
         random.uniform(-0.06, 0.06),
-        random.uniform(0.88, 1.12),
+        random.uniform(0.85, 1.15),
     ).astype(np.float32)
-    crop *= random.uniform(0.75, 1.25) * np.array([random.uniform(0.93, 1.07) for _ in range(3)], np.float32)
+    size = crop.shape[0]
+    if random.random() < 0.15:
+        skin = np.array([110, 140, 190], np.float32) * random.uniform(0.4, 1.2)
+        cover = spot(size, 0.12)
+        crop = crop * (1 - cover) + skin * cover
+    if random.random() < 0.3:
+        glare = spot(size, 0.3) * random.uniform(0.1, 0.5)
+        crop = crop * (1 - glare) + 255 * glare
+    if random.random() < 0.3:
+        length = random.uniform(2, 9)
+        kernel = np.zeros((11, 11), np.float32)
+        turn = random.uniform(0, np.pi)
+        reach = np.array([np.cos(turn), np.sin(turn)]) * length / 2
+        cv2.line(kernel, tuple(np.rint(5 - reach).astype(int).tolist()), tuple(np.rint(5 + reach).astype(int).tolist()), 1.0)
+        crop = cv2.filter2D(crop, -1, kernel / kernel.sum())
+    if random.random() < 0.15:
+        small = cv2.resize(crop, None, fx=(f := random.uniform(0.4, 0.9)), fy=f, interpolation=cv2.INTER_AREA)
+        crop = cv2.resize(small, (size, size), interpolation=cv2.INTER_LINEAR)
+    if random.random() < 0.5:
+        crop = 255 * np.clip(crop / 255, 0, 1) ** random.uniform(0.65, 1.5)
+    crop *= random.uniform(0.75, 1.25) * np.array([random.uniform(0.92, 1.08) for _ in range(3)], np.float32)
     if random.random() < 0.3:
         crop += np.random.normal(0, random.uniform(2, 8), crop.shape).astype(np.float32)
     return np.clip(crop, 0, 255).astype(np.uint8)
 
 
+def log_chances(stickers):
+    """The reader's sticker output as (frames, 54, 7) log chances."""
+    stickers = stickers.reshape(len(stickers), 54, 7)
+    if float(stickers.detach().min()) >= 0 and float(stickers.detach().max()) <= 1.001:
+        return torch.log(stickers.clamp_min(1e-6))
+    return torch.log_softmax(stickers, dim=-1)
+
+
+def visible(present, chances):
+    """The stickers a reader sees: on a face it calls present, and more likely a colour than hidden."""
+    if float(present.min()) < 0 or float(present.max()) > 1:
+        present = torch.sigmoid(present)
+    return (present.repeat_interleave(9, dim=1) > 0.5) & (chances.argmax(-1) != HIDDEN)
+
+
+def drawn(groups, size):
+    """The frames of one round: an equal part from each group, over again if a group is too small for its part."""
+    order = []
+    for group in groups:
+        part = size // len(groups)
+        while part > 0:
+            take = random.sample(group, min(part, len(group)))
+            order += take
+            part -= len(take)
+    random.shuffle(order)
+    return order
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("clips", help="the clips folder: videos, training/*.labels.json, models/")
+    ap.add_argument("clips", help="the clips folder: training/crops/, models/")
     ap.add_argument("--hold-out", required=True, nargs="+", help="clip names never trained on")
-    ap.add_argument("--check", required=True, help="a clip not trained on, to choose the best round by")
+    ap.add_argument("--check", required=True, nargs="+", help="clips not trained on, to choose the best round by")
+    ap.add_argument("--labels", default=None, help="folder of labels (default: CLIPS/training)")
     ap.add_argument("--models", default=None, help="cubevision v7 folder (default: CLIPS/models/cubevision-v7)")
+    ap.add_argument("--start", default=None, help="the reader to start from (default: cubevision v7's)")
+    ap.add_argument("--favour", nargs="*", default=[], help="starts of the names of the clips that fill half of each round")
+    ap.add_argument("--whole", action="store_true", help="train only on frames labelled whole, not those near a turn")
     ap.add_argument("--epochs", type=int, default=4)
+    ap.add_argument("--round", type=int, default=0, help="frames in a round (default: as many as there are)")
     ap.add_argument("--rate", type=float, default=3e-6)
     ap.add_argument("--seed", type=int, default=0)
+    ap.add_argument("--out", default=None, help="the reader to write (default: CLIPS/models/reader-<date>.onnx)")
     args = ap.parse_args()
+    out = args.out or os.path.join(args.clips, "models", f"reader-{datetime.date.today().isoformat()}.onnx")
+    if os.path.exists(out):
+        sys.exit(f"{out} is already there; give another name with --out")
     device = "cuda" if torch.cuda.is_available() else "cpu"
     random.seed(args.seed)
+    np.random.seed(args.seed)
     torch.manual_seed(args.seed)
 
-    models = args.models or os.path.join(args.clips, "models", "cubevision-v7")
-    original = record.session(os.path.join(models, "cube-reader.fp32.onnx"))
-
-    wides, colours, masks, checking = [], [], [], []
-    for path in sorted(glob.glob(os.path.join(args.clips, "training", "*.labels.json"))):
+    source = args.start or os.path.join(args.models or os.path.join(args.clips, "models", "cubevision-v7"), "cube-reader.fp32.onnx")
+    wides, colours, groups, checking = [], [], [[], []], {}
+    for path in sorted(glob.glob(os.path.join(args.labels or os.path.join(args.clips, "training"), "*.labels.json"))):
         with open(path, encoding="utf-8") as f:
             labels = json.load(f)
         if labels["name"] in args.hold_out:
             continue
-        found = 0
+        to_check = labels["name"] in args.check
         start = len(wides)
-        for wide, stickers in labelled_pictures(args.clips, labels):
-            present, chances, _, _ = original.run(None, {"image": record.tensor([crops.view(wide)])})
-            seen_face = present if present.min() >= 0 and present.max() <= 1 else 1 / (1 + np.exp(-present))
-            visible = record.probabilities(chances[0]).reshape(54, 7).argmax(-1) != HIDDEN
-            seen = visible & (np.repeat(seen_face[0], 9) > 0.5)
-            wides.append(wide)
-            colours.append([FACES.index(c) for c in stickers])
-            masks.append(seen)
-            found += 1
-        if labels["name"] == args.check:
-            checking = list(range(start, len(wides)))
-        print(f"{labels['name']}: {found} of {len(labels['labels'])} labelled frames found", flush=True)
-    if not wides:
+        for jpeg, stickers in labelled_pictures(args.clips, labels, moving=not to_check and not args.whole):
+            wides.append(jpeg)
+            colours.append([UNKNOWN if c == "." else FACES.index(c) for c in stickers])
+        found = list(range(start, len(wides)))
+        if to_check:
+            checking[labels["name"]] = found
+        else:
+            groups[any(labels["name"].startswith(name) for name in args.favour)].extend(found)
+        print(f"{labels['name']}: {len(found)} labelled frames{' to check by' if to_check else ''}", flush=True)
+    missing = [name for name in args.check if not checking.get(name)]
+    if missing:
+        sys.exit(f"no labelled frames for the checking clips {', '.join(missing)}")
+    groups = [group for group in groups if group]
+    if not groups:
         sys.exit("no labelled frames to train on")
 
     colours = torch.tensor(np.array(colours), dtype=torch.long)
-    masks = torch.tensor(np.array(masks), dtype=torch.bool)
-
-    model, names = reader(models)
+    model, names = reader(source)
     model.to(device)
     teacher = copy.deepcopy(model).eval().requires_grad_(False)
 
-    if not checking:
-        sys.exit(f"no labelled frames for the checking clip {args.check}")
-    training = [i for i in range(len(wides)) if i not in set(checking)]
+    def batch_of(frames, change):
+        images = threads.map(lambda i: change(cv2.imdecode(wides[i], cv2.IMREAD_COLOR)), frames)
+        return torch.from_numpy(record.tensor(list(images))).to(device)
 
     def accuracy(which):
+        """The share of colours right, on the stickers the starting reader calls visible."""
         model.eval()
         right = seen = 0
         with torch.no_grad():
             for begin in range(0, len(which), 32):
                 chosen = which[begin : begin + 32]
-                _, stickers, _, _ = model(torch.from_numpy(record.tensor([crops.view(wides[i]) for i in chosen])).to(device))
-                guess = stickers.reshape(len(chosen), 54, 7).argmax(-1).cpu()
-                mask = masks[chosen]
-                right += int(((guess == colours[chosen]) & mask).sum())
+                images = batch_of(chosen, crops.view)
+                present, stickers, _, _ = teacher(images)
+                truth = colours[chosen].to(device)
+                mask = visible(present, log_chances(stickers)) & (truth != UNKNOWN) & ~CENTRES.to(device)
+                guess = log_chances(model(images)[1])[..., :HIDDEN].argmax(-1)
+                right += int(((guess == truth) & mask).sum())
                 seen += int(mask.sum())
         model.train()
         return right / max(seen, 1)
 
-    best = accuracy(checking)
-    print(f"stickers right before: training {accuracy(training):.3f}, {args.check} {best:.3f}", flush=True)
-    model.train()
-    optimiser = torch.optim.AdamW(model.parameters(), lr=args.rate, weight_decay=1e-4)
-    order = list(training)
-    steps = args.epochs * ((len(order) + 15) // 16)
-    schedule = torch.optim.lr_scheduler.LambdaLR(optimiser, lambda step: 0.5 * (1 + np.cos(np.pi * step / steps)))
-    out = os.path.join(args.clips, "models", f"reader-{datetime.date.today().isoformat()}.onnx")
-    for epoch in range(args.epochs):
-        random.shuffle(order)
-        total, batches = 0.0, 0
-        for begin in range(0, len(order), 16):
-            batch = order[begin : begin + 16]
-            images = torch.from_numpy(record.tensor([varied(wides[i]) for i in batch])).to(device)
-            with torch.no_grad():
-                was_present, _, _, was_pose = teacher(images)
-            present, stickers, _, pose = model(images)
-            stickers = stickers.reshape(len(batch), 54, 7)
-            if float(stickers.min()) >= 0 and float(stickers.max()) <= 1.001:
-                log_chances = torch.log(stickers.clamp_min(1e-6))
-            else:
-                log_chances = torch.log_softmax(stickers, dim=-1)
-            picked = log_chances.gather(-1, colours[batch].to(device).unsqueeze(-1)).squeeze(-1)
-            mask = masks[batch].to(device)
-            loss = -(picked * mask).sum() / mask.sum().clamp_min(1)
-            loss = loss + 0.1 * ((present - was_present) ** 2).mean() + 0.1 * ((pose - was_pose) ** 2).mean()
-            optimiser.zero_grad()
-            loss.backward()
-            torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
-            optimiser.step()
-            schedule.step()
-            total += float(loss)
-            batches += 1
-        now = accuracy(checking)
-        print(
-            f"round {epoch + 1}: loss {total / batches:.4f}, stickers right: training {accuracy(training):.3f}, "
-            f"{args.check} {now:.3f}",
-            flush=True,
-        )
-        if now > best:
-            best = now
-            save(model, names, models, out)
-            print(f"wrote {out}", flush=True)
+    def checked():
+        shares = {name: accuracy(frames) for name, frames in checking.items()}
+        return sum(shares.values()) / len(shares), ", ".join(f"{name} {share:.4f}" for name, share in shares.items())
+
+    with ThreadPoolExecutor(8) as threads:
+        best, shown = checked()
+        print(f"stickers right before: {shown}", flush=True)
         model.train()
+        optimiser = torch.optim.AdamW(model.parameters(), lr=args.rate, weight_decay=1e-4)
+        size = args.round or sum(len(group) for group in groups)
+        steps = args.epochs * ((size + 15) // 16)
+        schedule = torch.optim.lr_scheduler.LambdaLR(
+            optimiser, lambda step: min(1, (step + 1) / WARM_UP) * 0.5 * (1 + np.cos(np.pi * step / steps))
+        )
+        for epoch in range(args.epochs):
+            order = drawn(groups, size)
+            total, batches = 0.0, 0
+            for begin in range(0, len(order), 16):
+                batch = order[begin : begin + 16]
+                images = batch_of(batch, varied)
+                truth = colours[batch].to(device)
+                with torch.no_grad():
+                    was_present, was_stickers, _, was_pose = teacher(images)
+                    was = log_chances(was_stickers)
+                    mask = visible(was_present, was) & (truth != UNKNOWN)
+                present, stickers, _, pose = model(images)
+                chances = log_chances(stickers)
+                among = chances[..., :HIDDEN] - torch.logsumexp(chances[..., :HIDDEN], dim=-1, keepdim=True)
+                picked = among.gather(-1, truth.clamp_min(0).unsqueeze(-1)).squeeze(-1)
+                loss = -(picked * mask).sum() / mask.sum().clamp_min(1)
+                hidden = (chances[..., HIDDEN].exp() - was[..., HIDDEN].exp()) ** 2
+                loss = loss + hidden.mean()
+                loss = loss + 0.1 * ((present - was_present) ** 2).mean() + 0.1 * ((pose - was_pose) ** 2).mean()
+                optimiser.zero_grad()
+                loss.backward()
+                torch.nn.utils.clip_grad_norm_(model.parameters(), 1.0)
+                optimiser.step()
+                schedule.step()
+                total += float(loss.detach())
+                batches += 1
+            now, shown = checked()
+            print(f"round {epoch + 1}: loss {total / batches:.4f}, stickers right: {shown}", flush=True)
+            if now > best:
+                best = now
+                save(model, names, source, out)
+                print(f"wrote {out}", flush=True)
 
 
-def reader(models):
-    """The original reader as a torch model, and the name in its graph of each of its weights.
+def reader(path):
+    """A reader as a torch model, and the name in its graph of each of its weights.
 
     Each weight is found by its value, before any training, so a weight that matches
     no initializer, or more than one, stops the run rather than being written to the wrong place.
     """
-    path = os.path.join(models, "cube-reader.fp32.onnx")
     model = convert(prepare(onnx.load(path)))
     by_shape = {}
     for init in onnx.load(path).graph.initializer:
@@ -260,14 +338,14 @@ def reader(models):
     return model, names
 
 
-def save(model, names, models, out):
-    """Writes the original reader's graph with the model's weights.
+def save(model, names, source, out):
+    """Writes the graph of the reader at `source` with the model's weights.
 
     A torch export would write the batch size it was traced with into the decoder's
     shapes, so the reader would take only that many views per call. The original graph
     takes any number, with its first dimension named batch on the input and every output.
     """
-    graph = onnx.load(os.path.join(models, "cube-reader.fp32.onnx"))
+    graph = onnx.load(source)
     params = dict(model.named_parameters())
     values = {names[name]: param.detach().cpu().numpy().astype(np.float32) for name, param in params.items()}
     for init in graph.graph.initializer:
@@ -290,7 +368,8 @@ def reexport():
     ap.add_argument("--models", default=None, help="cubevision v7 folder (default: cubevision-v7 beside TRAINED)")
     args = ap.parse_args()
     models = args.models or os.path.join(os.path.dirname(os.path.abspath(args.trained)), "cubevision-v7")
-    model, names = reader(models)
+    source = os.path.join(models, "cube-reader.fp32.onnx")
+    model, names = reader(source)
     weights = {init.name: init for init in onnx.load(args.trained).graph.initializer}
     with torch.no_grad():
         for name, param in model.named_parameters():
@@ -301,7 +380,7 @@ def reexport():
             if value.shape != param.shape:
                 sys.exit(f"{name} is {tuple(value.shape)} in {args.trained}, not {tuple(param.shape)}")
             param.copy_(value)
-    save(model, names, models, args.out)
+    save(model, names, source, args.out)
     print(f"wrote {args.out}")
 
 
