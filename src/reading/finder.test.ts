@@ -101,7 +101,10 @@ describe("the finder", () => {
   it("keeps to the cube it follows while a surer one lies elsewhere, and takes the surest once it has to look", async () => {
     const held = { cx: 600, cy: 700, size: 150, score: 0.8 };
     const spare = { cx: 2000, cy: 700, size: 150, score: 0.95 };
-    const { detect } = detector([[held, spare], [held, spare]]);
+    const { detect } = detector([
+      [held, spare],
+      [held, spare],
+    ]);
     expect(await findBoxes(2, { cx: 610, cy: 700, size: 150 }, FRAME, detect)).toEqual(near([held, held]));
     expect(await findBoxes(2, null, FRAME, detect)).toEqual(near([spare, spare]));
   });

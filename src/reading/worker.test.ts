@@ -73,7 +73,10 @@ function look(crops: Crops): Record<string, { data: Float32Array }> {
     if (cube && Math.abs(cube.cx - view.cx) < reach && Math.abs(cube.cy - view.cy) < reach) {
       score[i] = 0.95;
       const sides = [cube.cx - cube.size / 2 - left, cube.cy - cube.size / 2 - top];
-      box.set([...sides, ...sides.map((side) => side + cube.size)].map((side) => side / view.size), 4 * i);
+      box.set(
+        [...sides, ...sides.map((side) => side + cube.size)].map((side) => side / view.size),
+        4 * i,
+      );
     }
     present.fill(1, 6 * i, 6 * i + 3);
     for (let s = 0; s < 54; s++) stickers[378 * i + 7 * s + colour] = 1;
@@ -153,7 +156,8 @@ function holdCard() {
   return () => free();
 }
 
-const times = (from: number, count: number, every = FPS_60) => Array.from({ length: count }, (_, i) => from + i * every);
+const times = (from: number, count: number, every = FPS_60) =>
+  Array.from({ length: count }, (_, i) => from + i * every);
 const colourOf = (stickers: Float32Array) => stickers.subarray(0, 7).indexOf(1);
 
 beforeEach(() => {
