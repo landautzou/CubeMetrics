@@ -34,6 +34,7 @@ export interface TurnSearch {
 export const FIT_FLOOR = 2.94;
 export const STRETCH_FLOOR = 0.5;
 export const SOLVED_FLOOR = 8;
+const DIM_SOLVED_FLOOR = 5;
 export const SEEN_AGAIN_FLOOR = 4.3;
 const STRETCH = 1000;
 const SEEN_AGAIN = 3000;
@@ -221,16 +222,17 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
       const first = settle(forward, readings, start, solved, settings, back);
       if (first.outcome.kind === "full") return first;
       if (seen?.outcome.kind === "full") return seen;
-      if (readings.length === 0 || endFit(readings, SOLVED, [], settings) < SOLVED_FLOOR) return seen ?? first;
+      const solvedFit = readings.length === 0 ? -Infinity : endFit(readings, SOLVED, [], settings);
+      if (solvedFit < DIM_SOLVED_FLOOR) return seen ?? first;
       back.reach(0);
-      const anyStart = first.outcome.kind === "noFit" && options.anyStart;
+      const anyStart = options.anyStart && solvedFit >= SOLVED_FLOOR;
       const other = anyStart ? fromSolved(readings, start, solved, settings, back) : null;
-      if (other) return other;
+      if (other && first.outcome.kind === "noFit") return other;
       if (seen !== null && !looksSolved) return seen;
       const whole = settle(forward, readings, start, solved, settings, back);
       if (whole.outcome.kind === "full") return whole;
-      const later =
-        options.anyStart && first.turns.length === 0 ? fromFirstStepSeen(readings, solved, settings, back) : null;
+      if (other && other.fit > whole.fit) return other;
+      const later = anyStart && first.turns.length === 0 ? fromFirstStepSeen(readings, solved, settings, back) : null;
       return later ?? seen ?? first;
     },
   };

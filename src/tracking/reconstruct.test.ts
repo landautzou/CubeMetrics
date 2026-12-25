@@ -2,7 +2,7 @@ import { CAMERA } from "./naming";
 import { findTurns, reconstructSolve, streamTurns, turnErrors } from "./reconstruct";
 import { unpackClip, type Reading } from "./readings";
 import { simulateMoves, simulateReadings, turnsByCentre } from "./simulate";
-import { SETTINGS, search, stateKey, tidyTurns, type FaceTurn } from "./search";
+import { SETTINGS, frameFits, search, stateKey, tidyTurns, type FaceTurn } from "./search";
 import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, parseMoves, recentre, type Move } from "../cube/moves";
 import solve1 from "../fixtures/readings/solve-1.json";
@@ -10,6 +10,8 @@ import solve2 from "../fixtures/readings/solve-2.json";
 import solve3at60 from "../fixtures/readings/solve-3-60.json";
 import solve9 from "../fixtures/readings/solve-9.json";
 import solve7Start from "../fixtures/readings/solve-7-start.json";
+import solve71OtherStart from "../fixtures/readings/solve-71-other-start.json";
+import solve80DimEnd from "../fixtures/readings/solve-80-dim-end.json";
 
 const clip2 = unpackClip(solve2);
 const SOLVE_SCRAMBLE = clip2.scramble;
@@ -148,6 +150,16 @@ describe("a solve that does not start from its scramble", () => {
     expect(scrambleToFacelets(found.start!)).toBe(scrambleToFacelets(clip.scramble));
   }, 60_000);
 
+  it("is read back from solved when its turns fit the scramble only in part", () => {
+    const clip = unpackClip(solve71OtherStart);
+    const found = findTurns(clip.readings, clip.scramble, { expectSolved: true, anyStart: true });
+    expect(found.outcome).toEqual({ kind: "full" });
+    const before = clip.readings.filter((r) => r.at < found.turns[0]!.at - 100);
+    const fit = (scramble: string) =>
+      frameFits(before, recentre(scrambleToFacelets(scramble)), []).reduce((sum, f) => sum + f.score, 0);
+    expect(fit(found.start!)).toBeGreaterThan(1.5 * fit(clip.scramble));
+  }, 120_000);
+
   it("keeps a first turn made just after the timer was armed when the scramble is right", () => {
     const early = tidyTurns(truth)[0]!.at - 100;
     const found = find(
@@ -261,6 +273,13 @@ describe("finishing a solve by how it ended", () => {
     expect(found.outcome).toEqual({ kind: "full" });
     expect(turnErrors(found.turns, turns)).toBe(0);
   });
+
+  it("recovers a solve lost at its start from solved, though the solved cube at its end is dimly seen", () => {
+    const clip = unpackClip(solve80DimEnd);
+    const found = findTurns(clip.readings, clip.scramble, { expectSolved: true });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(found.turns, solve80DimEnd.turns as FaceTurn[])).toBe(0);
+  }, 120_000);
 
   it("does not search back from solved when the ending is unsure and the cube was clearly not left solved", () => {
     const { turns, stream, searchedFor } = solve(5);
