@@ -16,9 +16,10 @@ export interface WristRules {
   calm: number;
   moving: number;
   settled: number;
+  contrast: number;
 }
 
-export const WRIST_RULES: WristRules = { alike: 0.5, calm: 2.5, moving: 4.5, settled: 44 };
+export const WRIST_RULES: WristRules = { alike: 0.5, calm: 2.5, moving: 4.5, settled: 44, contrast: 58 };
 
 export const SEARCH = 10;
 const SEARCH_STEP = 2;
@@ -27,6 +28,7 @@ const LOOK_AGAIN_MS = 100;
 const BLIND_MS = 500;
 const LANDING_MS = 1000;
 const NEAR = 0.7;
+const DULLEST = 0.25;
 
 function difference(a: Patch, b: Patch): number {
   let sum = 0;
@@ -34,6 +36,35 @@ function difference(a: Patch, b: Patch): number {
     for (let i = y * a.width + SEARCH; i < (y + 1) * a.width - SEARCH; i++)
       sum += Math.abs(a.values[i]! - b.values[i]!);
   return sum / ((a.width - 2 * SEARCH) * (a.height - 2 * SEARCH));
+}
+
+function smoothed({ width, height, values }: Patch): Patch {
+  const out = new Uint8Array(values.length);
+  for (let y = 0; y < height; y++) {
+    const above = Math.max(0, y - 1) * width;
+    const row = y * width;
+    const below = Math.min(height - 1, y + 1) * width;
+    for (let x = 0; x < width; x++) {
+      const before = Math.max(0, x - 1);
+      const after = Math.min(width - 1, x + 1);
+      let sum = 0;
+      for (const line of [above, row, below]) sum += values[line + before]! + values[line + x]! + values[line + after]!;
+      out[row + x] = Math.round(sum / 9);
+    }
+  }
+  return { width, height, values: out };
+}
+
+function contrast({ width, height, values }: Patch): number {
+  let sum = 0;
+  let squares = 0;
+  for (let y = SEARCH; y < height - SEARCH; y++)
+    for (let i = y * width + SEARCH; i < (y + 1) * width - SEARCH; i++) {
+      sum += values[i]!;
+      squares += values[i]! ** 2;
+    }
+  const n = (width - 2 * SEARCH) * (height - 2 * SEARCH);
+  return Math.sqrt(Math.max(0, squares / n - (sum / n) ** 2));
 }
 
 export function likeness(patch: Patch, look: Patch): number {
@@ -68,7 +99,8 @@ export function likeness(patch: Patch, look: Patch): number {
 
 export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_RULES) {
   let wrist: Wrist = { resting: false, since: 0 };
-  let recent: { at: number; patch: Patch }[] = [];
+  let recent: { at: number; smooth: Patch }[] = [];
+  let dullness = 1;
   let calmSince: number | null = null;
   let movedAt: number | null = null;
   let lookedAt = -Infinity;
@@ -79,9 +111,9 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
     lookedAt = -Infinity;
   };
 
-  const landedAt = (patch: Patch): number => {
+  const landedAt = (smooth: Patch): number => {
     let k = recent.length - 1;
-    while (k > 0 && difference(recent[k - 1]!.patch, patch) <= rules.settled) k--;
+    while (k > 0 && difference(recent[k - 1]!.smooth, smooth) <= rules.settled * dullness) k--;
     return recent[k]!.at;
   };
 
@@ -89,8 +121,9 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
     const last = recent.at(-1);
     const blind = last !== undefined && at - last.at > BLIND_MS;
     if (blind) recent = [];
-    const moved = last === undefined || blind ? Infinity : difference(patch, last.patch);
-    recent.push({ at, patch });
+    const smooth = smoothed(patch);
+    const moved = last === undefined || blind ? Infinity : difference(smooth, last.smooth);
+    recent.push({ at, smooth });
     while (recent[0]!.at < at - LANDING_MS) recent.shift();
 
     calmSince = moved < rules.calm ? (calmSince ?? at) : null;
@@ -101,7 +134,8 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
     }
     if (!wrist.resting) {
       if (settled && alike) {
-        wrist = { resting: true, since: landedAt(patch) };
+        dullness = Math.min(1, Math.max(DULLEST, contrast(smooth) / rules.contrast));
+        wrist = { resting: true, since: landedAt(smooth) };
         movedAt = null;
       } else if (!settled) forgetLook();
       if (wrist.faded && moved >= rules.moving) wrist = { resting: false, since: at };
@@ -109,7 +143,7 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
     }
     if (blind || (!alike && calmSince !== null)) wrist = { resting: false, since: at, faded: true };
     else if (!alike) wrist = { resting: false, since: movedAt ?? at };
-    else if (moved < rules.moving) movedAt = null;
+    else if (moved < rules.moving * dullness) movedAt = null;
     else if (movedAt === null) movedAt = at;
     else wrist = { resting: false, since: movedAt };
     if (!wrist.resting) {

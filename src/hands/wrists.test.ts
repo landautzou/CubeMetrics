@@ -41,6 +41,48 @@ describe("a wrist in its zone", () => {
     expect(said[51]).toEqual({ resting: false, since: 50 * FRAME });
   });
 
+  it("lands and lifts at the same moments in a dull picture as in a clear one", () => {
+    const dulled = ({ width, height, values }: Patch, by: number): Patch => ({
+      width,
+      height,
+      values: values.map((v) => Math.round(40 + by * v)),
+    });
+    const shifts = [
+      ...times(20, (i) => 60 - 2 * i),
+      ...times(10, (i) => 20 - 2 * i),
+      ...times(30, () => 0),
+      ...times(12, (i) => 0.25 * (i + 1) ** 2),
+    ];
+    const moments = (by: number) => {
+      const wrist = createWrist([dulled(LOOK, by)]);
+      const said = shifts.map((shift, i) => wrist(i * FRAME, dulled(seen(1, shift), by)));
+      const landed = said.find((w) => w.resting)!.since;
+      return { landed, lifted: said.at(-1)! };
+    };
+    const clear = moments(1);
+    expect(clear.lifted.resting).toBe(false);
+    for (const by of [0.7, 0.5, 0.35]) {
+      const dull = moments(by);
+      expect(Math.abs(dull.landed - clear.landed)).toBeLessThanOrEqual(1.1 * FRAME);
+      expect(dull.lifted.resting).toBe(false);
+      expect(Math.abs(dull.lifted.since - clear.lifted.since)).toBeLessThanOrEqual(1.1 * FRAME);
+    }
+  });
+
+  it("rests and stays resting in a grainy picture", () => {
+    let seed = 1;
+    const chance = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const grainy = (patch: Patch): Patch => ({
+      ...patch,
+      values: patch.values.map((v) => Math.round(v + 6 * (chance() + chance() + chance() - 1.5))),
+    });
+    const wrist = createWrist([LOOK]);
+    const said = times(80, (i) => wrist(i * FRAME, grainy(i < 20 ? seen(4, i * 9) : seen(1))));
+    expect(said.slice(0, 20).some((w) => w.resting)).toBe(false);
+    expect(said.slice(32).every((w) => w.resting)).toBe(true);
+    expect(said.at(-1)!.since).toBe(20 * FRAME);
+  });
+
   it("says a wrist that stops being recognised without moving has faded, not lifted, until it moves", () => {
     const wrist = createWrist([LOOK]);
     const other = seen(4);
