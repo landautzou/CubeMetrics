@@ -1730,16 +1730,22 @@ describe("camera panel", () => {
       act(() => fake.heard.reader({ type: "ready", adapter: "test" }));
       expect(await screen.findByText("R U R' U'")).toBeInTheDocument();
       let now = 0;
-      const during = async (ms: number, hands: "rest" | "away", cube: "still" | "turning") => {
+      const during = async (
+        ms: number,
+        hands: "rest" | "away",
+        cube: "still" | "turning" | "last turns" | "solved",
+      ) => {
         resting = hands === "rest";
         for (const until = now + ms; now < until; now += FRAME) {
           const at = now;
           app.at(at);
           const video = { close: () => {}, clone: () => ({ close: () => {} }) } as unknown as VideoFrame;
           await act(async () => fake.frames.seen(video, at, at));
-          const y = cube === "still" ? 600 : 380 + 25 * (Math.round(at / FRAME) % 2);
-          const turning = cube === "still" ? 0.1 : 0.95;
-          const sights = [{ at, cube: { x: 700, y }, turning, plain: 0.4 }];
+          const y = cube === "still" || cube === "solved" ? 600 : 380 + 25 * (Math.round(at / FRAME) % 2);
+          const turning = cube === "still" || cube === "solved" ? 0.1 : 0.95;
+          const sights = [
+            { at, cube: { x: 700, y }, turning, plain: cube === "solved" || cube === "last turns" ? 1 : 0.4 },
+          ];
           act(() => fake.heard.reader({ type: "cube", sights }));
         }
       };
@@ -1769,6 +1775,24 @@ describe("camera panel", () => {
       expect(within(listRows()[0]!).getByText(/^5\.[23]\d$/)).toBeInTheDocument();
       await during(1_500, "rest", "still");
       expect(cleared()).toBe(false);
+    });
+
+    it("ends the solve when the cube is picked up again the moment the time shows", async () => {
+      const { during } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
+      await during(800, "rest", "still");
+      await during(300, "away", "still");
+      await during(4_750, "away", "turning");
+      await during(250, "away", "last turns");
+      await during(70, "rest", "solved");
+      expect(cleared()).toBe(false);
+      expect(listRows()).toHaveLength(0);
+      await during(1_500, "away", "turning");
+      expect(within(listRows()[0]!).getByText(/^5\.[23]\d$/)).toBeInTheDocument();
+      expect(cleared()).toBe(false);
+      const time = screen.getByTestId("time").textContent;
+      await during(1_000, "away", "turning");
+      expect(screen.getByTestId("time")).toHaveTextContent(time!);
+      expect(listRows()).toHaveLength(1);
     });
 
     it("undoes ready with Escape until the hands have left, and gives way to space at once", async () => {
