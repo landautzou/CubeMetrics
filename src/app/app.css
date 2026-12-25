@@ -70,24 +70,14 @@ body {
 .cm-hide {
   visibility: hidden;
 }
-/* What the timer clears away while you hold and solve. */
-.cm-top,
-.cm-stats,
-.cm-avg,
-.cm-splits,
-.cm-net,
-.cm-notices {
+/* What the timer clears away while you hold and solve. It fades out, and is back at once. */
+.cm-cleared :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices) {
   transition:
     opacity 140ms ease-out,
     visibility 140ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cm-top,
-  .cm-stats,
-  .cm-avg,
-  .cm-splits,
-  .cm-net,
-  .cm-notices {
+  .cm-cleared :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices) {
     transition: none;
   }
   .cm-ready-bar {
