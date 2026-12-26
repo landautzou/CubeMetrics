@@ -420,6 +420,8 @@ On the 32 solves of 23 and 24 December, 51 of 84 last-layer steps now match an a
 
 Looked at and left alone: `x' x`, a tilt of the cube to peek at a side, appears 26 times in 236 steps. The measured angle does not tell a peek from a real rotation, so both stay listed.
 
+The list now ends at the last turn. Putting the cube down after the solve was read as rotations in 10 of the 32 solves: they stood behind the last step's moves, and the replayed cube turned over at the end. Solves saved before this keep them.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.
