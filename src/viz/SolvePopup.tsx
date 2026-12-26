@@ -10,7 +10,6 @@ export type PopupReview = Omit<
 >;
 
 const LONG_TIME = 7;
-const INK_FONT = '100px digits, "Schibsted Grotesk", sans-serif';
 
 const selectAll = (e: { currentTarget: HTMLTextAreaElement }) => e.currentTarget.select();
 
@@ -84,28 +83,35 @@ function VideoField({ video, onShow }: { video: PopupVideo; onShow: (() => void)
   );
 }
 
-function inkShift(digits: string): number {
+function inkShift(digits: string, font: string): number {
   const pen = document.createElement("canvas").getContext("2d");
   if (!pen) return 0;
-  pen.font = INK_FONT;
+  pen.font = font;
   const ink = pen.measureText(digits);
   return (ink.width - ink.actualBoundingBoxRight + ink.actualBoundingBoxLeft) / 200;
 }
 
 function BigTime({ text }: { text: string }) {
   const [shift, setShift] = useState(0);
+  const line = useRef<HTMLDivElement>(null);
   const digits = text.replace(/[^\d.:]/g, "");
   useLayoutEffect(() => {
     let live = true;
-    const centre = () => live && setShift(inkShift(digits));
+    const font = `100px ${getComputedStyle(line.current!).fontFamily}`;
+    const centre = () => live && setShift(inkShift(digits, font));
     centre();
-    document.fonts?.load(INK_FONT, digits).then(centre, () => {});
+    document.fonts?.load(font, digits).then(centre, () => {});
     return () => {
       live = false;
     };
   }, [digits]);
   return (
-    <div className="cm-solve-time" data-testid="popup-time" data-long={digits.length > LONG_TIME || undefined}>
+    <div
+      ref={line}
+      className="cm-solve-time"
+      data-testid="popup-time"
+      data-long={digits.length > LONG_TIME || undefined}
+    >
       <span style={{ left: `${shift}em` }}>
         {text.startsWith("DNF") && <span className="cm-dnf">DNF</span>}
         {digits}

@@ -17,7 +17,25 @@ const WORKS: { name: string; url: string; licence: string; what: string }[] = [
     name: "Schibsted Grotesk",
     url: "https://github.com/schibsted/schibsted-grotesk",
     licence: "SIL Open Font License 1.1",
-    what: "The font of all other text.",
+    what: "The font of all other text, unless you choose another.",
+  },
+  {
+    name: "Atkinson Hyperlegible",
+    url: "https://github.com/googlefonts/atkinson-hyperlegible",
+    licence: "SIL Open Font License 1.1",
+    what: "A text font to choose, by the Braille Institute.",
+  },
+  {
+    name: "Zilla Slab",
+    url: "https://github.com/mozilla/zilla-slab",
+    licence: "SIL Open Font License 1.1",
+    what: "A text font to choose, by Mozilla.",
+  },
+  {
+    name: "Overpass Mono",
+    url: "https://github.com/RedHatOfficial/Overpass",
+    licence: "SIL Open Font License 1.1",
+    what: "A text font to choose, by the Overpass Project.",
   },
   {
     name: "IcoMoon Free",

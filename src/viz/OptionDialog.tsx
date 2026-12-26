@@ -1,4 +1,5 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
+import { Accent, Choices, Slider, type OwnFiles } from "./LookControls";
 import { OPTION_TABS, type OptionRow, type Settings, type Tab } from "../settings/settings";
 
 export interface StorageInfo {
@@ -33,6 +34,7 @@ function StorageRows({ info, limitGb }: { info: StorageInfo; limitGb: number }) 
 export function OptionDialog(props: {
   settings: Settings;
   storage: StorageInfo;
+  files: OwnFiles;
   onChange: (patch: Partial<Settings>) => void;
   onReset: () => void;
   onExport: () => void;
@@ -92,6 +94,19 @@ export function OptionDialog(props: {
               ))}
             </select>
           </label>
+        );
+      case "buttons":
+        return <Choices row={row} value={value as string} files={props.files} onChange={(v) => set(row.key, v)} />;
+      case "colour":
+        return <Accent row={row} value={value as string} onChange={(v) => set(row.key, v)} />;
+      case "slider":
+        return (
+          <Slider
+            row={row}
+            value={value as number}
+            disabled={row.key === "dim" && settings.background === "none"}
+            onChange={(v) => set(row.key, v)}
+          />
         );
       case "stepper":
         return <Stepper row={row} value={value as number} onChange={(n) => set(row.key, n)} />;

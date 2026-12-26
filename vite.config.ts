@@ -32,6 +32,8 @@ export default defineConfig({
     environment: "jsdom",
     testTimeout: 15_000,
     globals: true,
+    // Without this a test that reads app.css gets an empty file.
+    css: { include: [/app\.css/] },
     setupFiles: ["./src/test-setup.ts"],
   },
 });

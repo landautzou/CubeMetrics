@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
-import type { AnalysisPlatform, Platform, Recording } from "../platform/browser";
+import type { AnalysisPlatform, LookPlatform, Platform, Recording } from "../platform/browser";
 import type { FromSearch, ToSearch } from "../analysis/protocol";
 import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromReader, ToReader } from "../reading/protocol";
@@ -389,6 +389,144 @@ describe("saved data", () => {
   });
 });
 
+describe("appearance", () => {
+  const root = document.documentElement;
+  const painted = (name: string) => root.style.getPropertyValue(name);
+  const picture = () => screen.queryByTestId("picture");
+  const choose = (group: string, name: string) =>
+    fireEvent.click(within(screen.getByRole("group", { name: group })).getByRole("button", { name }));
+  function fakeLook(overrides: Partial<LookPlatform> = {}) {
+    const changed = new Set<() => void>();
+    const computer = { dark: false };
+    const look: LookPlatform = {
+      dark: () => computer.dark,
+      watchDark: (listener) => {
+        changed.add(listener);
+        return () => void changed.delete(listener);
+      },
+      picture: vi.fn<LookPlatform["picture"]>(async (file) => file),
+      font: vi.fn<LookPlatform["font"]>(async () => () => {}),
+      show: vi.fn<LookPlatform["show"]>(() => ({ url: "blob:shown", release: () => {} })),
+      ...overrides,
+    };
+    const setDark = (dark: boolean) =>
+      act(() => {
+        computer.dark = dark;
+        changed.forEach((listener) => listener());
+      });
+    return { look, setDark };
+  }
+  const give = async (label: string, name: string) => {
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(label), { target: { files: [new File(["x"], name)] } });
+    });
+  };
+
+  it("starts in today's look, and paints the mode, the accent and the style as they are picked", async () => {
+    const { store } = await setup();
+    expect(painted("--bg")).toBe("#f4f7fb");
+    expect(screen.getByTestId("app")).not.toHaveAttribute("data-glass");
+    openSettings();
+    choose("Mode", "Dark");
+    expect(painted("--bg")).toBe("#0d1420");
+    expect(root.style.colorScheme).toBe("dark");
+    choose("Mode", "Light");
+    choose("Accent colour", "Teal");
+    expect(painted("--link")).toBe("#0b7285");
+    fireEvent.change(screen.getByLabelText("Your own accent colour"), { target: { value: "#6b0000" } });
+    expect(painted("--link")).toBe("#6b0000");
+    choose("Style", "Glass");
+    expect(screen.getByTestId("app")).toHaveAttribute("data-glass");
+    expect(JSON.parse(store.get(SETTINGS_KEY)!)).toMatchObject({ accent: "#6b0000", surface: "glass" });
+    fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+    expect(painted("--link")).toBe("#1e5bc6");
+    expect(screen.getByTestId("app")).not.toHaveAttribute("data-glass");
+  });
+
+  it("changes with the computer when it matches the computer", async () => {
+    const { look, setDark } = fakeLook();
+    await setup({ look }, { [SETTINGS_KEY]: JSON.stringify({ mode: "system" }) });
+    expect(painted("--bg")).toBe("#f4f7fb");
+    setDark(true);
+    expect(painted("--bg")).toBe("#0d1420");
+  });
+
+  it("keeps a picture of your own, shows it after a reload, switches it off and on, and removes it", async () => {
+    const { look } = fakeLook();
+    const { deps, store } = await setup({ look });
+    openSettings();
+    expect(screen.getByLabelText(/^Fade the picture/)).toBeDisabled();
+    const pick = vi.spyOn(screen.getByLabelText<HTMLInputElement>("Picture file"), "click");
+    choose("Background", "Your picture");
+    expect(pick).toHaveBeenCalledTimes(1);
+    expect(picture()).toBeNull();
+    await give("Picture file", "sea.jpg");
+    expect(picture()).toHaveStyle({ backgroundImage: 'url("blob:shown")' });
+    fireEvent.change(screen.getByLabelText(/^Fade the picture/), { target: { value: "20" } });
+    expect(painted("--dim")).toBe("20%");
+    cleanup();
+
+    await setup({ look, solveStore: deps.solveStore }, Object.fromEntries(store));
+    expect(picture()).not.toBeNull();
+    openSettings();
+    const again = vi.spyOn(screen.getByLabelText<HTMLInputElement>("Picture file"), "click");
+    choose("Background", "None");
+    expect(picture()).toBeNull();
+    choose("Background", "Your picture");
+    expect(picture()).not.toBeNull();
+    expect(again).not.toHaveBeenCalled();
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: "Remove" })));
+    expect(picture()).toBeNull();
+    choose("Background", "Your picture");
+    expect(again).toHaveBeenCalledTimes(1);
+  });
+
+  it("keeps a font of your own", async () => {
+    const { look } = fakeLook();
+    const { deps, store } = await setup({ look });
+    openSettings();
+    await give("Font file", "mine.ttf");
+    expect(painted("--text")).toContain("CubeMetrics own");
+    expect(look.font).toHaveBeenCalledTimes(1);
+    cleanup();
+    await setup({ look, solveStore: deps.solveStore }, Object.fromEntries(store));
+    expect(look.font).toHaveBeenCalledTimes(2);
+  });
+
+  it("changes nothing when a file can't be read or kept, and says so", async () => {
+    const broken = async () => {
+      throw new Error("it can't be read.");
+    };
+    const { look } = fakeLook({ picture: broken, font: broken });
+    await setup({ look });
+    openSettings();
+    await give("Picture file", "notes.txt");
+    expect(screen.getByText("notes.txt was not used: it can't be read.")).toBeInTheDocument();
+    await give("Font file", "notes.ttf");
+    expect(screen.getByText("notes.ttf was not used: it can't be read.")).toBeInTheDocument();
+    expect(picture()).toBeNull();
+    expect(painted("--text")).not.toContain("CubeMetrics own");
+    cleanup();
+    await setup({ look: fakeLook().look, solveStore: memorySolveStore({ videoRoom: 0 }) });
+    openSettings();
+    await give("Picture file", "sea.jpg");
+    expect(screen.getByText(/^sea.jpg was not used: /)).toBeInTheDocument();
+    expect(picture()).toBeNull();
+  });
+
+  it("goes back to the built-in look when the settings want a picture or font this computer does not have", async () => {
+    const { look } = fakeLook();
+    const wanted = { background: "own", textFont: "own", mode: "dark" };
+    const { store } = await setup({ look }, { [SETTINGS_KEY]: JSON.stringify(wanted) });
+    expect(JSON.parse(store.get(SETTINGS_KEY)!)).toMatchObject({
+      background: "none",
+      textFont: "schibsted",
+      mode: "dark",
+    });
+    expect(screen.getByText(/picture and font are not on this computer/)).toBeInTheDocument();
+  });
+});
+
 describe("menu", () => {
   it("opens from ☰ and closes on Escape or a click outside", async () => {
     await setup();
@@ -533,7 +671,7 @@ describe("OPTION dialog", () => {
   it("shows cstimer's tabs but colour, and a video tab, and puts the app in fullscreen from its corner arrow", async () => {
     const { deps } = await setup();
     const dialog = openSettings();
-    for (const tab of ["global", "display", "timer", "scramble", "statistics", "video"]) {
+    for (const tab of ["global", "appearance", "display", "timer", "scramble", "statistics", "video"]) {
       expect(within(dialog).getByText(tab)).toBeInTheDocument();
     }
     fireEvent.click(within(dialog).getByRole("button", { name: "Fullscreen" }));
@@ -2379,6 +2517,15 @@ describe("camera panel", () => {
     for (let i = 12; i < 30; i++) frame({ captureTime: 5_000 + (i * 1000) / 60 }, 99_999);
     expect(status()).toHaveTextContent("60 fps · 1280×720");
     expect(panel()).toHaveTextContent("Webcam");
+  });
+
+  it("stops the blur of Glass while the camera is on", async () => {
+    const { stream } = fakeStream();
+    await setup(camera(stream), { [SETTINGS_KEY]: JSON.stringify({ surface: "glass" }) });
+    expect(document.documentElement.style.getPropertyValue("--blur")).toContain("blur");
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 30; i++) frame({ captureTime: 5_000 + (i * 1000) / 60 }, 99_999);
+    expect(document.documentElement.style.getPropertyValue("--blur")).toBe("none");
   });
 
   it("times the webcam by the callback's clock when the browser gives no capture time", async () => {
