@@ -371,7 +371,46 @@ What changed:
 - **A camera judged once.** The frame rate was measured from the camera's first 30 frames only. If those came slowly, the webcam was "too slow" for good, and nothing was read until it was turned off and on. It is now measured until it passes.
 - **Late readings.** Readings that arrived after a solve was handed over still went to the turn search, which answered with an error. They are dropped now.
 
-Not solved: when something heavier runs during the solve itself, such as a second copy reading a solve at the same time, frames are lost and the turns may still not be worked out. That happened in one run of the new version. "Scramble not checked" came up in these runs only when the reader was still loading as the scramble began, so it is not proven that this was the owner's case.
+A heavier load during the solve itself could still lose frames; the next section deals with that. "Scramble not checked" came up in these runs only when the reader was still loading as the scramble began, so it is not proven that this was the owner's case.
+
+### Reading a solve while a game runs (measured, 2026-12-25)
+
+To test this, a page that draws like a game ran in a second browser and kept the graphics card busy the whole time, at about 35 frames a second. The app got its camera from a raw video file through the browser's own test camera, so that the camera itself did not need the card. One run of each:
+
+|                                  | Solve 70, before | Solve 70, now | Solve 82, before | Solve 82, now |
+| -------------------------------- | ---------------- | ------------- | ---------------- | ------------- |
+| Camera frames a second           | 53               | 54            | 54               | 54            |
+| Frames read a second             | 30               | 54            | 30               | 54            |
+| Turns wrong or missing, replayed | 0 of 106         | 0 of 106      | 15 of 84         | 0 of 84       |
+| Analysis shown after the stop    | 5.7 s            | 2.2 s         | 9.9 s            | 3.1 s         |
+
+Solve 82 was reported as partial before, and is complete now. On a free card nothing changed: every frame read, 0 of 106 wrong, 1.3 s. The pretend game kept its frame rate.
+
+**The cause was the copying of camera frames to the card, not the reading.** Under this load, reading 72 pictures took about 0.5 s with no camera frames arriving, and 4.5 s while the browser copied 53 frames a second to the card with `copyExternalImageToTexture`. Most likely each copy waits for its own turn behind the game. Taking the frame's bytes with `copyTo` and handing them over with `writeTexture` brings it back to 0.5 s. The colours differ by 0.2 to 0.5 steps of 255 on average, with no lean either way. If the browser will not give the bytes, the old way is used.
+
+Three more changes:
+
+- **One look instead of three while behind.** Every frame is normally read three times, tilted by -20, 0 and 20 degrees. While 16 frames or more wait, each is read once, with the tilt taking turns: 0, -20, 0, 20. On the 32 solves of 23 and 24 December:
+
+  | Looks                                    | Frames a second | Complete | No wrong turn |
+  | ---------------------------------------- | --------------- | -------- | ------------- |
+  | Three, every frame                       | 60              | 32       | 29            |
+  | One, tilts taking turns                  | 60              | 32       | 29            |
+  | One, always upright                      | 60              | 31       | 28            |
+  | Three, every second frame                | 30              | 29       | 26            |
+  | One, tilts taking turns, 2 of 3 frames   | 40              | 30       | 27            |
+  | One, tilts taking turns, every 2nd frame | 30              | 30       | 26            |
+
+  Every frame counts for more than every look. The chance that a layer is turning, which the hands-free timer uses, is a little less steady from one look: it falls on the other side of a half in 8 to 10% of frames.
+
+- **Up to 72 frames at once, not 24.** Under load a batch mostly waits for its turn, so fewer and larger batches read more.
+- **Frames are dropped later.** Every second frame was left out as soon as 8 were waiting. Now that starts at 96, which the runs above never reached.
+
+The reader also kept a piece of graphics memory for every batch size it had ever met, which could add up to 900 MB. It now keeps the last four.
+
+Tried and left out: handing the card more work at a time (`maxNumPendingDispatches` 64 or 256 instead of 16) read about 5% faster but took the game's slowest frames from 87 to 140 ms. Finding the cube in every third frame only and filling in the rest changed no solve, but gained little once the copying was fixed.
+
+Not tested: a real game, a real webcam under load, and Brave.
 
 ## Not verified
 

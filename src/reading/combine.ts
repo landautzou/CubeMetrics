@@ -11,8 +11,6 @@ const FACES = 6;
 const COLOURS = 7;
 const STICKERS = 54 * COLOURS;
 const POSE = 9;
-const VIEWS = TILTS.length;
-const UPRIGHT = TILTS.indexOf(0);
 
 const isChance = (values: Float32Array, top: number) => values.every((v) => v >= 0 && v <= top);
 
@@ -33,18 +31,27 @@ function stickerChances(raw: Float32Array): Float32Array {
   return out;
 }
 
-export function turnChance(turning: Float32Array, frame: number): number {
-  const views = turning.subarray(frame * VIEWS, (frame + 1) * VIEWS);
-  return views.reduce((sum, v) => sum + v, 0) / VIEWS;
+export function turnChance(turning: Float32Array, frame: number, looks = TILTS.length): number {
+  const views = turning.subarray(frame * looks, (frame + 1) * looks);
+  return views.reduce((sum, v) => sum + v, 0) / looks;
 }
 
-export function combine(outputs: ReaderOutputs, frame: number): Omit<Reading, "at"> {
-  const views = (values: Float32Array, per: number) => values.subarray(frame * VIEWS * per, (frame + 1) * VIEWS * per);
+function uprightPose(poses: Float32Array, tilts: readonly number[]): Float32Array {
+  const look = Math.max(tilts.indexOf(0), 0);
+  const pose = poses.slice(look * POSE, (look + 1) * POSE);
+  const angle = (tilts[look]! * Math.PI) / 180;
+  const [cos, sin] = [Math.cos(angle), Math.sin(angle)];
+  return pose.map((v, i) => (i < 3 ? cos * v + sin * pose[i + 3]! : i < 6 ? cos * v - sin * pose[i - 3]! : v));
+}
+
+export function combine(outputs: ReaderOutputs, frame: number, tilts: readonly number[] = TILTS): Omit<Reading, "at"> {
+  const looks = tilts.length;
+  const views = (values: Float32Array, per: number) => values.subarray(frame * looks * per, (frame + 1) * looks * per);
   const present = presentChances(views(outputs.present, FACES));
   const stickers = stickerChances(views(outputs.stickers, STICKERS));
   const combined = new Float32Array(STICKERS);
   for (let face = 0; face < FACES; face++) {
-    const weights = Array.from({ length: VIEWS }, (_, v) => present[v * FACES + face]! + 1e-3);
+    const weights = Array.from({ length: looks }, (_, v) => present[v * FACES + face]! + 1e-3);
     const total = weights.reduce((a, b) => a + b, 0);
     const span = STICKERS / FACES;
     for (let k = face * span; k < (face + 1) * span; k++) {
@@ -54,12 +61,10 @@ export function combine(outputs: ReaderOutputs, frame: number): Omit<Reading, "a
   return {
     present: Float32Array.from({ length: FACES }, (_, face) => {
       let sum = 0;
-      for (let v = 0; v < VIEWS; v++) sum += present[v * FACES + face]!;
-      return sum / VIEWS;
+      for (let v = 0; v < looks; v++) sum += present[v * FACES + face]!;
+      return sum / looks;
     }),
     stickers: combined,
-    pose: views(outputs.orientation, POSE)
-      .slice(UPRIGHT * POSE, (UPRIGHT + 1) * POSE)
-      .map((v) => Math.min(1, Math.max(-1, v))),
+    pose: uprightPose(views(outputs.orientation, POSE), tilts).map((v) => Math.min(1, Math.max(-1, v))),
   };
 }

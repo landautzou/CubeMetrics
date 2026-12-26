@@ -52,4 +52,10 @@ describe("the crop", () => {
       { cx: 800, cy: 600, size: 450, out: 224, tilt: 20 },
     ]);
   });
+
+  it("can look at a box from one tilt alone", () => {
+    expect(readerViews({ cx: 800, cy: 600, size: 300 }, [-20])).toEqual([
+      { cx: 800, cy: 600, size: 450, out: 224, tilt: -20 },
+    ]);
+  });
 });
