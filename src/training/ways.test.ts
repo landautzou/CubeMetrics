@@ -1,6 +1,6 @@
 import type { AnalysisRecord } from "../storage/solveStore";
 import { CASES, caseFor } from "./cases";
-import { betterBecause, firstWrong, ownWay, regrips, sameWay, solves, wayOf, waysIn } from "./ways";
+import { betterBecause, firstWrong, ownWay, regrips, sameWay, solves, tidy, wayOf, waysIn } from "./ways";
 
 const T = "R U R' U' R' F R2 U' R' U' R U R' F'";
 const V_ROTATING = "R' U R' U' y R' F' R2 U' R' U R' F R F";
@@ -27,6 +27,12 @@ describe("the way a case is solved", () => {
   it("leaves out the turns that only line the top up", () => {
     expect(wayOf("y U' R U R' U2".split(" "))).toBe("R U R'");
     expect(wayOf(["U", "y"])).toBe("");
+  });
+
+  it("is written without the turns that undo each other", () => {
+    expect(tidy("R x' x U U' R F2 F' M2 M2".split(" "))).toEqual(["R2", "F"]);
+    expect(tidy("R r U u'".split(" "))).toEqual(["R", "r", "U", "u'"]);
+    expect(wayOf("x x' U R U R' y y'".split(" "))).toBe("R U R'");
   });
 
   const record = (moves: string, hold: string[] = [], key = "PLL V"): AnalysisRecord => {
@@ -61,6 +67,13 @@ describe("the way a case is solved", () => {
     expect(ownWay(one, [V_PLAIN])).toBeNull();
     expect(ownWay(one, [V_PLAIN, one.moves, V_PLAIN])).toBe(V_PLAIN);
     expect(ownWay(one, [V_PLAIN, V_PLAIN, one.moves, one.moves])).toBeNull();
+  });
+
+  it("is shown in its shortest writing", () => {
+    const longer = V_PLAIN.replace("f'", "z' B'");
+    expect(sameWay(V_PLAIN, longer)).toBe(true);
+    expect(ownWay(caseFor("PLL V")!, [V_PLAIN, longer])).toBe(V_PLAIN);
+    expect(ownWay(caseFor("PLL V")!, [longer, V_PLAIN])).toBe(V_PLAIN);
   });
 });
 

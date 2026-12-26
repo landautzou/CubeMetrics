@@ -65,8 +65,26 @@ export function solves(one: TrainingCase, moves: string): boolean {
 }
 
 const lineUp = (move: string) => /^[Uy]/.test(move);
+const TURN_ENDS = ["", "", "2", "'"];
+const quartersOf = (move: string) => (move.includes("2") ? 2 : move.endsWith("'") ? 3 : 1);
 
-export function wayOf(moves: readonly string[]): string {
+export function tidy(moves: readonly string[]): string[] {
+  const kept: string[] = [];
+  for (const move of moves) {
+    const last = kept.at(-1);
+    if (last === undefined || last[0] !== move[0]) {
+      kept.push(move);
+      continue;
+    }
+    kept.pop();
+    const quarters = (quartersOf(last) + quartersOf(move)) % 4;
+    if (quarters !== 0) kept.push(move[0]! + TURN_ENDS[quarters]!);
+  }
+  return kept;
+}
+
+export function wayOf(made: readonly string[]): string {
+  const moves = tidy(made);
   const kept = moves.flatMap((move, i) => (lineUp(move) ? [] : [i]));
   return moves.slice(kept[0] ?? moves.length, (kept.at(-1) ?? 0) + 1).join(" ");
 }
@@ -91,8 +109,11 @@ export function waysIn(record: AnalysisRecord): Done[] {
 }
 
 export function ownWay(one: TrainingCase, done: readonly string[]): string | null {
-  const settled = [...done].reverse().find((way) => done.filter((other) => sameWay(way, other)).length >= ENOUGH);
-  return settled === undefined || sameWay(settled, one.moves) ? null : settled;
+  const newest = [...done].reverse();
+  const alike = newest.map((way) => newest.filter((other) => sameWay(way, other)));
+  const settled = alike.find((ways) => ways.length >= ENOUGH);
+  if (settled === undefined || sameWay(settled[0]!, one.moves)) return null;
+  return settled.reduce((best, way) => (way.split(" ").length < best.split(" ").length ? way : best));
 }
 
 const WRIST: Record<string, ["left" | "right", 1 | -1]> = {
