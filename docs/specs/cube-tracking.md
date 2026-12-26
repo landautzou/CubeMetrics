@@ -81,7 +81,7 @@ scramble, solve start and stop ---------------------> search over legal moves <-
 ### Getting frames
 
 - **Files** are decoded in a worker with WebCodecs and Mediabunny, which delivered every frame in testing. The `<video>` element did not.
-- **The webcam** goes to the worker through `MediaStreamTrackProcessor`. If the model falls behind, the oldest frames are dropped. The search uses timestamps, never frame counts.
+- **The webcam** goes to the worker through `MediaStreamTrackProcessor`. While 16 frames or more are waiting, the reader takes up to 72 at once and looks once at each instead of three times. Only when more than 96 wait does it leave out every second frame of a 60 fps camera. The search uses timestamps, never frame counts.
 - The existing frame callback stays for display and the 30 / 60 fps check.
 - **New dependencies:** `mediabunny` (MPL-2.0) and `onnxruntime-web` (MIT).
 

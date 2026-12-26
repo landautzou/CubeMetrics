@@ -1,6 +1,6 @@
-import { BATCH } from "./gate";
+import { BATCH, BEHIND } from "./gate";
 
-export const CATCH_UP = 24;
+export const CATCH_UP = 9 * BATCH;
 
 const FINISH = Symbol("finish");
 
@@ -17,7 +17,8 @@ export function createLine<T>() {
         return "finished";
       }
       if (finish < 0 && items.length < BATCH) return null;
-      return items.splice(0, Math.min(CATCH_UP, finish < 0 ? items.length : finish)) as T[];
+      const whole = items.length < BEHIND ? items.length : items.length - (items.length % BATCH);
+      return items.splice(0, Math.min(CATCH_UP, finish < 0 ? whole : finish)) as T[];
     },
   };
 }

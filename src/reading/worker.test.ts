@@ -15,6 +15,7 @@ const card = vi.hoisted(() => ({
   stored: new Set<unknown>(),
   most: 0,
   busy: Promise.resolve(),
+  copying: Promise.resolve(),
   error: null as Error | null,
   startError: null as Error | null,
   looks: [] as number[][],
@@ -22,8 +23,9 @@ const card = vi.hoisted(() => ({
 
 vi.mock("./gpu", () => ({
   createCropper: () => ({
-    store: (frame: { displayWidth: number; displayHeight: number; cube?: Box; colour?: number }) => {
+    store: async (frame: { displayWidth: number; displayHeight: number; cube?: Box; colour?: number }) => {
       const { displayWidth: width, displayHeight: height, cube = null, colour = 0 } = frame;
+      await card.copying;
       const picture = { width, height, cube, colour };
       card.stored.add(picture);
       card.most = Math.max(card.most, card.stored.size);
@@ -160,6 +162,12 @@ function holdCard() {
   return () => free();
 }
 
+function holdCopies() {
+  let free = () => {};
+  card.copying = new Promise((resolve) => (free = resolve));
+  return () => free();
+}
+
 const times = (from: number, count: number, every = FPS_60) =>
   Array.from({ length: count }, (_, i) => from + i * every);
 const colourOf = (stickers: Float32Array) => stickers.subarray(0, 7).indexOf(1);
@@ -168,6 +176,7 @@ beforeEach(() => {
   card.stored.clear();
   card.most = 0;
   card.busy = Promise.resolve();
+  card.copying = Promise.resolve();
   card.error = null;
   card.startError = null;
 });
@@ -291,15 +300,15 @@ describe("the reader", () => {
     async (use) => {
       const { late, held, gaps } = await minuteOnSlowCard(use);
       expect(late).toBeLessThan(6_000);
-      expect(held).toBeLessThan(80);
+      expect(held).toBeLessThan(100);
       expect(Math.max(...gaps)).toBeLessThan(101);
     },
   );
 
-  it("keeps every frame of a solve while it is under a second behind", async () => {
+  it("keeps every frame of a solve while it is little more than a second behind", async () => {
     const { frame, readTimes } = await ready();
     const free = holdCard();
-    const at = times(0, 48);
+    const at = times(0, 80);
     at.forEach((t) => frame(t));
     free();
     await settle();
@@ -332,6 +341,20 @@ describe("the reader", () => {
     await settle();
     expect(card.looks.at(-1)).toHaveLength(24);
     expect(new Set(card.looks.at(-1)!.slice(0, 3))).toEqual(new Set([-20, 0, 20]));
+  });
+
+  it("lets a camera frame go only once its picture is copied", async () => {
+    const { frame, close, readTimes } = await ready();
+    const copied = holdCopies();
+    const at = times(0, 8);
+    at.forEach((t) => frame(t));
+    await settle();
+    expect(close).not.toHaveBeenCalled();
+    expect(readTimes()).toEqual([]);
+    copied();
+    await settle();
+    expect(close).toHaveBeenCalledTimes(8);
+    expect(readTimes()).toEqual(at);
   });
 
   it("reads a frame that comes twice once", async () => {

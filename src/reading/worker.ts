@@ -4,7 +4,7 @@ import { combine, turnChance } from "./combine";
 import { DETECTOR_SIZE, ONE_BY_ONE, READER_SIZE, TILTS, readerViews } from "./crop";
 import { findBoxes, type Box, type Detection, type Look } from "./finder";
 import { createCropper, type Crop, type Cropper } from "./gpu";
-import { BATCH, createFrameGate } from "./gate";
+import { BATCH, BEHIND, createFrameGate } from "./gate";
 import { CATCH_UP, createLine } from "./line";
 import type { FromReader, ToReader } from "./protocol";
 import { cubeSight } from "./sight";
@@ -21,10 +21,12 @@ interface Pipeline {
 }
 
 interface Waiting {
-  texture: GPUTexture;
+  picture: Promise<GPUTexture>;
   at: number;
   onlySight: boolean;
 }
+
+type Stored = Omit<Waiting, "picture"> & { texture: GPUTexture };
 
 const fail = (error: unknown) =>
   scope.postMessage({ type: "failed", reason: error instanceof Error ? error.message : String(error) });
@@ -48,7 +50,7 @@ async function open(readerModel: ArrayBuffer, detectorModel: ArrayBuffer): Promi
   const pipeline = { cropper: createCropper(device), reader, detector };
   await withBlank(pipeline, async (warm) => {
     for (const frames of [1, BATCH - 1, BATCH, CATCH_UP]) await warm(detector, frames, DETECTOR_SIZE);
-    for (const frames of [BATCH, CATCH_UP]) await warm(reader, 3 * frames, READER_SIZE);
+    for (const looks of [TILTS.length * BATCH, CATCH_UP]) await warm(reader, looks, READER_SIZE);
   });
   scope.postMessage({
     type: "ready",
@@ -68,7 +70,7 @@ async function withBlank(pipeline: Pipeline, work: (warm: Warm) => Promise<void>
     codedHeight: 480,
     timestamp: 0,
   });
-  const blank = pipeline.cropper.store(frame);
+  const blank = await pipeline.cropper.store(frame);
   frame.close();
   try {
     await work((session, count, out) => {
@@ -95,7 +97,7 @@ async function timeBatch(pipeline: Pipeline): Promise<number> {
   return times.sort((a, b) => a - b)[Math.floor(times.length / 2)]!;
 }
 
-async function readBatch({ cropper, reader, detector }: Pipeline, batch: Waiting[], last: Box | null) {
+async function readBatch({ cropper, reader, detector }: Pipeline, batch: Stored[], last: Box | null) {
   const size = { width: batch[0]!.texture.width, height: batch[0]!.texture.height };
   const detect = async (looks: readonly Look[]): Promise<Detection[]> => {
     const crops = looks.map(({ frame, view }) => ({ texture: batch[frame]!.texture, view }));
@@ -107,12 +109,12 @@ async function readBatch({ cropper, reader, detector }: Pipeline, batch: Waiting
       score: score[i]!,
     }));
   };
+  const behind = batch.length >= BEHIND;
   const boxes = await findBoxes(batch.length, last, size, detect);
   const found = batch.flatMap((waiting, frame) => (boxes[frame] ? [{ waiting, box: boxes[frame] }] : []));
   const seen = batch.map((_, frame) => boxes[frame] ?? null);
   const unseen = batch.map(({ at }) => cubeSight(at, size));
   if (found.length === 0) return { readings: [], boxes: seen, sights: unseen, size, last: null };
-  const behind = batch.length >= 2 * BATCH;
   const tilts = found.map((_, k) => (behind ? [ONE_BY_ONE[k % ONE_BY_ONE.length]!] : TILTS));
   const crops: Crop[] = found.flatMap(({ waiting, box }, k) =>
     readerViews(box, tilts[k]).map((view) => ({ texture: waiting.texture, view })),
@@ -134,14 +136,17 @@ let timeWanted = false;
 const line = createLine<Waiting>();
 const gate = createFrameGate();
 
-async function answer(ready: Pipeline, batch: Waiting[]) {
+async function answer(ready: Pipeline, waiting: Waiting[]) {
+  const batch = await Promise.all(
+    waiting.map(async ({ picture, at, onlySight }) => ({ texture: await picture, at, onlySight })),
+  );
   const started = performance.now();
   const read = await readBatch(ready, batch, last).finally(() =>
     batch.forEach(({ texture }) => ready.cropper.release(texture)),
   );
   const gpuMs = performance.now() - started;
   last = read.last;
-  const wanted = new Set(batch.filter((waiting) => !waiting.onlySight).map(({ at }) => at));
+  const wanted = new Set(batch.filter(({ onlySight }) => !onlySight).map(({ at }) => at));
   const readings = read.readings.filter((r) => wanted.has(r.at));
   const boxes = read.boxes.filter((_, i) => !batch[i]!.onlySight);
   const transfer = readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer]);
@@ -183,9 +188,10 @@ scope.onmessage = async ({ data }) => {
     timeWanted = true;
   } else if (data.type === "frame") {
     const onlySight = data.onlySight ?? false;
-    if (ready && gate(data.at, line.waiting(), onlySight || data.spare))
-      line.push({ texture: ready.cropper.store(data.frame), at: data.at, onlySight });
-    data.frame.close();
+    if (ready && gate(data.at, line.waiting(), onlySight || data.spare)) {
+      const picture = ready.cropper.store(data.frame).finally(() => data.frame.close());
+      line.push({ picture, at: data.at, onlySight });
+    } else data.frame.close();
   } else {
     line.finish();
   }

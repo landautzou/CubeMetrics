@@ -13,20 +13,20 @@ describe("frame gate", () => {
       const gate = createFrameGate();
       return at60(8).map((at) => gate(at, waiting));
     };
-    expect(kept(48)).toEqual(Array(8).fill(true));
-    expect(kept(49)).toEqual([true, false, true, false, true, false, true, false]);
+    expect(kept(96)).toEqual(Array(8).fill(true));
+    expect(kept(97)).toEqual([true, false, true, false, true, false, true, false]);
   });
 
   it("keeps every frame of a camera already slower than 40 fps, even when behind", () => {
     const gate = createFrameGate();
     const at36 = Array.from({ length: 8 }, (_, i) => i * 28);
-    expect(at36.map((at) => gate(at, 60))).toEqual(Array(8).fill(true));
+    expect(at36.map((at) => gate(at, 100))).toEqual(Array(8).fill(true));
   });
 
   it("goes back to every frame once the reader has caught up", () => {
     const gate = createFrameGate();
     const times = at60(6);
-    expect(times.slice(0, 4).map((at) => gate(at, 60))).toEqual([true, false, true, false]);
+    expect(times.slice(0, 4).map((at) => gate(at, 100))).toEqual([true, false, true, false]);
     expect(times.slice(4).map((at) => gate(at, 2))).toEqual([true, true]);
   });
 
@@ -36,7 +36,7 @@ describe("frame gate", () => {
       return at60(120).filter((at) => gate(at, waiting, spare)).length;
     };
     expect([3, 12, 32, 64].map((waiting) => kept(waiting, true))).toEqual([120, 60, 40, 20]);
-    expect([3, 12, 32, 64].map((waiting) => kept(waiting, false))).toEqual([120, 120, 120, 60]);
+    expect([3, 12, 64, 128].map((waiting) => kept(waiting, false))).toEqual([120, 120, 120, 60]);
   });
 
   it("reads no frame twice", () => {
@@ -46,7 +46,7 @@ describe("frame gate", () => {
 
   it("goes on at once when the camera's clock starts again while the reader is behind", () => {
     const gate = createFrameGate();
-    gate(90_000, 60);
-    expect([0, 17, 33].map((at) => gate(at, 60))).toEqual([true, false, true]);
+    gate(90_000, 100);
+    expect([0, 17, 33].map((at) => gate(at, 100))).toEqual([true, false, true]);
   });
 });

@@ -39,6 +39,7 @@ const BUFFER = { COPY_SRC: 4, COPY_DST: 8, UNIFORM: 64, STORAGE: 128 } as const;
 const TEXTURE = { COPY_DST: 2, TEXTURE_BINDING: 4, RENDER_ATTACHMENT: 16 } as const;
 const BLOCK = 256;
 const GROUP = 16;
+const KEPT_TENSORS = 4;
 
 export interface Crop {
   texture: GPUTexture;
@@ -46,7 +47,7 @@ export interface Crop {
 }
 
 export interface Cropper {
-  store: (frame: VideoFrame) => GPUTexture;
+  store: (frame: VideoFrame) => Promise<GPUTexture>;
   release: (texture: GPUTexture) => void;
   crop: (crops: readonly Crop[], out: number) => GPUBuffer;
 }
@@ -57,24 +58,31 @@ export function createCropper(device: GPUDevice): Cropper {
     compute: { module: device.createShaderModule({ code: SHADER }), entryPoint: "main" },
   });
   const spare: GPUTexture[] = [];
+  const spareBytes: Uint8Array<ArrayBuffer>[] = [];
   const tensors = new Map<string, GPUBuffer>();
   let params = device.createBuffer({ size: BLOCK, usage: BUFFER.UNIFORM | BUFFER.COPY_DST });
 
   const tensorBuffer = (count: number, out: number) => {
     const key = `${count}x${out}`;
-    let buffer = tensors.get(key);
-    if (!buffer) {
-      buffer = device.createBuffer({
+    const kept = tensors.get(key);
+    tensors.delete(key);
+    for (const [other, buffer] of tensors) {
+      if (tensors.size < KEPT_TENSORS) break;
+      buffer.destroy();
+      tensors.delete(other);
+    }
+    const tensor =
+      kept ??
+      device.createBuffer({
         size: count * 3 * out * out * 4,
         usage: BUFFER.STORAGE | BUFFER.COPY_SRC | BUFFER.COPY_DST,
       });
-      tensors.set(key, buffer);
-    }
-    return buffer;
+    tensors.set(key, tensor);
+    return tensor;
   };
 
   return {
-    store(frame) {
+    async store(frame) {
       const width = frame.displayWidth;
       const height = frame.displayHeight;
       const reuse = spare.findIndex((t) => t.width === width && t.height === height);
@@ -86,7 +94,16 @@ export function createCropper(device: GPUDevice): Cropper {
               usage: TEXTURE.TEXTURE_BINDING | TEXTURE.COPY_DST | TEXTURE.RENDER_ATTACHMENT,
             })
           : spare.splice(reuse, 1)[0]!;
-      device.queue.copyExternalImageToTexture({ source: frame }, { texture }, [width, height]);
+      const row = 4 * width;
+      const held = spareBytes.pop();
+      const bytes = held?.length === row * height ? held : new Uint8Array(row * height);
+      try {
+        await frame.copyTo(bytes, { format: "RGBA", layout: [{ offset: 0, stride: row }] });
+        device.queue.writeTexture({ texture }, bytes, { bytesPerRow: row }, [width, height]);
+      } catch {
+        device.queue.copyExternalImageToTexture({ source: frame }, { texture }, [width, height]);
+      }
+      spareBytes.push(bytes);
       return texture;
     },
     release(texture) {

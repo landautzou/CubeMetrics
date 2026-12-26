@@ -17,7 +17,13 @@ describe("the reader's line of waiting frames", () => {
     expect(made.next()).toBeNull();
     made.push(7);
     expect(made.next()).toEqual(frames(0, BATCH));
-    expect(line(...frames(0, 40)).next()).toEqual(frames(0, CATCH_UP));
+    expect(line(...frames(0, 13)).next()).toEqual(frames(0, 13));
+    expect(line(...frames(0, 100)).next()).toEqual(frames(0, CATCH_UP));
+  });
+
+  it("takes whole batches of a longer line, so that few sizes are read, and all that is left before a finish", () => {
+    expect(line(...frames(0, 31)).next()).toEqual(frames(0, 24));
+    expect(line(...frames(0, 31), "finish").next()).toEqual(frames(0, 31));
   });
 
   it("reads the last few frames before a finish, then says finished once", () => {
@@ -33,7 +39,7 @@ describe("the reader's line of waiting frames", () => {
     expect(made.next()).toEqual([0, 1]);
     made.push(22);
     expect(made.next()).toBe("finished");
-    expect(made.next()).toEqual(frames(2, 21));
+    expect(made.next()).toEqual(frames(2, 2 * BATCH));
   });
 
   it("keeps two finishes apart, and counts only frames as waiting", () => {
