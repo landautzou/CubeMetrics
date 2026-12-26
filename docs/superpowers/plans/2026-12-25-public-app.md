@@ -13,7 +13,7 @@ Steps 1 to 4 are built. Step 5 is next. Before you build a step, add its task li
 | 1    | Menu, digits, licence and Credits        | Built in PR 42                                                                 |
 | 2    | Full backup, offline use and install     | Built in PR 43                                                                 |
 | 3    | Appearance tab                           | Built in PR 44                                                                 |
-| 4    | Camera picker                            | Built in PR 45. The Mac steps wait for the owner's Mac, around 2027-01-15      |
+| 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
 | 5    | Trainer                                  | Needs a clickable draft first                                                  |
 | 6    | Recap                                    | Needs step 5 and a clickable draft                                             |
 | 7    | Phone camera by QR code                  | Needs a video quality test, a clickable draft and the owner's Supabase project |
