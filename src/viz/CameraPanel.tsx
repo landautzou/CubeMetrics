@@ -4,7 +4,7 @@ import type { FrameRateStandard, FrameSample } from "../video/frameRate";
 export type PanelVideo = { kind: "camera"; stream: MediaStream } | { kind: "file"; url: string };
 
 export type CameraView = {
-  source: { kind: "camera" } | { kind: "file"; name: string };
+  source: { kind: "camera"; name?: string } | { kind: "file"; name: string };
   state:
     | { kind: "opening" }
     | { kind: "measuring"; frames: number; of: number }
@@ -127,7 +127,7 @@ export function CameraPanel(props: {
               <span className="icon" aria-hidden="true">
                 {ICON[source.kind]}
               </span>{" "}
-              {source.kind === "file" ? source.name : "Webcam"}
+              {source.name || "Webcam"}
             </span>
             <span className="cm-cam-pill" role="status">
               <StatusText state={state} />

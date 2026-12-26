@@ -185,6 +185,32 @@ describe("camera", () => {
     });
   });
 
+  it("asks for exactly the camera it is given, with the same picture", async () => {
+    const getUserMedia = vi.fn<MediaDevices["getUserMedia"]>(async () => ({}) as MediaStream);
+    vi.stubGlobal("navigator", { mediaDevices: { getUserMedia } });
+    await createBrowserPlatform().openCamera("p");
+    expect(getUserMedia.mock.calls[0]![0]!.video).toMatchObject({ deviceId: { exact: "p" }, width: { ideal: 1280 } });
+  });
+
+  it("lists the cameras, and tells when one joins until it is told to stop", async () => {
+    const devices = [{ kind: "videoinput", deviceId: "p", label: "Pixel 9" }];
+    const mediaDevices = Object.assign(new EventTarget(), { enumerateDevices: async () => devices });
+    vi.stubGlobal("navigator", { mediaDevices });
+    const cameras = createBrowserPlatform().cameras!;
+    expect(await cameras.list()).toEqual([{ id: "p", name: "Pixel 9" }]);
+    const changed = vi.fn<() => void>();
+    const stop = cameras.watch(changed);
+    mediaDevices.dispatchEvent(new Event("devicechange"));
+    stop();
+    mediaDevices.dispatchEvent(new Event("devicechange"));
+    expect(changed).toHaveBeenCalledTimes(1);
+  });
+
+  it("lists no cameras where the page has no camera API", async () => {
+    vi.stubGlobal("navigator", {});
+    expect(await createBrowserPlatform().cameras!.list()).toEqual([]);
+  });
+
   it("passes on the browser's refusal", async () => {
     const denied = new DOMException("Permission denied", "NotAllowedError");
     vi.stubGlobal("navigator", { mediaDevices: { getUserMedia: async () => Promise.reject(denied) } });

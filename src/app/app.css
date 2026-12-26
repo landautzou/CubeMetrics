@@ -1116,6 +1116,28 @@ body {
   width: min(100%, 84vh);
   margin: 0.4rem auto;
 }
+.cm-guide-camera select {
+  max-width: 100%;
+}
+.cm-phone {
+  margin: 0.4rem 0;
+}
+.cm-phone .cm-choices {
+  margin-left: 0.8em;
+}
+.cm-phone h3 {
+  margin: 0.6rem 0 0.2rem;
+  font-size: 1em;
+}
+.cm-phone ol {
+  max-width: 44em;
+  margin: 0 auto;
+  padding-left: 1.6em;
+  text-align: left;
+}
+.cm-phone p {
+  min-height: 0;
+}
 .cm-guide-steps {
   display: flex;
   justify-content: center;

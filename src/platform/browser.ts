@@ -3,6 +3,7 @@ import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
 import { browserInstall, type InstallOffer } from "./install";
 import { browserLook, type LookPlatform } from "./look";
+import { choicesFrom, type CameraChoice } from "../video/cameras";
 import { pieceName } from "../cube/moves";
 import type { ReplayView, Shades } from "../cube/view";
 
@@ -14,6 +15,11 @@ export interface Recording {
 }
 
 type VoiceKind = "male" | "female";
+
+export interface CameraList {
+  list: () => Promise<CameraChoice[]>;
+  watch: (changed: () => void) => () => void;
+}
 
 export interface Platform {
   now: () => number;
@@ -28,7 +34,8 @@ export interface Platform {
   openUrl: (url: string) => void;
   confirm: (message: string) => boolean;
   toggleFullscreen: () => void;
-  openCamera: () => Promise<MediaStream>;
+  openCamera: (id?: string) => Promise<MediaStream>;
+  cameras?: CameraList;
   openVideoFile: (file: File) => { url: string; release: () => void };
   showReplay: (host: HTMLElement) => ReplayView;
   analysis?: AnalysisPlatform;
@@ -51,6 +58,7 @@ export function createBrowserPlatform(): Platform {
     confirm: (message) => window.confirm(message),
     toggleFullscreen,
     openCamera,
+    cameras: browserCameras(),
     openVideoFile,
     showReplay,
     analysis: browserAnalysis(),
@@ -110,13 +118,25 @@ function toggleFullscreen() {
   done.catch(() => {});
 }
 
-const CAMERA_REQUEST: MediaStreamConstraints = {
-  audio: false,
-  video: { width: { ideal: 1280 }, height: { ideal: 720 }, frameRate: { ideal: 60 } },
+const PICTURE: MediaTrackConstraints = {
+  width: { ideal: 1280 },
+  height: { ideal: 720 },
+  frameRate: { ideal: 60 },
 };
 
-async function openCamera(): Promise<MediaStream> {
-  return navigator.mediaDevices.getUserMedia(CAMERA_REQUEST);
+async function openCamera(id?: string): Promise<MediaStream> {
+  const video = id ? { ...PICTURE, deviceId: { exact: id } } : PICTURE;
+  return navigator.mediaDevices.getUserMedia({ audio: false, video });
+}
+
+function browserCameras(): CameraList {
+  return {
+    list: async () => choicesFrom((await navigator.mediaDevices?.enumerateDevices()) ?? []),
+    watch: (changed) => {
+      navigator.mediaDevices?.addEventListener("devicechange", changed);
+      return () => navigator.mediaDevices?.removeEventListener("devicechange", changed);
+    },
+  };
 }
 
 const RECORDING_TYPES = ["video/webm;codecs=vp8", "video/webm;codecs=vp9", "video/webm", "video/mp4"];

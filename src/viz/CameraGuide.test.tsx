@@ -14,6 +14,7 @@ const stream = {} as MediaStream;
 function guide(props: Partial<Props> = {}) {
   const handlers = {
     onCamera: vi.fn<() => void>(),
+    onChoose: vi.fn<Props["onChoose"]>(),
     onCheck: vi.fn<() => void>(),
     onClose: vi.fn<() => void>(),
   };
@@ -22,6 +23,8 @@ function guide(props: Partial<Props> = {}) {
       problem={null}
       stream={stream}
       camera={ON}
+      cameras={[]}
+      cameraId="a"
       canTime={true}
       timing={FAST}
       check={null}
@@ -45,6 +48,45 @@ describe("CameraGuide", () => {
     expect(button("Check")).toBeNull();
     fireEvent.click(button("Turn camera on")!);
     expect(onCamera).toHaveBeenCalled();
+  });
+
+  const TWO = [
+    { id: "a", name: "Webcam C920" },
+    { id: "b", name: "Pixel 9" },
+  ];
+  const list = () => screen.queryByRole<HTMLSelectElement>("combobox", { name: "Camera" });
+
+  it("lists the cameras with the one in use picked, and switches to another", () => {
+    const { onChoose } = guide({ cameras: TWO });
+    expect(list()).toHaveDisplayValue("Webcam C920");
+    fireEvent.change(list()!, { target: { value: "b" } });
+    expect(onChoose).toHaveBeenCalledWith(TWO[1]);
+  });
+
+  it("shows no list before the browser names the cameras, and none as picked while no camera is on", () => {
+    guide();
+    expect(list()).toBeNull();
+    cleanup();
+    guide({ cameras: TWO, cameraId: null, stream: null, camera: null });
+    expect(list()).toHaveDisplayValue("Choose a camera");
+  });
+
+  it("keeps the camera while it is looking at the cube", () => {
+    guide({ cameras: TWO, check: "looking" });
+    expect(list()).toBeDisabled();
+  });
+
+  it("tells how to use a phone: two ways for Android, and not yet for iPhone", () => {
+    const { dialog, button } = guide();
+    expect(button("iPhone")).toBeNull();
+    fireEvent.click(button("Use your phone")!);
+    fireEvent.click(button("iPhone")!);
+    expect(dialog).toHaveTextContent("Not yet. Use a webcam for now.");
+    fireEvent.click(button("Android")!);
+    expect(dialog).not.toHaveTextContent("Not yet");
+    expect(dialog).toHaveTextContent("Use as connected camera");
+    expect(dialog).toHaveTextContent("choose Webcam");
+    expect(dialog).toHaveTextContent("on its side");
   });
 
   it("asks for the webcam when an uploaded video is showing", () => {

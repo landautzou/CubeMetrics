@@ -44,6 +44,8 @@ function startupNotices(library: Library, cameraOn: boolean): string[] {
 import { useTimer } from "./useTimer";
 import { typingInTextBox, useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
+import { cameraOf } from "../video/cameras";
+import { useCameraList, useCameras } from "./useCameras";
 import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
 import { useAnalysis, type FrameWatcher } from "./useAnalysis";
@@ -219,7 +221,11 @@ function Timer({
     () => ({ milli: settings.useMilli, format: settings.timeFormat }),
     [settings.useMilli, settings.timeFormat],
   );
-  const camera = useCapture(deps);
+  const known = useCameras(deps.storage);
+  const camera = useCapture(deps, {
+    chosen: known.cameras.chosen,
+    onMissing: ({ name }) => notify(`${name || "The camera"} is not connected, so the default camera is on.`),
+  });
   const video = useSavedVideo({
     deps,
     store,
@@ -234,6 +240,16 @@ function Timer({
     camera.capture.status === "accepted" && camera.capture.source.kind === "camera"
       ? camera.capture.source.stream
       : null;
+  const source = camera.capture.status === "closed" ? null : camera.source;
+  const opened = source?.kind === "camera" ? source.stream : null;
+  const using = opened && cameraOf(opened);
+  const cameraId = using?.id ?? null;
+  const here = known.forCamera(cameraId);
+  const cameraList = useCameraList(deps.cameras, dialog?.type === "guide", opened);
+  const { onOldWrists } = known;
+  useEffect(() => {
+    if (cameraId !== null) onOldWrists(cameraId);
+  }, [cameraId, onOldWrists]);
   const patchSettings = useCallback(
     (patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })),
     [setSettings],
@@ -246,6 +262,13 @@ function Timer({
     analysis: deps.analysis,
     store,
     stream,
+    place: {
+      id: cameraId,
+      position: here.position,
+      learned: here.learned,
+      onPosition: known.onPosition,
+      onOldPosition: known.onOldPosition,
+    },
     watcherRef,
     setupOpen: dialog?.type === "analysis" || dialog?.type === "guide",
     scramble,
@@ -292,7 +315,11 @@ function Timer({
   const hands = useHandsFree({
     watcherRef,
     smallPicture: deps.analysis?.smallPicture,
-    storage: deps.storage,
+    cameraId,
+    places: here.places,
+    onPlaces: (places) => {
+      if (cameraId !== null) known.onWrists(cameraId, places);
+    },
     stream: analysis.setup.canCheck ? stream : null,
     on: settings.handsFree,
     setupOpen: dialog?.type === "hands",
@@ -302,6 +329,20 @@ function Timer({
     notify,
   });
   const { release: releaseHands, stopLesson } = hands;
+  const toSetUp = [
+    analysis.setup.canCheck && !here.learned && known.cameras.positions.size > 0 ? "Set up camera" : "",
+    stream && settings.handsFree && !here.taught && known.cameras.wrists.size > 0 ? "Hands-free setup" : "",
+  ]
+    .filter(Boolean)
+    .join(" and ");
+  const newCamera = toSetUp && dialog === null ? { id: cameraId, name: using?.name || "This camera" } : null;
+  const [newId, newName] = [newCamera?.id ?? null, newCamera?.name];
+  const toldAbout = useRef(new Set<string>());
+  useEffect(() => {
+    if (newId === null || toldAbout.current.has(newId)) return;
+    toldAbout.current.add(newId);
+    notify(`${newName} is new here. Open ☰, then Camera, then ${toSetUp}.`);
+  }, [newId, newName, toSetUp, notify]);
   const byKey = useCallback(
     (event: TimerEvent) => {
       if (event.type !== "up" && (event.type !== "key" || currentPhase() === "solving")) releaseHands();
@@ -673,6 +714,13 @@ function Timer({
           {...analysis.setup}
           stream={stream}
           camera={cameraPanel}
+          cameras={cameraList}
+          cameraId={cameraId}
+          onChoose={(choice) => {
+            known.choose(choice);
+            setSettings((s) => ({ ...s, camera: true }));
+            camera.open(choice);
+          }}
           onCamera={() => {
             setSettings((s) => ({ ...s, camera: true }));
             camera.camera();
@@ -695,7 +743,7 @@ function Timer({
           files={own.files}
           onChange={(patch) => {
             patchSettings(patch);
-            if (patch.handsFree && !hands.taught) notify(TEACH_HANDS);
+            if (patch.handsFree && !here.taught) notify(TEACH_HANDS);
           }}
           onReset={() => deps.confirm("Reset all settings to default?") && setSettings(DEFAULTS)}
           onExport={transfer.exportAll}

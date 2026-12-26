@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState, type RefObject } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { AnalysisPlatform } from "../platform/browser";
 import {
   EMPTY_KIT,
@@ -18,7 +18,7 @@ import type { Box, FrameSize } from "../reading/finder";
 import { createIdlePace } from "../reading/gate";
 import { analysisFor, keepReadings } from "../storage/library";
 import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
-import { cameraFromHold } from "../tracking/naming";
+import { cameraFromHold, type Camera } from "../tracking/naming";
 import type { Reading } from "../tracking/readings";
 import type { CubeSight } from "../hands/cube";
 import { useScrambleCheck } from "./useScrambleCheck";
@@ -78,6 +78,7 @@ const buffersOf = (readings: readonly Reading[]) =>
   readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer] as ArrayBuffer[]);
 
 interface Probe {
+  cameraId: string | null;
   frames: number[];
   boxes: (Box | null)[];
   readings: Reading[];
@@ -97,10 +98,19 @@ export interface StopTiming {
   stoppedAt: number;
 }
 
+export interface CameraPlace {
+  id: string | null;
+  position: Camera | null;
+  learned: boolean;
+  onPosition: (id: string, position: Camera) => void;
+  onOldPosition: (id: string, position: Camera) => void;
+}
+
 export function useAnalysis(options: {
   analysis: AnalysisPlatform | undefined;
   store: SolveStore;
   stream: MediaStream | null;
+  place: CameraPlace;
   setupOpen: boolean;
   scramble: string | null;
   checkScramble: boolean;
@@ -109,27 +119,51 @@ export function useAnalysis(options: {
   onAnalysed: (record: AnalysisRecord) => void;
   watcherRef: RefObject<FrameWatcher | null>;
 }) {
-  const { analysis, store, stream, setupOpen, scramble, checkScramble, notify, onFault, onAnalysed, watcherRef } =
-    options;
+  const {
+    analysis,
+    store,
+    stream,
+    place,
+    setupOpen,
+    scramble,
+    checkScramble,
+    notify,
+    onFault,
+    onAnalysed,
+    watcherRef,
+  } = options;
   const usable = analysis && !analysis.problem ? analysis : null;
-  const [kit, setKit] = useState<KitState>(EMPTY_KIT);
+  const [loadedKit, setKit] = useState<KitState>(EMPTY_KIT);
+  const { position } = place;
+  const kit = useMemo(
+    () =>
+      loadedKit.habits && position ? { ...loadedKit, habits: { ...loadedKit.habits, camera: position } } : loadedKit,
+    [loadedKit, position],
+  );
   const [folder, setFolder] = useState<SetupFolder | null>(null);
   const [models, setModels] = useState(0);
   const [note, setNote] = useState<string | null>(null);
   const [timingWanted, setTimingWanted] = useState(false);
   const [saved, setSaved] = useState(0);
   const [check, setCheck] = useState<Finding[] | "looking" | null>(null);
+  const [checkedCamera, setCheckedCamera] = useState(place.id);
+  if (checkedCamera !== place.id) {
+    setCheckedCamera(place.id);
+    setCheck(null);
+  }
   const probe = useRef<Probe | null>(null);
   const lookAt = useRef<((frame: VideoFrame, at: number) => void) | null>(null);
   const startCheck = useRef<(() => void) | null>(null);
   const sightOnly = useRef<((frame: VideoFrame, at: number) => boolean) | null>(null);
   const kitRef = useRef(kit);
+  const placeRef = useRef(place);
   const timingRef = useRef(timingWanted);
   const notifyRef = useRef(notify);
   const faultRef = useRef(onFault);
   const analysedRef = useRef(onAnalysed);
   useLayoutEffect(() => {
     kitRef.current = kit;
+    placeRef.current = place;
     timingRef.current = timingWanted;
     notifyRef.current = notify;
     faultRef.current = onFault;
@@ -150,6 +184,12 @@ export function useAnalysis(options: {
       live = false;
     };
   }, [usable]);
+
+  const oldPosition = loadedKit.from.habits === "kept" ? loadedKit.habits?.camera : undefined;
+  const { id: cameraId, onOldPosition } = place;
+  useEffect(() => {
+    if (cameraId !== null && oldPosition) onOldPosition(cameraId, oldPosition);
+  }, [cameraId, oldPosition, onOldPosition]);
 
   const recording = stream !== null && kitReady(kit);
   const scrambleCheck = useScrambleCheck({ platform: recording && checkScramble ? usable : null, scramble });
@@ -199,7 +239,14 @@ export function useAnalysis(options: {
       const { now, drains } = current.state;
       if (now.status === "reading" || now.status === "finishing" || drains > 0)
         return setNote("Wait for the last solve's analysis to finish.");
-      const looking: Probe = { frames: [], boxes: [], readings: [], size: null, finishing: false };
+      const looking: Probe = {
+        cameraId: placeRef.current.id,
+        frames: [],
+        boxes: [],
+        readings: [],
+        size: null,
+        finishing: false,
+      };
       probe.current = looking;
       setNote(null);
       setCheck("looking");
@@ -233,17 +280,14 @@ export function useAnalysis(options: {
     };
     sightOnly.current = forSight;
     const checked = (looked: Probe) => {
+      const { id, onPosition } = placeRef.current;
+      if (looked.cameraId !== id) return setCheck(null);
       const findings = checkCamera(looked);
       const habits = kitRef.current.habits;
       if (!habits) return setCheck(findings);
       const held = cameraFromHold(looked.readings, habits.camera.side);
       setCheck([...findings, holdFinding(held)]);
-      if (!held.ok) return;
-      const learned = { uses: habits.uses, camera: held.camera };
-      setKit((k) => ({ ...k, habits: learned, from: { ...k.from, habits: "kept" } }));
-      usable.files
-        .write("habits", new Blob([JSON.stringify(learned)]))
-        .catch((error: unknown) => setNote(`The learned camera position could not be kept: ${reason(error)}`));
+      if (held.ok && id !== null) onPosition(id, held.camera);
     };
     const brokeDown = (why: string) => {
       current.broken(why);
@@ -350,6 +394,8 @@ export function useAnalysis(options: {
           if (!checked.ok) return setNote(checked.problem);
           await usable.files.write(part, file);
           setKit((k) => ({ ...k, habits: checked.value, from: { ...k.from, [part]: "kept" } }));
+          const { id, onPosition } = placeRef.current;
+          if (id !== null) onPosition(id, checked.value.camera);
         } else {
           const checked = checkJson(part, await file.text());
           if (!checked.ok) return setNote(checked.problem);
@@ -417,7 +463,7 @@ export function useAnalysis(options: {
       canTime: kit.reader && kit.detector,
       check,
       canCheck: stream !== null && kit.reader && kit.detector,
-      learned: kit.from.habits === "kept",
+      learned: place.learned || (place.id === null && loadedKit.from.habits === "kept"),
       onCheck,
       note,
       onPick: (part: KitPart, file: File) => void pick(part, file),

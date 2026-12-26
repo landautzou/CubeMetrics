@@ -12,6 +12,7 @@ const FILES: Record<string, string> = {
   habits: JSON.stringify({ uses: ["R"], camera: CAMERA }),
 };
 const STREAM = {} as MediaStream;
+const PLACE = { id: "webcam", position: null, learned: false, onPosition: () => {}, onOldPosition: () => {} };
 
 async function setup() {
   const readers: { sent: ToReader[]; say: (message: FromReader) => void; stopped: boolean }[] = [];
@@ -53,6 +54,7 @@ async function setup() {
       analysis,
       store,
       stream: STREAM,
+      place: PLACE,
       setupOpen: false,
       scramble: "R U",
       checkScramble: true,

@@ -49,6 +49,8 @@ function rate(frames: readonly number[]): Finding {
 }
 
 function resolution({ width, height }: FrameSize): Finding {
+  if (height > width)
+    return { good: false, text: `The picture is upright (${width}×${height}). Turn the phone or camera on its side.` };
   return width >= LEAST_WIDTH
     ? { good: true, text: `Each picture is ${width}×${height}.` }
     : {

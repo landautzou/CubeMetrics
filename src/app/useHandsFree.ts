@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type RefObject } from "react";
 import type { AnalysisPlatform } from "../platform/browser";
-import type { Store } from "../storage/solveStore";
 import type { TimerEvent, TimerState } from "../timer/timer";
 import type { CubeSight } from "../hands/cube";
 import { createHandsFree, type HandsSignal } from "../hands/handsFree";
@@ -8,7 +7,6 @@ import { createLearner, type Learned, type LearnStep, type Learner } from "../ha
 import { NOTHING_SEEN, watch, wristsOf } from "../hands/live";
 import { around, FIRST_ZONES, type Places, type Zones } from "../hands/places";
 import type { Patch } from "../hands/wrists";
-import { loadPlaces, savePlaces } from "./savedData";
 import type { FrameWatcher } from "./useAnalysis";
 
 const MOST_WAITING = 3;
@@ -31,7 +29,9 @@ function follow(places: Places) {
 export function useHandsFree(options: {
   watcherRef: RefObject<FrameWatcher | null>;
   smallPicture: AnalysisPlatform["smallPicture"];
-  storage: Store;
+  cameraId: string | null;
+  places: Places | null;
+  onPlaces: (places: Places) => void;
   stream: MediaStream | null;
   on: boolean;
   setupOpen: boolean;
@@ -40,9 +40,9 @@ export function useHandsFree(options: {
   dispatch: (event: TimerEvent) => void;
   notify: (text: string) => void;
 }) {
-  const { watcherRef, smallPicture, storage, stream, on, setupOpen } = options;
-  const [places, setPlaces] = useState<Places | null>(() => loadPlaces(storage));
-  const [zones, setZones] = useState<Zones>(() => places?.zones ?? FIRST_ZONES);
+  const { watcherRef, smallPicture, cameraId, places, stream, on, setupOpen } = options;
+  const [moved, setMoved] = useState<{ cameraId: string | null; zones: Zones } | null>(null);
+  const zones = moved?.cameraId === cameraId ? moved.zones : (places?.zones ?? FIRST_ZONES);
   const [lesson, setLesson] = useState<Lesson>(null);
   const [seenNow, setSeenNow] = useState(NOTHING_SEEN);
   const watching = useRef<ReturnType<typeof watch> | null>(null);
@@ -82,8 +82,7 @@ export function useHandsFree(options: {
       if ("step" in now) return;
       learner.current = null;
       if (!now.ok) return;
-      savePlaces(storage, now.places);
-      setPlaces(now.places);
+      latest.current.onPlaces(now.places);
     };
     const forget = () => {
       if (following.current) latest.current.dispatch({ type: "hands", at: 0, did: "unready" });
@@ -146,18 +145,21 @@ export function useHandsFree(options: {
       setSeenNow(NOTHING_SEEN);
       if (watcherRef.current === mine) watcherRef.current = null;
     };
-  }, [watcherRef, usable, timing, setupOpen, smallPicture, places, storage, release]);
+  }, [watcherRef, usable, timing, setupOpen, smallPicture, places, cameraId, release]);
 
   const onLearn = useCallback(() => {
     watching.current = null;
     learner.current = { learner: createLearner(zones), area: around(zones) };
     setLesson({ step: "rest", round: 1, rounds: 3 });
   }, [zones]);
-  const onZones = useCallback((next: Zones) => {
-    learner.current = null;
-    setLesson(null);
-    setZones(next);
-  }, []);
+  const onZones = useCallback(
+    (next: Zones) => {
+      learner.current = null;
+      setLesson(null);
+      setMoved({ cameraId, zones: next });
+    },
+    [cameraId],
+  );
   const stopLesson = useCallback(() => {
     learner.current = null;
     setLesson(null);
@@ -167,7 +169,7 @@ export function useHandsFree(options: {
   const seen = places !== null && places.zones === zones && !learning ? seenNow : null;
 
   return useMemo(
-    () => ({ release, taught: places !== null, setup: { stream, zones, lesson, seen, onZones, onLearn }, stopLesson }),
-    [release, places, stream, zones, lesson, seen, onZones, onLearn, stopLesson],
+    () => ({ release, setup: { stream, zones, lesson, seen, onZones, onLearn }, stopLesson }),
+    [release, stream, zones, lesson, seen, onZones, onLearn, stopLesson],
   );
 }

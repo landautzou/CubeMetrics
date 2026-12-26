@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Finding } from "../analysis/cameraCheck";
+import type { CameraChoice } from "../video/cameras";
 import type { CameraView } from "./CameraPanel";
+import { PhoneSteps } from "./PhoneSteps";
 
 const STEPS = ["Camera on", "Cube reader", "Cube in view"] as const;
 
@@ -10,12 +12,15 @@ export interface CameraGuideProps {
   problem: string | null;
   stream: MediaStream | null;
   camera: CameraView | null;
+  cameras: readonly CameraChoice[];
+  cameraId: string | null;
   canTime: boolean;
   timing: { keepsUp: boolean; text: string } | "timing" | null;
   check: Finding[] | "looking" | null;
   learned: boolean;
   note: string | null;
   onCamera: () => void;
+  onChoose: (camera: CameraChoice) => void;
   onCheck: () => void;
   onClose: () => void;
 }
@@ -69,6 +74,35 @@ function tell({ stream, camera, canTime, check, learned }: CameraGuideProps): To
   };
 }
 
+function CameraList({ cameras, cameraId, check, onChoose }: CameraGuideProps) {
+  if (cameras.length === 0) return null;
+  const known = cameras.some(({ id }) => id === cameraId);
+  return (
+    <label className="cm-guide-camera">
+      Camera{" "}
+      <select
+        value={known ? cameraId! : ""}
+        disabled={check === "looking"}
+        onChange={(e) => {
+          const picked = cameras.find(({ id }) => id === e.currentTarget.value);
+          if (picked) onChoose(picked);
+        }}
+      >
+        {!known && (
+          <option value="" disabled>
+            Choose a camera
+          </option>
+        )}
+        {cameras.map(({ id, name }) => (
+          <option key={id} value={id}>
+            {name}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
 export function CameraGuide(props: CameraGuideProps) {
   const { problem, stream, timing, check, note } = props;
   const video = useRef<HTMLVideoElement>(null);
@@ -93,6 +127,8 @@ export function CameraGuide(props: CameraGuideProps) {
         </p>
       ) : (
         <>
+          <CameraList {...props} />
+          <PhoneSteps />
           <ol className="cm-guide-steps">
             {STEPS.map((name, i) => (
               <li key={name} aria-current={i === step ? "step" : undefined} data-done={i < step || undefined}>

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useReducer, useRef } from "react";
+import { useCallback, useEffect, useLayoutEffect, useReducer, useRef } from "react";
 import type { Platform } from "../platform/browser";
 import {
   FRAMES_TO_MEASURE,
@@ -7,6 +7,7 @@ import {
   type FrameRateStandard,
   type FrameSample,
 } from "../video/frameRate";
+import { cameraOf, type CameraChoice } from "../video/cameras";
 
 export type CaptureSource =
   { kind: "camera"; stream: MediaStream } | { kind: "file"; name: string; url: string; release: () => void };
@@ -46,6 +47,9 @@ function cameraRefusal(error: unknown): CaptureProblem {
     ? { kind: "denied" }
     : { kind: "unavailable" };
 }
+
+const NOT_THERE = ["OverconstrainedError", "NotFoundError"];
+const isNotThere = (error: unknown) => NOT_THERE.includes((error as { name?: string } | null)?.name ?? "");
 
 function cameraSetTo(source: CaptureSource): number | null {
   if (source.kind !== "camera") return null;
@@ -111,8 +115,15 @@ function letGo(source: CaptureSource) {
   else source.release();
 }
 
-export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">) {
+export function useCapture(
+  deps: Pick<Platform, "openCamera" | "openVideoFile">,
+  options: { chosen: CameraChoice | null; onMissing: (wanted: CameraChoice) => void },
+) {
   const [capture, dispatch] = useReducer(reduce, CLOSED);
+  const latest = useRef({ ...options, status: capture.status });
+  useLayoutEffect(() => {
+    latest.current = { ...options, status: capture.status };
+  });
   const request = useRef(0);
   const recent = useRef<number[]>([]);
 
@@ -132,19 +143,41 @@ export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">)
     request.current++;
     dispatch({ type: "close" });
   }, []);
-  const camera = useCallback(() => {
-    const mine = ++request.current;
-    dispatch({ type: "opening" });
-    deps.openCamera().then(
-      (stream) => {
-        if (mine === request.current) dispatch({ type: "source", source: { kind: "camera", stream } });
-        else stopStream(stream);
-      },
-      (error: unknown) => {
-        if (mine === request.current) dispatch({ type: "refused", problem: cameraRefusal(error) });
-      },
-    );
-  }, [deps]);
+  const open = useCallback(
+    (wanted: CameraChoice | null) => {
+      const mine = ++request.current;
+      dispatch({ type: "opening" });
+      const orDefault = async (error: unknown) => {
+        if (!wanted?.id || !isNotThere(error) || mine !== request.current) throw error;
+        const stream = await deps.openCamera();
+        if (mine === request.current) latest.current.onMissing(wanted);
+        return stream;
+      };
+      const opened = wanted?.id ? deps.openCamera(wanted.id).catch(orDefault) : deps.openCamera();
+      opened.then(
+        (stream) => {
+          if (mine === request.current) dispatch({ type: "source", source: { kind: "camera", stream } });
+          else stopStream(stream);
+        },
+        (error: unknown) => {
+          if (mine === request.current) dispatch({ type: "refused", problem: cameraRefusal(error) });
+        },
+      );
+    },
+    [deps],
+  );
+  const camera = useCallback(() => open(latest.current.chosen), [open]);
+  useEffect(() => {
+    if (source?.kind !== "camera") return;
+    const { stream } = source;
+    const track = stream.getVideoTracks()[0];
+    const ended = () => {
+      if (latest.current.status === "accepted") open(cameraOf(stream));
+      else dispatch({ type: "refused", problem: { kind: "unavailable" } });
+    };
+    track?.addEventListener("ended", ended);
+    return () => track?.removeEventListener("ended", ended);
+  }, [source, open]);
   const file = useCallback(
     (chosen: File): CaptureSource => {
       request.current++;
@@ -161,5 +194,5 @@ export function useCapture(deps: Pick<Platform, "openCamera" | "openVideoFile">)
   }, []);
   const unplayable = useCallback(() => dispatch({ type: "unplayable" }), []);
 
-  return { capture, source, close, camera, file, frame, unplayable };
+  return { capture, source, close, camera, open, file, frame, unplayable };
 }
