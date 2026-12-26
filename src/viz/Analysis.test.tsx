@@ -126,7 +126,7 @@ describe("the picked step", () => {
     expect(box("Cross")).toHaveAttribute("aria-pressed", "false");
     expect(heading()).toBe("Pair 1 F2L 3 1.80");
     expect(fact("Recognition")).toBe("0.20");
-    expect(fact("Turning")).toBe("1.60, 9 turns");
+    expect(fact("Turning")).toBe("1.60, 9 turns, 5.0 TPS");
     expect(fact("Idle")).toBe("0.70 before the third U'");
     expect(fact("Unnecessary")).toBe("U' U' U' is one U, R R' cancel");
     expect(fact("Yours")).toBe("U' U' U' R R' U y' R' U' R");
@@ -137,7 +137,7 @@ describe("the picked step", () => {
     show(SOLVE, [SOLVE], { algorithms: ALGS });
     fireEvent.click(box("PLL"));
     expect(heading()).toBe("PLL T perm 1.10");
-    expect(fact("Turning")).toBe("0.30, 4 turns");
+    expect(fact("Turning")).toBe("0.30, 4 turns, 10.0 TPS");
     expect(fact("Idle")).toBe("none");
     expect(fact("Unnecessary")).toBe("none");
     expect(fact("Better")).toBe("none");
@@ -231,7 +231,7 @@ describe("the picked step", () => {
 describe("pace and where the time went", () => {
   it("gives the solve's turns a second and its rotations", () => {
     show(SOLVE);
-    expect(screen.getByText("4.6 TPS, 1 rotation")).toBeInTheDocument();
+    expect(screen.getByText("4.9 TPS, 1 rotation")).toBeInTheDocument();
   });
 
   it("puts up to three steps first, most costly first, and nothing else", () => {

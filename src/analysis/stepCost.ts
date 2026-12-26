@@ -1,8 +1,9 @@
 import type { AnalysisRecord, CaseKey, MoveEvent } from "../storage/solveStore";
-import { averageTps } from "./speed";
+import { averageTps, turnRate } from "./speed";
 
 export const LOOK_OK = 300;
 export const PAUSE_MS = 500;
+const LEAST_TURNS = 3;
 
 export interface UndoneRun {
   moves: string[];
@@ -15,6 +16,7 @@ export interface StepCost {
   look: number;
   turn: number;
   turns: number;
+  perSecond: number | null;
   moves: string[];
   lookCost: number;
   alg: string | null;
@@ -75,15 +77,23 @@ function eventsByStep(record: Timed): MoveEvent[][] {
   });
 }
 
+const turnsIn = (events: readonly MoveEvent[]) => events.filter(({ move }) => !isRotation(move));
+
+export const firstTurns = (record: Timed): number[] =>
+  eventsByStep(record).map((events, index) => turnsIn(events)[0]?.at ?? record.steps[index]!.first);
+
 const turnCount = (moves: readonly string[]) => moves.filter((move) => !isRotation(move)).length;
 
 export function stepCosts(record: Timed, algorithms: ReadonlyMap<CaseKey, string> | null): StepCost[] {
   const byStep = eventsByStep(record);
+  const firsts = firstTurns(record);
   return record.steps.map((step, index) => {
     const moves = byStep[index]!.map((event) => event.move);
-    const look = step.first - step.start;
-    const turn = step.end - step.first;
-    const turns = turnCount(moves);
+    const look = firsts[index]! - step.start;
+    const turn = step.end - firsts[index]!;
+    const made = turnsIn(byStep[index]!).map((event) => event.at);
+    const turns = made.length;
+    const perSecond = turns < LEAST_TURNS ? null : turnRate(made, record.gaps) || null;
     const lookCost = Math.max(0, look - LOOK_OK);
     const alg = step.case === null ? null : (algorithms?.get(step.case) ?? null);
     const undone = undoneTurns(moves);
@@ -94,6 +104,7 @@ export function stepCosts(record: Timed, algorithms: ReadonlyMap<CaseKey, string
       look,
       turn,
       turns,
+      perSecond,
       moves,
       lookCost,
       alg,
@@ -138,10 +149,11 @@ export function pauses(record: Timed): Pause[] {
       const still = outside(last, at, record.gaps).filter((part) => part.to - part.from >= PAUSE_MS);
       last = at;
       if (still.length === 0) return;
+      const startsStep = names.slice(0, k).every(isRotation);
       const nth = names.slice(0, k + 1).filter((name) => name === move).length;
       const of = names.filter((name) => name === move).length;
       for (const { from, to } of still)
-        found.push({ at: from, ms: to - from, step, before: move, nth, of, startsStep: k === 0 });
+        found.push({ at: from, ms: to - from, step, before: move, nth, of, startsStep });
     });
   });
   return found;

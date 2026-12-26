@@ -141,8 +141,6 @@ type Gaps = AnalysisRecord["gaps"];
 
 const gapAt = (at: number, gaps: Gaps = []) => gaps.find(({ from, to }) => at >= from && at <= to);
 
-export const firstTurnSeen = (step: StepRecord, gaps?: Gaps) => isSeen(step.first, gaps);
-
 export function startOf(step: StepRecord, line: Timeline): number {
   const first = line.moves.find(({ done }) => done >= step.first);
   return first ? Math.max(step.start, first.done - first.quick - 1) : step.start;

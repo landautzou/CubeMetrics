@@ -84,9 +84,21 @@ describe("stepCosts", () => {
   });
 
   it("counts a rotation as no turn, and charges nothing when J Perm's algorithm is longer", () => {
-    const record = solve([{ name: "pair 1", look: 300, moves: "y' R' U' R", gap: 100, case: "F2L 3" }]);
+    const record = solve([{ name: "pair 1", look: 200, moves: "y' R' U' R", gap: 100, case: "F2L 3" }]);
     const [pair] = stepCosts(record, new Map([["F2L 3", "U R U' R' U' F' U F"]]));
     expect(pair).toMatchObject({ turns: 3, extraTurns: 0, cost: 0 });
+  });
+
+  it("counts tilting the cube before the first turn as looking, not turning", () => {
+    const [cost] = stepCosts(solve([{ name: "pll", look: 200, moves: "x' x U R U' R'", gap: 250 }]), null);
+    expect(cost).toMatchObject({ look: 700, turn: 750, turns: 4, lookCost: 400 });
+  });
+
+  it("gives a step's turns a second from its first turn to its last", () => {
+    const parts = (moves: string) => solve([{ name: "pll", look: 900, moves, gap: 200 }]);
+    expect(stepCosts(parts("y R U R' U'"), null)[0]!.perSecond).toBeCloseTo(5);
+    expect(stepCosts(parts("R U"), null)[0]!.perSecond).toBeNull();
+    expect(stepCosts(parts("y y'"), null)[0]).toMatchObject({ look: 900, turn: 200, turns: 0, perSecond: null });
   });
 
   it("gives each step its own moves when two moves share a time", () => {
@@ -162,6 +174,11 @@ describe("pauses", () => {
     ]);
   });
 
+  it("keeps a pause after tilting the cube at the start of a step as part of its start", () => {
+    const found = pauses(solve([{ name: "pll", look: 600, moves: "x' x U R", gap: 700 }]));
+    expect(found.map((pause) => pause.startsStep)).toEqual([true, true, true, false]);
+  });
+
   it("does not call a stretch the camera did not see stillness", () => {
     const whole = { ...held, gaps: [{ from: 1000, to: 1700 }] };
     expect(pauses(whole).map((p) => p.at)).toEqual([0, 2499, 3400, 4000]);
@@ -180,13 +197,13 @@ describe("pauses", () => {
 });
 
 describe("pace", () => {
-  it("counts turns and rotations made, and turns a second from the first step's start to the last step's end", () => {
+  it("counts turns and rotations made, and turns a second from the first turn to the last", () => {
     const record = {
       hold: ["x2"],
       moves: [at("x", 1100), at("R", 1200), at("U", 1500), at("y'", 2000), at("R'", 2500), at("U'", 3000)],
       steps: [step("cross", 1000, 1200, 3000)],
     };
-    expect(pace(record)).toEqual({ turns: 4, rotations: 2, perSecond: 2 });
+    expect(pace(record)).toEqual({ turns: 4, rotations: 2, perSecond: (3 / 1800) * 1000 });
   });
 
   it("leaves out what the camera did not see, both the time and the turns worked out for it", () => {
@@ -195,7 +212,7 @@ describe("pace", () => {
       steps: [step("cross", 0, 500, 4000)],
       gaps: [{ from: 2000, to: 3000 }],
     };
-    expect(pace(record)).toEqual({ turns: 6, rotations: 0, perSecond: 1 });
+    expect(pace(record)).toEqual({ turns: 6, rotations: 0, perSecond: 0.8 });
   });
 
   it("is still for a solve with no steps", () => {
