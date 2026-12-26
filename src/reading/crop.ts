@@ -1,4 +1,5 @@
-export const TILTS = [-20, 0, 20] as const;
+export const TILTS: readonly number[] = [-20, 0, 20];
+export const ONE_BY_ONE: readonly number[] = [0, -20, 0, 20];
 export const READER_SIZE = 224;
 export const DETECTOR_SIZE = 320;
 
@@ -25,6 +26,6 @@ export function sourcePoint(view: View, x: number, y: number): [number, number] 
   return [a * x + b * y + c, d * x + e * y + f];
 }
 
-export function readerViews(box: { cx: number; cy: number; size: number }): View[] {
-  return TILTS.map((tilt) => ({ cx: box.cx, cy: box.cy, size: 1.5 * box.size, out: READER_SIZE, tilt }));
+export function readerViews(box: { cx: number; cy: number; size: number }, tilts: readonly number[] = TILTS): View[] {
+  return tilts.map((tilt) => ({ cx: box.cx, cy: box.cy, size: 1.5 * box.size, out: READER_SIZE, tilt }));
 }

@@ -17,6 +17,7 @@ const card = vi.hoisted(() => ({
   busy: Promise.resolve(),
   error: null as Error | null,
   startError: null as Error | null,
+  looks: [] as number[][],
 }));
 
 vi.mock("./gpu", () => ({
@@ -53,7 +54,9 @@ vi.mock("onnxruntime-web/webgpu", () => ({
           const { error } = card;
           card.error = null;
           if (error) throw error;
-          return look(image.crops as Crops);
+          const crops = image.crops as Crops;
+          if (crops[0]!.view.out === 224) card.looks.push(crops.map(({ view }) => view.tilt));
+          return look(crops);
         },
       };
     },
@@ -147,6 +150,7 @@ async function ready() {
   made.start();
   await settle();
   expect(made.said).toEqual([{ type: "ready", adapter: "test card" }]);
+  card.looks = [];
   return made;
 }
 
@@ -292,6 +296,16 @@ describe("the reader", () => {
     },
   );
 
+  it("keeps every frame of a solve while it is under a second behind", async () => {
+    const { frame, readTimes } = await ready();
+    const free = holdCard();
+    const at = times(0, 48);
+    at.forEach((t) => frame(t));
+    free();
+    await settle();
+    expect(readTimes()).toEqual(at);
+  });
+
   it("keeps 30 frames a second of a solve on a slow computer, and catches up afterwards", async () => {
     const { frame, post, of, readTimes } = await ready();
     const free = holdCard();
@@ -302,6 +316,22 @@ describe("the reader", () => {
     await settle();
     expect(readTimes().length).toBeGreaterThanOrEqual(450);
     expect(of("finished")).toHaveLength(1);
+  });
+
+  it("looks three ways at each frame while it keeps up, and one way in turn once two batches wait", async () => {
+    const { frame, readTimes, of } = await ready();
+    const at = times(0, 32);
+    const free = holdCard();
+    at.forEach((t, i) => frame(t, { colour: i % 6 }));
+    free();
+    await settle();
+    expect(card.looks).toEqual([Array(8).fill([-20, 0, 20]).flat(), Array(6).fill([0, -20, 0, 20]).flat()]);
+    expect(readTimes()).toEqual(at);
+    expect(of("readings").flatMap((m) => m.readings.map((r) => colourOf(r.stickers)))).toEqual(at.map((_, i) => i % 6));
+    times(1_000, 8).forEach((t) => frame(t));
+    await settle();
+    expect(card.looks.at(-1)).toHaveLength(24);
+    expect(new Set(card.looks.at(-1)!.slice(0, 3))).toEqual(new Set([-20, 0, 20]));
   });
 
   it("reads a frame that comes twice once", async () => {

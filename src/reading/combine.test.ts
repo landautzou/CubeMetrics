@@ -80,11 +80,37 @@ describe("combine", () => {
       ]),
     );
   });
+
+  it("reads a frame looked at once from that look alone, with the look's tilt taken out of the pose", () => {
+    const looks = [-20, 0, 20].map((tilt) => {
+      const [cos, sin] = [Math.cos((tilt * Math.PI) / 180), Math.sin((tilt * Math.PI) / 180)];
+      return [cos, -sin, 0, sin, cos, 0, 0, 0, 1];
+    });
+    const once = {
+      present: series(18, (i) => i / 18),
+      stickers: series(3 * 378, (i) => (i % 7 === Math.floor(i / 378) ? 1 : 0)),
+      orientation: Float32Array.from(looks.flat()),
+    };
+    [-20, 0, 20].forEach((tilt, frame) => {
+      const reading = combine(once, frame, [tilt]);
+      expect(Array.from(reading.present)).toEqual(close([0, 1, 2, 3, 4, 5].map((face) => (6 * frame + face) / 18)));
+      expect(Array.from(reading.stickers.subarray(0, 7))).toEqual(
+        close([0, 1, 2, 3, 4, 5, 6].map((c) => +(c === frame))),
+      );
+      expect(Array.from(reading.pose)).toEqual(close([1, 0, 0, 0, 1, 0, 0, 0, 1]));
+    });
+  });
 });
 
 describe("turnChance", () => {
   it("averages a frame's own three views", () => {
     const turning = Float32Array.from([0.9, 0.9, 0.9, 0, 0.3, 0.6, 1, 1, 1]);
     expect([0, 1, 2].map((frame) => turnChance(turning, frame))).toEqual(close([0.9, 0.3, 1]));
+  });
+
+  it("takes the only look at a frame looked at once", () => {
+    expect([0, 1, 2].map((frame) => turnChance(Float32Array.from([0.9, 0.2, 1]), frame, 1))).toEqual(
+      close([0.9, 0.2, 1]),
+    );
   });
 });

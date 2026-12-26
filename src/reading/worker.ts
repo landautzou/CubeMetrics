@@ -1,7 +1,7 @@
 import * as ort from "onnxruntime-web/webgpu";
 import type { Reading } from "../tracking/readings";
 import { combine, turnChance } from "./combine";
-import { DETECTOR_SIZE, READER_SIZE, readerViews } from "./crop";
+import { DETECTOR_SIZE, ONE_BY_ONE, READER_SIZE, TILTS, readerViews } from "./crop";
 import { findBoxes, type Box, type Detection, type Look } from "./finder";
 import { createCropper, type Crop, type Cropper } from "./gpu";
 import { BATCH, createFrameGate } from "./gate";
@@ -112,15 +112,17 @@ async function readBatch({ cropper, reader, detector }: Pipeline, batch: Waiting
   const seen = batch.map((_, frame) => boxes[frame] ?? null);
   const unseen = batch.map(({ at }) => cubeSight(at, size));
   if (found.length === 0) return { readings: [], boxes: seen, sights: unseen, size, last: null };
-  const crops: Crop[] = found.flatMap(({ waiting, box }) =>
-    readerViews(box).map((view) => ({ texture: waiting.texture, view })),
+  const behind = batch.length >= 2 * BATCH;
+  const tilts = found.map((_, k) => (behind ? [ONE_BY_ONE[k % ONE_BY_ONE.length]!] : TILTS));
+  const crops: Crop[] = found.flatMap(({ waiting, box }, k) =>
+    readerViews(box, tilts[k]).map((view) => ({ texture: waiting.texture, view })),
   );
   const output = await run(reader, cropper.crop(crops, READER_SIZE), crops.length, READER_SIZE);
   const outputs = { present: output("present"), stickers: output("stickers"), orientation: output("orientation") };
   const turning = output("turning");
-  const readings: Reading[] = found.map(({ waiting }, k) => ({ at: waiting.at, ...combine(outputs, k) }));
+  const readings: Reading[] = found.map(({ waiting }, k) => ({ at: waiting.at, ...combine(outputs, k, tilts[k]) }));
   const sights = new Map(
-    readings.map((r, k) => [r.at, cubeSight(r.at, size, found[k]!.box, r, turnChance(turning, k))]),
+    readings.map((r, k) => [r.at, cubeSight(r.at, size, found[k]!.box, r, turnChance(turning, k, tilts[k]!.length))]),
   );
   return { readings, boxes: seen, sights: unseen.map((s) => sights.get(s.at) ?? s), size, last: found.at(-1)!.box };
 }
