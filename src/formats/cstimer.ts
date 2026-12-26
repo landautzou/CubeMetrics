@@ -76,7 +76,7 @@ export function importCstimer(text: string): CstimerFile | null {
   };
 }
 
-const mark = (solve: Solve) => `${solve.date} ${solve.ms} ${solve.firstScramble ?? solve.scramble}`;
+export const mark = (solve: Solve) => `${solve.date} ${solve.ms} ${solve.firstScramble ?? solve.scramble}`;
 
 export function notYetIn(mine: readonly Solve[], theirs: readonly Solve[]): Solve[] {
   const seen = new Set(mine.map(mark));

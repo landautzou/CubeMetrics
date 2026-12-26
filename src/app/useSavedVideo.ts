@@ -12,7 +12,7 @@ import type { Notify } from "./useNotices";
 
 const GB = 1_000_000_000;
 const NOT_PERSISTENT =
-  "The browser has not granted persistent storage, so it may clear your times when disk space runs low. Export them from the ☰ menu now and then.";
+  "The browser has not granted persistent storage, so it may clear your times when disk space runs low. Make a full backup from the ☰ menu now and then.";
 
 type Saved = { ok: true } | { ok: false; message: string };
 

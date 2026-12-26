@@ -10,6 +10,8 @@ const ICONS = {
   film: "M3 5h18v14H3zM7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4",
   import: "M12 3v11M7.5 10l4.5 4.5l4.5-4.5M4 15v5h16v-5",
   export: "M12 15V4M7.5 8L12 3.5L16.5 8M4 15v5h16v-5",
+  backup: "M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-7h10v7",
+  install: "M4 4h16v11H4zM12 6v6M9.5 9.5l2.5 2.5l2.5-2.5M8 20h8M12 15v5",
   book: "M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2c2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14",
   closed: "M5 9l7 7l7-7",
   open: "M5 15l7-7l7 7",

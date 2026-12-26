@@ -1,10 +1,17 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 import { computeStats, findRound, personalBests, roundAt, type Measure, type Penalty } from "../stats/stats";
 import { view, type TimerEvent } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
-import { exportCstimer, importCstimer, notYetIn } from "../formats/cstimer";
-import { cstimerFilename } from "../formats/filenames";
 import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
 import { Topbar } from "../viz/Topbar";
@@ -20,6 +27,7 @@ import { Notices } from "../viz/Notices";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
 import type { Platform } from "../platform/browser";
 import { loadSettings, saveSettings } from "./savedData";
+import { useTransfer } from "./useTransfer";
 import { useLibrary, useSolves } from "./useSolves";
 import { useNotices } from "./useNotices";
 import { useSavedVideo } from "./useSavedVideo";
@@ -46,7 +54,7 @@ import { CameraGuide } from "../viz/CameraGuide";
 import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
 
-const counted = (n: number, what: string) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
+const neverChanges = () => () => {};
 const TEACH_HANDS =
   "Hands-free timer: show it where your wrists rest first. Open ☰, then Camera, then Hands-free setup.";
 
@@ -347,22 +355,17 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   };
   const toggleSort = useCallback((col: SortKey) => setSort((s) => (s === col ? null : col)), []);
   const copy = (text: string) => void deps.clipboard(text).catch(() => {});
-  const importAll = async (file: File) => {
-    const read = importCstimer(await file.text().catch(() => ""));
-    if (!read) return notify(`${file.name} is not a cstimer export. In cstimer, use Export, then Export to file.`);
-    const fresh = notYetIn(solves, read.solves);
-    const known = read.solves.length - fresh.length;
-    const left = [
-      known > 0 ? `${counted(known, "solve")} already in your list.` : "",
-      read.otherPuzzles > 0 ? `${counted(read.otherPuzzles, "session")} of other puzzles left out.` : "",
-      read.unreadable > 0 ? `${counted(read.unreadable, "solve")} could not be read.` : "",
-    ].filter(Boolean);
-    if (fresh.length === 0) return notify(["Nothing new to import.", ...left].join(" "));
-    if (!deps.confirm([`Add ${counted(fresh.length, "solve")} from ${file.name}?`, ...left].join(" "))) return;
-    setDialog(null);
-    if (await addSolves(fresh)) notify(`${counted(fresh.length, "solve")} imported.`);
-  };
-  const exportAll = () => deps.download(cstimerFilename(deps.today()), exportCstimer(solves));
+  const canInstall = useSyncExternalStore(deps.install?.watch ?? neverChanges, () => deps.install?.ready() ?? false);
+  const transfer = useTransfer({
+    deps,
+    store,
+    solves,
+    settings,
+    addAll: addSolves,
+    onSettings: setSettings,
+    onAdding: () => setDialog(null),
+    notify,
+  });
 
   const statsOptions = useMemo(
     () => ({ trimBetter: settings.trimBetter, trimWorse: settings.trimWorse, milli: settings.useMilli }),
@@ -435,14 +438,18 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       icon: "data",
       items: [
         { icon: "import", name: "Import", onPick: () => importFile.current?.click() },
-        { icon: "export", name: "Export", onPick: exportAll },
+        { icon: "export", name: "Export", onPick: transfer.exportAll },
+        { icon: "backup", name: "Full backup", onPick: () => void transfer.backUp() },
       ],
     },
     {
       id: "help",
       name: "Help",
       icon: "help",
-      items: [{ icon: "book", name: "Credits", onPick: () => setDialog({ type: "credits" }) }],
+      items: [
+        ...(canInstall ? [{ icon: "install" as const, name: "Install app", onPick: () => deps.install?.ask() }] : []),
+        { icon: "book", name: "Credits", onPick: () => setDialog({ type: "credits" }) },
+      ],
     },
   ];
 
@@ -508,12 +515,12 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         ref={importFile}
         type="file"
         accept=".txt,.json,text/plain,application/json"
-        aria-label="cstimer file"
+        aria-label="File to import"
         hidden
         onChange={(e) => {
           const file = e.currentTarget.files?.[0];
           e.currentTarget.value = "";
-          if (file) void importAll(file);
+          if (file) void transfer.importFile(file);
         }}
       />
       <TimeDisplay
@@ -657,7 +664,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
             if (patch.handsFree && !hands.taught) notify(TEACH_HANDS);
           }}
           onReset={() => deps.confirm("Reset all settings to default?") && setSettings(DEFAULTS)}
-          onExport={exportAll}
+          onExport={transfer.exportAll}
           onFullscreen={deps.toggleFullscreen}
           onClose={() => setDialog(null)}
         />

@@ -13,6 +13,7 @@ import { formatDate } from "../stats/format";
 import { cut, FIRST_ZONES, packPlaces, SMALL_HEIGHT, SMALL_WIDTH, type Zone } from "../hands/places";
 import type { Patch } from "../hands/wrists";
 import { memorySolveStore } from "../storage/memorySolveStore";
+import type { AnalysisRecord } from "../storage/solveStore";
 
 const SETTINGS_KEY = "cubemetrics.settings";
 const SOLVES_KEY = "cubemetrics.solves";
@@ -100,8 +101,8 @@ const MENU_GROUPS: Record<string, string[]> = {
     "Solve analysis",
     "Upload video",
   ],
-  "Your data": ["Import", "Export"],
-  Help: ["Credits"],
+  "Your data": ["Import", "Export", "Full backup"],
+  Help: ["Install app", "Credits"],
 };
 function fromMenu(item: string) {
   fireEvent.click(screen.getByRole("button", { name: "Menu" }));
@@ -411,6 +412,28 @@ describe("menu", () => {
     expect(screen.queryByRole("button", { name: "Upload video" })).not.toBeInTheDocument();
   });
 
+  it("offers to install the app only while the browser does", async () => {
+    let ready = false;
+    const watching = new Set<() => void>();
+    const install = {
+      ready: () => ready,
+      watch: (changed: () => void) => {
+        watching.add(changed);
+        return () => void watching.delete(changed);
+      },
+      ask: vi.fn<() => void>(),
+    };
+    await setup({ install });
+    fromMenu("Credits");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.queryByRole("button", { name: "Install app" })).not.toBeInTheDocument();
+    ready = true;
+    act(() => watching.forEach((changed) => changed()));
+    fireEvent.click(screen.getByRole("button", { name: "Install app" }));
+    expect(install.ask).toHaveBeenCalledTimes(1);
+  });
+
   it("offers the hands-free setup while the hands-free timer is off, and turns the timer on from there", async () => {
     const { store } = await setup();
     fromMenu("Hands-free setup");
@@ -674,7 +697,7 @@ describe("solve popup", () => {
       const file = new File([text], "cstimer_1.txt", { type: "text/plain" });
       file.text = async () => text;
       await act(async () => {
-        fireEvent.change(screen.getByLabelText("cstimer file"), { target: { files: [file] } });
+        fireEvent.change(screen.getByLabelText("File to import"), { target: { files: [file] } });
       });
     };
     const theirs = (...solves: [ms: number, date: number][]) =>
@@ -715,7 +738,9 @@ describe("solve popup", () => {
       await choose(theirs([20_000, 100]));
       await choose("my shopping list");
       expect(listRows()).toHaveLength(2);
-      expect(screen.getByRole("alert")).toHaveTextContent("cstimer_1.txt is not a cstimer export");
+      expect(screen.getByRole("alert")).toHaveTextContent(
+        "cstimer_1.txt is neither a CubeMetrics backup nor a cstimer export",
+      );
     });
 
     it("takes the solves back out of the list when they could not be saved", async () => {
@@ -725,6 +750,128 @@ describe("solve popup", () => {
       await choose(theirs([20_000, 100]));
       expect(listRows()).toHaveLength(2);
       expect(screen.getByRole("alert")).toHaveTextContent("The times could not be imported");
+    });
+  });
+
+  describe("a full backup", () => {
+    const chooseFile = async (text: string, name = "cubemetrics_backup_1.json") => {
+      const file = new File([text], name, { type: "application/json" });
+      file.text = async () => text;
+      await act(async () => {
+        fireEvent.change(screen.getByLabelText("File to import"), { target: { files: [file] } });
+      });
+    };
+    const analysed = (id: number): AnalysisRecord => ({
+      id,
+      solveStart: 0,
+      inspectionStart: null,
+      ms: 12_000,
+      penalty: "OK",
+      videoStart: null,
+      outcome: "full",
+      colour: "D",
+      hold: [],
+      reason: null,
+      read: null,
+      moves: [{ move: "R", at: 100 }],
+      steps: [],
+    });
+    async function backedUp() {
+      const { deps } = await setup(
+        {},
+        { [SOLVES_KEY]: savedSolves(12_000, 9_000), [SETTINGS_KEY]: JSON.stringify({ timerSize: 30 }) },
+      );
+      await deps.solveStore.saveAnalysis(analysed(1));
+      fromMenu("Full backup");
+      await waitFor(() => expect(deps.download).toHaveBeenCalled());
+      const [name, text] = vi.mocked(deps.download).mock.lastCall!;
+      const saved = { solves: await deps.solveStore.load(), analyses: await deps.solveStore.analyses() };
+      cleanup();
+      return { name, text: text as string, saved };
+    }
+
+    it("comes back exactly in an empty browser, settings included, after asking for each", async () => {
+      const { name, text, saved } = await backedUp();
+      expect(name).toBe("cubemetrics_backup_20261217_000000.json");
+      const { deps, store } = await setup();
+      await chooseFile(text);
+      expect(vi.mocked(deps.confirm).mock.calls.map(([question]) => question)).toEqual([
+        "Add 2 solves from cubemetrics_backup_1.json?",
+        "Use the settings from cubemetrics_backup_1.json too? They replace the ones you have now.",
+      ]);
+      expect(await deps.solveStore.load()).toEqual(saved.solves);
+      expect(await deps.solveStore.analyses()).toEqual(saved.analyses);
+      expect(listedNumbers()).toEqual(["2", "1"]);
+      expect(JSON.parse(store.get(SETTINGS_KEY)!)).toMatchObject({ timerSize: 30 });
+      expect(screen.getByRole("alert")).toHaveTextContent("2 solves imported. Settings imported.");
+    });
+
+    it("adds only what is missing, and an analysis the solve here does not have", async () => {
+      const { text } = await backedUp();
+      const { deps, store } = await setup(
+        {},
+        {
+          [SOLVES_KEY]: JSON.stringify([
+            { ms: 7_000, penalty: "OK", scramble: "mine", date: 1_797_480_000 },
+            { ms: 12_000, penalty: "+2", scramble: "S1", date: 1_797_484_800, comment: "changed here" },
+          ]),
+        },
+      );
+      vi.mocked(deps.confirm).mockReturnValueOnce(true).mockReturnValueOnce(false);
+      await chooseFile(text);
+      expect(vi.mocked(deps.confirm).mock.calls[0]![0]).toBe(
+        "Add 1 solve and 1 analysis from cubemetrics_backup_1.json? 1 solve already in your list.",
+      );
+      const kept = await deps.solveStore.load();
+      expect(kept.map((s) => [s.id, s.ms])).toEqual([
+        [1, 7_000],
+        [2, 12_000],
+        [3, 9_000],
+      ]);
+      expect(kept[1]).toMatchObject({ comment: "changed here", penalty: "+2" });
+      expect(await deps.solveStore.loadAnalysis(2)).toEqual({ ...analysed(2), penalty: "+2" });
+      expect(store.get(SETTINGS_KEY) ?? "{}").not.toContain('"timerSize":30');
+      vi.mocked(deps.confirm).mockClear().mockReturnValue(false);
+      await chooseFile(text);
+      expect(deps.confirm).toHaveBeenCalledTimes(1);
+      expect(listRows()).toHaveLength(3);
+    });
+
+    it("says there is nothing new when the solves, analysis and settings are all here", async () => {
+      const { text } = await backedUp();
+      const { deps } = await setup();
+      await chooseFile(text);
+      vi.mocked(deps.confirm).mockClear();
+      await chooseFile(text);
+      expect(deps.confirm).not.toHaveBeenCalled();
+      expect(screen.getByText("Nothing new to import. 2 solves already in your list.")).toBeInTheDocument();
+    });
+
+    it("changes nothing when the answer is no, the solves can't be written, or the file is from a newer version", async () => {
+      const { text } = await backedUp();
+      const solveStore = memorySolveStore();
+      const { deps, store } = await setup({ solveStore });
+      vi.mocked(deps.confirm).mockReturnValueOnce(false);
+      await chooseFile(text);
+      expect(listRows()).toHaveLength(0);
+      solveStore.failAfterAdds(0);
+      await chooseFile(text);
+      expect(listRows()).toHaveLength(0);
+      expect(screen.getByRole("alert")).toHaveTextContent("The times could not be imported");
+      expect(store.get(SETTINGS_KEY) ?? "{}").not.toContain('"timerSize":30');
+      await chooseFile('{"cubemetrics":2,"solves":[]}');
+      expect(screen.getByText(/made by a newer CubeMetrics\. Reload this page/)).toBeInTheDocument();
+    });
+
+    it("says so when the backup can't be made", async () => {
+      const solveStore = memorySolveStore();
+      solveStore.analyses = async () => {
+        throw new Error("disk error");
+      };
+      const { deps } = await setup({ solveStore });
+      fromMenu("Full backup");
+      expect(await screen.findByText("The backup could not be made: disk error")).toBeInTheDocument();
+      expect(deps.download).not.toHaveBeenCalled();
     });
   });
 
@@ -2400,7 +2547,7 @@ describe("solve storage", () => {
     const { deps, store, unmount } = await setup({ solveStore: memorySolveStore({ grant: false }) });
     const alert = await screen.findByRole("alert");
     expect(alert).toHaveTextContent(
-      "The browser has not granted persistent storage, so it may clear your times when disk space runs low. Export them from the ☰ menu now and then.",
+      "The browser has not granted persistent storage, so it may clear your times when disk space runs low. Make a full backup from the ☰ menu now and then.",
     );
     fireEvent.click(within(alert).getByRole("button", { name: "Dismiss" }));
     expect(screen.queryByRole("alert")).not.toBeInTheDocument();

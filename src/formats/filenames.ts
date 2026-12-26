@@ -9,6 +9,10 @@ export function cstimerFilename(d: Date): string {
   return `cstimer_${stamp(d)}.txt`;
 }
 
+export function backupFilename(d: Date): string {
+  return `cubemetrics_backup_${stamp(d)}.json`;
+}
+
 export function csvFilename(d: Date): string {
   return `csTimerExport_${stamp(d)}.csv`;
 }
