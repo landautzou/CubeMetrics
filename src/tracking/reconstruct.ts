@@ -1,17 +1,20 @@
 import { scrambleToFacelets } from "../cube/cube";
-import { recentre, type Move } from "../cube/moves";
+import { applyMoves, recentre, type Move } from "../cube/moves";
 import type { Ending } from "./ending";
 import { nameMoves, type NamedMove } from "./naming";
 import type { Reading } from "./readings";
 import {
   SETTINGS,
+  between,
   frameFits,
+  searchFrom,
   startSearch,
   stateKey,
   tidyTurns,
   type FaceTurn,
   type SearchRun,
   type SearchSettings,
+  type SearchStep,
 } from "./search";
 import { cfopSteps } from "./steps";
 
@@ -41,6 +44,11 @@ const STRETCH = 1000;
 const SEEN_AGAIN = 3000;
 const LONGEST_GAP = 4000;
 const EDGE = 300;
+const WIDE = { beam: 8000, keepWithin: 30 };
+const WIDE_SEEDS = 800;
+const WIDE_NEAR = 30;
+const WIDE_MARGIN = 300;
+const WIDE_LONGEST = 3500;
 const NEAR_TAIL = 3000;
 const TAIL = 10_000;
 const SOLVED = recentre(scrambleToFacelets(""));
@@ -117,6 +125,74 @@ function joined(
     }
   }
   return best === null ? null : (best as { join: () => FaceTurn[] }).join();
+}
+
+const topScore = ({ states }: SearchStep) => {
+  let top = -Infinity;
+  for (const { score } of states.values()) top = Math.max(top, score);
+  return top;
+};
+
+function lostStretch(forward: SearchRun, { run, from }: Backward, readings: readonly Reading[]): Run | null {
+  const n = readings.length;
+  const start = Math.max(from() - 1, 0);
+  const both = forward.steps
+    .slice(start, n - 1)
+    .map((ahead, i) => topScore(ahead) + topScore(run.steps[n - 2 - start - i]!));
+  const top = both.reduce((most, score) => Math.max(most, score), -Infinity);
+  const near = both.map((score) => score >= top - WIDE_NEAR);
+  const [first, last] = [near.indexOf(true), near.lastIndexOf(true)].map((i) => start + i) as [number, number];
+  return both.length === 0 || readings[last]!.at - readings[first]!.at > WIDE_LONGEST ? null : { first, last };
+}
+
+function joinedWide(
+  forward: SearchRun,
+  readings: readonly Reading[],
+  start: string,
+  back: Backward,
+  settings: SearchSettings,
+): FaceTurn[] | null {
+  const lost = lostStretch(forward, back, readings);
+  if (lost === null) return null;
+  const n = readings.length;
+  const from = readings.findIndex((r) => r.at >= readings[lost.first]!.at - WIDE_MARGIN);
+  const until = readings[lost.last]!.at + WIDE_MARGIN;
+  const seeds = [...forward.steps[from]!.states.values()]
+    .sort((a, b) => b.score - a.score)
+    .slice(0, WIDE_SEEDS)
+    .map(({ score, index }) => ({ score, turns: forward.turnsTo(from, index) }));
+  const wide = searchFrom(
+    seeds.map(({ score, turns }) => ({
+      score,
+      state: recentre(
+        applyMoves(
+          start,
+          turns.map((turn) => `${turn.face}${SUFFIX[turn.quarters]}` as Move),
+        ),
+      ),
+    })),
+    { ...settings, ...WIDE },
+  );
+  let best: { score: number; join: () => FaceTurn[] } | null = null;
+  for (let i = from + 1; i < n - 1 && readings[i]!.at <= until; i++) {
+    for (const at of between(readings[i - 1]!.at, readings[i]!.at)) wide.pass(at);
+    wide.push(readings[i]!);
+    const step = wide.steps.length - 1;
+    const ahead = wide.steps[step]!.states;
+    for (const [key, behind] of back.run.steps[n - 2 - i]?.states ?? []) {
+      const met = ahead.get(key);
+      if (!met || met.score + behind.score <= (best?.score ?? -Infinity)) continue;
+      best = {
+        score: met.score + behind.score,
+        join: () => [
+          ...seeds[wide.seedOf(step, met.index)]!.turns,
+          ...wide.turnsTo(step, met.index),
+          ...undo(back.run.turnsTo(n - 2 - i, behind.index), readings),
+        ],
+      };
+    }
+  }
+  return best === null ? null : best.join();
 }
 
 function undo(turns: readonly FaceTurn[], readings: readonly Reading[]): FaceTurn[] {
@@ -247,6 +323,8 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
       if (seen !== null && !looksSolved) return seen;
       if (whole.outcome.kind === "full") return whole;
       if (other && other.fit > whole.fit) return other;
+      const wide = settle(forward, readings, start, solved, settings, back, joinedWide);
+      if (wide.outcome.kind === "full") return wide;
       const later = anyStart && first.turns.length === 0 ? fromFirstStepSeen(readings, solved, settings, back) : null;
       return later ?? seen ?? first;
     },
@@ -374,10 +452,11 @@ function settle(
   options: TurnOptions,
   settings: SearchSettings,
   back?: Backward,
+  join = joined,
 ): TurnSearch {
   const floor = options.floor ?? FIT_FLOOR;
   if (readings.length === 0) return { turns: [], outcome: { kind: "noFit" }, fit: 0 };
-  const both = back ? joined(forward, readings, start, back, settings) : null;
+  const both = back ? join(forward, readings, start, back, settings) : null;
   const turns = both ?? forward.best();
   const { fit, gaps, lost, late } = judge(turns, readings, start, options, settings);
   if (fit < floor || tidyTurns(turns).some((t) => t.at <= readings[0]!.at + EDGE))
