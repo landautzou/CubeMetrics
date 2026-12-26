@@ -66,6 +66,12 @@ const WRONG_FLOOR = 5;
 const CLEAR_AHEAD = 15;
 const FOUND_FLOOR = 7;
 const FOUND_FOR = 1000;
+const CLASH_OVER = 1500;
+const CLASH_SEEN = 0.3;
+const CLASH_SURE = 0.7;
+const CLASHES = 3;
+const FEW_CLASHES = 2;
+const FEW_CLASHES_FOR = 3000;
 
 const written = ({ face, quarters }: Turn) => `${face}${SUFFIX[quarters]}` as Move;
 const turnOf = (move: string): Turn => ({
@@ -99,6 +105,51 @@ interface Fit {
 
 const mean = (fits: readonly Fit[], of: (fit: Fit) => number) =>
   fits.reduce((sum, f) => sum + of(f), 0) / fits.reduce((sum, f) => sum + f.weight, 0);
+
+function clashingStickers(state: Uint8Array, readings: readonly Reading[]): number {
+  let clashes = 0;
+  for (let i = 0; i < 54; i++) {
+    if (i % 9 === 4) continue;
+    const sums = [0, 0, 0, 0, 0, 0];
+    let seen = 0;
+    for (const { present, stickers } of readings) {
+      if (present[Math.floor(i / 9)]! < 0.5) continue;
+      seen += 1 - stickers[i * 7 + 6]!;
+      for (let k = 0; k < 6; k++) sums[k]! += stickers[i * 7 + k]!;
+    }
+    if (seen < readings.length * CLASH_SEEN) continue;
+    const most = Math.max(...sums);
+    if (most >= seen * CLASH_SURE && sums.indexOf(most) !== state[i]) clashes++;
+  }
+  return clashes;
+}
+
+function watchFinished() {
+  let held: Reading[] = [];
+  let since: number | null = null;
+  let fewFor = 0;
+  let mismatched = false;
+  return {
+    reset: () => {
+      held = [];
+      since = null;
+      fewFor = 0;
+      mismatched = false;
+    },
+    push: (state: Uint8Array, reading: Reading): boolean => {
+      since ??= reading.at;
+      const passed = reading.at - (held.at(-1)?.at ?? reading.at);
+      held = held.filter((r) => r.at > reading.at - CLASH_OVER);
+      held.push(reading);
+      if (reading.at - since < CLASH_OVER) return false;
+      const clashes = clashingStickers(state, held);
+      if (clashes === 0) fewFor = 0;
+      else if (clashes >= FEW_CLASHES) fewFor += passed;
+      mismatched = clashes >= CLASHES || fewFor >= FEW_CLASHES_FOR || (mismatched && clashes > 0);
+      return mismatched;
+    },
+  };
+}
 
 function buildGraph(start: string, scramble: readonly Turn[]) {
   let nodes: Node[] = [];
@@ -211,6 +262,7 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
   let slipped: Node | null = null;
   let astray = 0;
   let lastAt: number | null = null;
+  const finished = watchFinished();
 
   const slipOf = ({ slip, back }: Node): Slip => {
     const { at, did } = slip!;
@@ -284,6 +336,8 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
     if (top !== best) bestSince = reading.at;
     best = top;
     const node = nodes[best]!;
+    if (!node.onTrack || node.done < turns.length) finished.reset();
+    const mismatched = node.onTrack && node.done === turns.length && finished.push(node.state, reading);
 
     const seen = score(node.state);
     fits = fits.filter((f) => f.at > reading.at - FIT_OVER);
@@ -313,7 +367,7 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
         slipped = node;
       }
     } else if (node.onTrack && (node.done >= furthest || (fit >= BACK_FLOOR && reading.at - bestSince >= BACK_FOR))) {
-      state = { kind: "following", done: node.done, total: turns.length };
+      state = mismatched ? { kind: "lost" } : { kind: "following", done: node.done, total: turns.length };
       furthest = node.done;
       slipped = null;
     }

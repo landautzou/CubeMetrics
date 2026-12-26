@@ -339,6 +339,10 @@ No solve that was right before changed. Old and new code were also run side by s
 
 What is left: with an early scramble move changed, `dec23-1` still comes out complete with 14 turns wrong, because the scramble it is given cannot be met and fits worse than the made-up start.
 
+### Joining two halves that do not meet (tried and dropped, 2026-12-25)
+
+When the forward and backward searches end up to 3 turns apart, the missing turns can be looked up. On 56 solves with 1 or 2 s covered, that raised the fully right ones from 16 to 25 and the wrong ones from 2 to 3, and doubled the wait. On thinned-out frames it gained nothing. Without the rule that all candidates must agree, it called one solve complete with 12 turns wrong. No real solve so far needs it, so it was left out.
+
 ### A shorter wait after the stop (measured, 2026-12-25)
 
 Most of the wait was the backward search over the last 10 s. It now goes back 3 s first, and on to 10 s and then to the first frame only if that does not give a full solve.

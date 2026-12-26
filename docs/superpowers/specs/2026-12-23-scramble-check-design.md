@@ -89,6 +89,10 @@ Eight scrambles from the owner's recording of 2026-12-23, from the last solve's 
 | Listed the right fix before the wait | 22 of 24 | 22 of 24 |
 | Followed the scramble again after    | 24 of 24 | 24 of 24 |
 
-The 17 clips of that evening, all scrambled right, raise no false warning in either version. Turning a state and looking it up are also faster: alone, the worst case stays within 0.05 s of the camera.
+The 17 clips of that evening raise no warning in either version. One of them, solve 71, should have: see "A finished scramble on the wrong cube". Turning a state and looking it up are also faster: alone, the worst case stays within 0.05 s of the camera.
+
+**A finished scramble on the wrong cube** (2026-12-25). In solve 71 every move seemed right, yet 12 stickers of the held cube were not the scramble's. A slip the camera misses does that. So once the last move is seen, the held cube is compared with the scramble sticker by sticker. A sticker counts as wrong when the reader is sure of another colour over 1.5 s. With 3 wrong stickers, or 2 for 3 s in all, the note says the scramble is wrong and to solve the cube and scramble again, since nothing tells which move it was. It goes once no sticker is wrong.
+
+It catches solve 71, and `mat-3`, which had looked fine too. The other 29 holds raise no false warning. Planted slips come out as before: 48 of 51 with the right fix, 50 of 51 followed again after it. The limits were chosen on these same holds.
 
 Not measured: scrambles really made and fixed wrong on camera, and the second recording, whose scrambles are not known.
