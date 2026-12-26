@@ -26,7 +26,7 @@ async function setup(overrides: Partial<Platform> = {}, saved: Record<string, st
   const deps: Platform = {
     now: () => clock,
     nextScramble: async () => scrambles.shift() ?? "U",
-    scrambleTo: async (setup) => setup.replace(/[xyz][2']? ?/g, "") || "U",
+    scrambleTo: async () => "R U F'",
     storage: {
       getItem: (k) => store.get(k) ?? null,
       setItem: (k, v) => void store.set(k, v),
