@@ -666,6 +666,30 @@ function expand(moves: Move[], from: number): Algorithm {
   return { moves, from, parts, key: keyOf(turns), holds };
 }
 
+interface Window {
+  turns: FaceTurn[];
+  length: number;
+  key: string;
+}
+
+const windowOf = (turns: FaceTurn[], length: number): Window => ({ turns, length, key: keyOf(turns) });
+
+function joinedWindow(turns: readonly FaceTurn[], count: number): Window {
+  const joined: (FaceTurn & { last: number })[] = [];
+  let length = 0;
+  for (const turn of turns) {
+    const same = joined.filter((t) => t.face !== OPPOSITE[turn.face]).at(-1);
+    const quarters = same?.face === turn.face ? (same.quarters + turn.quarters) % 4 : 0;
+    if (same && quarters !== 0 && turn.at - same.last <= JOIN) {
+      same.quarters = quarters as 1 | 2 | 3;
+      same.last = turn.at;
+    } else if (joined.length === count) break;
+    else joined.push({ ...turn, last: turn.at });
+    length++;
+  }
+  return windowOf(joined, length);
+}
+
 function withAlgorithms(
   events: Event[],
   merged: readonly FaceTurn[],
@@ -683,11 +707,14 @@ function withAlgorithms(
     }
   });
   const alive = events.flatMap((event) => event.turns);
-  const observed = new Map<string, string>();
-  const observedKey = (s: number, k: number) => {
-    const key = `${s} ${k}`;
-    if (!observed.has(key)) observed.set(key, keyOf(alive.slice(s, s + k).map((i) => merged[i]!)));
-    return observed.get(key)!;
+  const windows = new Map<string, Window[]>();
+  const windowsAt = (s: number, k: number) => {
+    const at = `${s} ${k}`;
+    if (!windows.has(at)) {
+      const turns = alive.slice(s).map((i) => merged[i]!);
+      windows.set(at, [windowOf(turns.slice(0, k), k), joinedWindow(turns, k)]);
+    }
+    return windows.get(at)!;
   };
   const eventOf = (turn: number) => events.findIndex((event) => event.turns.includes(turn));
 
@@ -696,19 +723,20 @@ function withAlgorithms(
     let used = 1;
     for (const algorithm of known) {
       const k = algorithm.parts.reduce((sum, n) => sum + n, 0);
-      if (s + k > alive.length || observedKey(s, k) !== algorithm.key) continue;
-      const segment = new Set(alive.slice(s, s + k));
+      const seen = s + k > alive.length ? undefined : windowsAt(s, k).find(({ key }) => key === algorithm.key);
+      if (!seen) continue;
+      const segment = new Set(alive.slice(s, s + seen.length));
       let begin = eventOf(alive[s]!);
-      let end = eventOf(alive[s + k - 1]!);
+      let end = eventOf(alive[s + seen.length - 1]!);
       if (begin < 0 || end < 0) continue;
       if (events.slice(begin, end + 1).some((event) => event.turns.some((t) => !segment.has(t)))) continue;
       while (begin > 0 && events[begin - 1]!.turns.length === 0) begin--;
       while (end + 1 < events.length && events[end + 1]!.turns.length === 0) end++;
 
       const times: number[] = [];
-      let next = s;
+      let next = 0;
       algorithm.parts.forEach((n) => {
-        times.push(n > 0 ? merged[alive[next]!]!.at : NaN);
+        times.push(n > 0 ? seen.turns[next]!.at : NaN);
         next += n;
       });
       for (let j = times.length - 1; j >= 0; j--)
@@ -717,7 +745,7 @@ function withAlgorithms(
         if (Number.isNaN(times[j]!)) times[j] = j > 0 ? times[j - 1]! + 1 : merged[alive[s]!]!.at - 1;
 
       const firstAt = merged[alive[s]!]!.at;
-      const lastAt = merged[alive[s + k - 1]!]!.at;
+      const lastAt = merged[alive[s + seen.length - 1]!]!.at;
       let ours = 0;
       let theirs = 0;
       readings.forEach((reading, i) => {
@@ -749,7 +777,7 @@ function withAlgorithms(
         { at: named[0]!.at, turns: turnsUsed, before, after: end + 1 < events.length ? after : ending, moves: named },
         ...events.slice(end + 1),
       ];
-      used = k;
+      used = seen.length;
       break;
     }
     s += used;

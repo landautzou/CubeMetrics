@@ -299,6 +299,30 @@ describe("naming every move made", () => {
     expect(nameMoves(turns, readings).map((m) => m.move)).toEqual(parseMoves("M2 U2 M2"));
   });
 
+  const split = (made: readonly FaceTurn[], which: number, gapMs: number) =>
+    made.flatMap((t, i): FaceTurn[] =>
+      i === which
+        ? [
+            { ...t, quarters: 3 },
+            { ...t, quarters: 2, at: t.at + gapMs },
+          ]
+        : [t],
+    );
+
+  it("names a known algorithm although one layer of a slice was seen turning in two quick parts", () => {
+    const alg = "M2 U' M U2 M' U' M2";
+    const [made, readings] = withoutPose(simulateMoves(`F ${alg} U`, { pauseMs: 200, fps: 60 }));
+    const which = made.findIndex((t, i) => i > 6 && t.quarters === 1);
+    const named = nameMoves(split(made, which, 112), readings, { algorithms: [alg] });
+    expect(named.map((m) => m.move)).toEqual(parseMoves(`F ${alg} U`));
+  });
+
+  it("keeps a slow correction inside a known algorithm as the two moves it was", () => {
+    const [made, readings] = simulateMoves("R U R' U'", { pauseMs: 600, fps: 60 });
+    const named = nameMoves(split(made, 1, 300), readings, { algorithms: ["R U R' U'"] });
+    expect(named.map((m) => m.move)).toEqual(parseMoves("R U' U2 R' U'"));
+  });
+
   it("does not join a slice's own layer with the next turn of that layer", () => {
     expect(namesOf(simulateMoves("R M L' R", { pauseMs: 240, fps: 60 }))).toEqual(parseMoves("R M L' R"));
   });
