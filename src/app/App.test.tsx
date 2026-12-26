@@ -102,7 +102,7 @@ const MENU_GROUPS: Record<string, string[]> = {
     "Upload video",
   ],
   "Your data": ["Import", "Export", "Full backup"],
-  Help: ["Credits"],
+  Help: ["Install app", "Credits"],
 };
 function fromMenu(item: string) {
   fireEvent.click(screen.getByRole("button", { name: "Menu" }));
@@ -410,6 +410,28 @@ describe("menu", () => {
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     expect(screen.getByRole("button", { name: "Credits" })).toBeInTheDocument();
     expect(screen.queryByRole("button", { name: "Upload video" })).not.toBeInTheDocument();
+  });
+
+  it("offers to install the app only while the browser does", async () => {
+    let ready = false;
+    const watching = new Set<() => void>();
+    const install = {
+      ready: () => ready,
+      watch: (changed: () => void) => {
+        watching.add(changed);
+        return () => void watching.delete(changed);
+      },
+      ask: vi.fn<() => void>(),
+    };
+    await setup({ install });
+    fromMenu("Credits");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.queryByRole("button", { name: "Install app" })).not.toBeInTheDocument();
+    ready = true;
+    act(() => watching.forEach((changed) => changed()));
+    fireEvent.click(screen.getByRole("button", { name: "Install app" }));
+    expect(install.ask).toHaveBeenCalledTimes(1);
   });
 
   it("offers the hands-free setup while the hands-free timer is off, and turns the timer on from there", async () => {

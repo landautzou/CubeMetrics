@@ -1,11 +1,12 @@
 /// <reference types="vitest/config" />
 import { defineConfig } from "vite";
 import react from "@vitejs/plugin-react";
+import { offline } from "./tools/offline/offline";
 import { setupFiles } from "./tools/setup-files/setupFiles";
 
 export default defineConfig({
   base: process.env.BASE_PATH ?? "/",
-  plugins: [react(), setupFiles()],
+  plugins: [react(), setupFiles(), offline()],
   // cubing.js starts its scramble search in a web worker; pre-bundling hides the
   // worker file from it (404), so serve the package as-is.
   optimizeDeps: { exclude: ["cubing"] },

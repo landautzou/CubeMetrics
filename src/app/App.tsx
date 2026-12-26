@@ -1,4 +1,13 @@
-import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+  type CSSProperties,
+} from "react";
 import { computeStats, findRound, personalBests, roundAt, type Measure, type Penalty } from "../stats/stats";
 import { view, type TimerEvent } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
@@ -45,6 +54,7 @@ import { CameraGuide } from "../viz/CameraGuide";
 import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
 
+const neverChanges = () => () => {};
 const TEACH_HANDS =
   "Hands-free timer: show it where your wrists rest first. Open ☰, then Camera, then Hands-free setup.";
 
@@ -345,6 +355,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   };
   const toggleSort = useCallback((col: SortKey) => setSort((s) => (s === col ? null : col)), []);
   const copy = (text: string) => void deps.clipboard(text).catch(() => {});
+  const canInstall = useSyncExternalStore(deps.install?.watch ?? neverChanges, () => deps.install?.ready() ?? false);
   const transfer = useTransfer({
     deps,
     store,
@@ -435,7 +446,10 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       id: "help",
       name: "Help",
       icon: "help",
-      items: [{ icon: "book", name: "Credits", onPick: () => setDialog({ type: "credits" }) }],
+      items: [
+        ...(canInstall ? [{ icon: "install" as const, name: "Install app", onPick: () => deps.install?.ask() }] : []),
+        { icon: "book", name: "Credits", onPick: () => setDialog({ type: "credits" }) },
+      ],
     },
   ];
 

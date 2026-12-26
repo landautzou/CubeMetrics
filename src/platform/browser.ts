@@ -1,6 +1,7 @@
 import type { SolveStore, Store } from "../storage/solveStore";
 import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
+import { browserInstall, type InstallOffer } from "./install";
 import { pieceName } from "../cube/moves";
 import type { ReplayView, Shades } from "../cube/view";
 
@@ -30,6 +31,7 @@ export interface Platform {
   openVideoFile: (file: File) => { url: string; release: () => void };
   showReplay: (host: HTMLElement) => ReplayView;
   analysis?: AnalysisPlatform;
+  install?: InstallOffer;
 }
 
 export function createBrowserPlatform(): Platform {
@@ -50,6 +52,7 @@ export function createBrowserPlatform(): Platform {
     openVideoFile,
     showReplay,
     analysis: browserAnalysis(),
+    install: browserInstall(),
   };
 }
 
