@@ -61,6 +61,18 @@ const WORKS: { name: string; url: string; licence: string; what: string }[] = [
     licence: "MIT",
     what: "Runs those models in the browser.",
   },
+  {
+    name: "J Perm",
+    url: "https://jperm.net/algs",
+    licence: "Moves only",
+    what: "The OLL and PLL moves the trainer shows.",
+  },
+  {
+    name: "SpeedCubeDB",
+    url: "https://speedcubedb.com",
+    licence: "Moves only",
+    what: "The F2L moves the trainer shows.",
+  },
   { name: "React", url: "https://github.com/facebook/react", licence: "MIT", what: "Draws the page." },
 ];
 

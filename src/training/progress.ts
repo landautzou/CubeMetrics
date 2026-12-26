@@ -1,0 +1,118 @@
+import { firstTurns } from "../analysis/stepCost";
+import type { AnalysisRecord, CaseKey, StepRecord } from "../storage/solveStore";
+import { CASES, CROSS, caseFor, type CaseSet, type TrainingCase } from "./cases";
+
+export interface CaseTime {
+  look: number;
+  turn: number;
+  count: number;
+}
+
+export type CaseTimes = ReadonlyMap<CaseKey, CaseTime>;
+
+const ONE_LOOK: Partial<Record<StepRecord["name"], StepRecord["name"]>> = { edges: "oll", corners: "pll" };
+
+function trainedAs(step: StepRecord): CaseKey | null {
+  if (step.name === "cross") return CROSS;
+  const key = step.case?.replace(/^OCLL /, "OLL ").replace(/^EPLL /, "PLL ") ?? null;
+  return key !== null && caseFor(key) ? key : null;
+}
+
+export function caseTimes(history: readonly AnalysisRecord[]): CaseTimes {
+  const sums = new Map<CaseKey, CaseTime>();
+  const add = (key: CaseKey | null, look: number, turn: number) => {
+    if (key === null) return;
+    const sum = sums.get(key) ?? { look: 0, turn: 0, count: 0 };
+    sums.set(key, { look: sum.look + look, turn: sum.turn + turn, count: sum.count + 1 });
+  };
+  for (const record of history) {
+    const firsts = firstTurns(record);
+    const seen = (step: StepRecord) => !record.gaps?.some((gap) => gap.from < step.end && gap.to > step.start);
+    const look = (i: number) => firsts[i]! - record.steps[i]!.start;
+    const turn = (i: number) => record.steps[i]!.end - firsts[i]!;
+    record.steps.forEach((step, i) => {
+      if (!seen(step)) return;
+      add(trainedAs(step), look(i), turn(i));
+      const next = record.steps[i + 1];
+      if (step.whole === null || !next || next.name !== ONE_LOOK[step.name] || !seen(next)) return;
+      add(caseFor(step.whole) && step.whole, look(i) + look(i + 1), turn(i) + turn(i + 1));
+    });
+  }
+  return new Map(
+    [...sums].map(([key, { look, turn, count }]) => [key, { look: look / count, turn: turn / count, count }]),
+  );
+}
+
+const SLOWEST = 12;
+
+export function slowestCases(times: CaseTimes): TrainingCase[] {
+  const whole = ({ key }: TrainingCase) => {
+    const time = times.get(key);
+    return time ? time.look + time.turn : 0;
+  };
+  const timed = CASES.filter(({ key }) => times.has(key));
+  const usual = (set: CaseSet) => {
+    const group = timed.filter((one) => one.set === set);
+    return group.reduce((sum, one) => sum + whole(one), 0) / group.length;
+  };
+  const against = new Map(timed.map((one) => [one.key, whole(one) / usual(one.set)]));
+  return timed.sort((a, b) => against.get(b.key)! - against.get(a.key)!).slice(0, SLOWEST);
+}
+
+export type Mark = "learning" | "known";
+export type Marks = Readonly<Record<CaseKey, Mark>>;
+
+export const CROSS_LENGTHS = [5, 6, 7, 8] as const;
+export type CrossLength = (typeof CROSS_LENGTHS)[number];
+
+export const LISTS = ["slowest", "PLL", "OLL", "F2L", "cross"] as const;
+export type ListName = (typeof LISTS)[number];
+
+export interface Training {
+  list: ListName;
+  picked: readonly CaseKey[];
+  crossLength: CrossLength;
+  marks: Marks;
+}
+
+const isFields = (value: unknown): value is Record<string, unknown> =>
+  typeof value === "object" && value !== null && !Array.isArray(value);
+const isMark = (value: unknown): value is Mark => value === "learning" || value === "known";
+const oneOf = <T>(all: readonly T[], value: unknown, otherwise: T): T => all.find((one) => one === value) ?? otherwise;
+
+export function marksFrom(raw: unknown): Marks {
+  if (!isFields(raw)) return {};
+  return Object.fromEntries(
+    Object.entries(raw).filter((entry): entry is [string, Mark] => caseFor(entry[0]) !== null && isMark(entry[1])),
+  );
+}
+
+export function trainingFrom(raw: unknown): Training {
+  const { list, picked, crossLength, marks } = isFields(raw) ? raw : {};
+  return {
+    list: oneOf(LISTS, list, "slowest"),
+    picked: Array.isArray(picked) ? CASES.map(({ key }) => key).filter((key) => picked.includes(key)) : [],
+    crossLength: oneOf(CROSS_LENGTHS, crossLength, 6),
+    marks: marksFrom(marks),
+  };
+}
+
+export function withMark(marks: Marks, keys: readonly CaseKey[], mark: Mark): Marks {
+  const others = Object.fromEntries(Object.entries(marks).filter(([key]) => !keys.includes(key)));
+  if (keys.every((key) => marks[key] === mark)) return others;
+  return { ...others, ...Object.fromEntries(keys.map((key) => [key, mark])) };
+}
+
+export function createTurns(random: () => number) {
+  let waiting: CaseKey[] = [];
+  let last: CaseKey | null = null;
+  return (picked: readonly CaseKey[]): CaseKey | null => {
+    waiting = waiting.filter((key) => picked.includes(key));
+    if (waiting.length === 0) waiting = [...picked];
+    const fresh = waiting.filter((key) => key !== last);
+    const from = fresh.length > 0 ? fresh : waiting;
+    last = from[Math.floor(random() * from.length)] ?? null;
+    waiting = waiting.filter((key) => key !== last);
+    return last;
+  };
+}

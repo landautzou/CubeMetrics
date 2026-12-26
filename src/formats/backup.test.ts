@@ -15,7 +15,9 @@ const savedAt = new Date("2026-12-25T12:00:00Z");
 const entry = (s: SavedSolve) => ({ solve: s, analysis: analysisFor(s, s.date * 1000, null) });
 const read = (text: string) => readBackup(text) as Backup;
 const altered = (change: (file: { solves: Record<string, unknown>[] } & Record<string, unknown>) => void) => {
-  const file = JSON.parse(writeBackup({ savedAt, settings: DEFAULTS, solves: [entry(solve(1)), entry(solve(2))] }));
+  const file = JSON.parse(
+    writeBackup({ savedAt, settings: DEFAULTS, marks: {}, solves: [entry(solve(1)), entry(solve(2))] }),
+  );
   change(file);
   return JSON.stringify(file);
 };
@@ -34,12 +36,13 @@ describe("a full backup", () => {
       steps: [{ name: "cross", start: 0, first: 120, end: 1_500, case: null, whole: null }],
     };
     const settings = { ...DEFAULTS, timerSize: 30, camera: false };
-    expect(read(writeBackup({ savedAt, settings, solves }))).toEqual({ settings, solves, unreadable: 0 });
+    const marks = { "PLL Na": "learning" } as const;
+    expect(read(writeBackup({ savedAt, settings, marks, solves }))).toEqual({ settings, marks, solves, unreadable: 0 });
   });
 
   it("leaves out the link to a saved video, which the file does not hold", () => {
     const withVideo = solve(1, { video: { id: "solve-1", bytes: 10, type: "video/webm" } });
-    const text = writeBackup({ savedAt, settings: DEFAULTS, solves: [entry(withVideo)] });
+    const text = writeBackup({ savedAt, settings: DEFAULTS, marks: {}, solves: [entry(withVideo)] });
     expect(text).not.toContain("video/webm");
     expect(read(text).solves[0]!.solve).toEqual(solve(1));
   });
@@ -71,6 +74,10 @@ describe("a full backup", () => {
     expect(read(altered((file) => delete file.settings)).settings).toBeNull();
     const bent = read(altered((file) => (file.settings = { ...DEFAULTS, timerSize: "huge", showAvg: false })));
     expect(bent.settings).toEqual({ ...DEFAULTS, showAvg: false });
+  });
+
+  it("reads a file from before the trainer, which has no case marks", () => {
+    expect(read(altered((file) => delete file.marks)).marks).toEqual({});
   });
 
   it("knows a file that is not a backup, and one from a newer CubeMetrics", () => {

@@ -1,11 +1,13 @@
 import { settingsFrom, type Settings } from "../settings/settings";
 import { placesFrom, type Places } from "../hands/places";
 import type { Store } from "../storage/solveStore";
+import { trainingFrom, type Training } from "../training/progress";
 import { camerasFrom, packCameras, type Cameras } from "../video/cameras";
 
 const SETTINGS_KEY = "cubemetrics.settings";
 const OLD_WRISTS_KEY = "cubemetrics.wrists";
 const CAMERAS_KEY = "cubemetrics.cameras";
+const TRAINING_KEY = "cubemetrics.training";
 const OLD_INSPECTION_KEY = "cubemetrics.inspection";
 
 function read(storage: Store, key: string): unknown {
@@ -50,6 +52,10 @@ export const loadOldWrists = (storage: Store): Places | null => placesFrom(read(
 export const loadCameras = (storage: Store): Cameras => camerasFrom(read(storage, CAMERAS_KEY));
 
 export const saveCameras = (storage: Store, cameras: Cameras) => write(storage, CAMERAS_KEY, packCameras(cameras));
+
+export const loadTraining = (storage: Store): Training => trainingFrom(read(storage, TRAINING_KEY));
+
+export const saveTraining = (storage: Store, training: Training) => write(storage, TRAINING_KEY, training);
 
 export function saveSettings(storage: Store, settings: Settings) {
   write(storage, SETTINGS_KEY, settings);

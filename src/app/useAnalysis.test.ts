@@ -61,6 +61,7 @@ async function setup() {
       notify,
       onFault: () => {},
       onAnalysed: () => {},
+      onDrilled: () => {},
       watcherRef,
     }),
   );

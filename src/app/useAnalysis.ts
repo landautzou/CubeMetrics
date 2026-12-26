@@ -18,6 +18,7 @@ import type { Box, FrameSize } from "../reading/finder";
 import { createIdlePace } from "../reading/gate";
 import { analysisFor, keepReadings } from "../storage/library";
 import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
+import type { Drill } from "../tracking/drill";
 import { cameraFromHold, type Camera } from "../tracking/naming";
 import type { Reading } from "../tracking/readings";
 import type { CubeSight } from "../hands/cube";
@@ -117,6 +118,7 @@ export function useAnalysis(options: {
   notify: (text: string) => void;
   onFault: (fault: Fault) => void;
   onAnalysed: (record: AnalysisRecord) => void;
+  onDrilled: (record: AnalysisRecord) => void;
   watcherRef: RefObject<FrameWatcher | null>;
 }) {
   const {
@@ -130,6 +132,7 @@ export function useAnalysis(options: {
     notify,
     onFault,
     onAnalysed,
+    onDrilled,
     watcherRef,
   } = options;
   const usable = analysis && !analysis.problem ? analysis : null;
@@ -161,6 +164,7 @@ export function useAnalysis(options: {
   const notifyRef = useRef(notify);
   const faultRef = useRef(onFault);
   const analysedRef = useRef(onAnalysed);
+  const drilledRef = useRef(onDrilled);
   useLayoutEffect(() => {
     kitRef.current = kit;
     placeRef.current = place;
@@ -168,6 +172,7 @@ export function useAnalysis(options: {
     notifyRef.current = notify;
     faultRef.current = onFault;
     analysedRef.current = onAnalysed;
+    drilledRef.current = onDrilled;
   });
   const session = useRef<Session<VideoFrame> | null>(null);
   const askTime = useRef<(() => void) | null>(null);
@@ -209,14 +214,16 @@ export function useAnalysis(options: {
     const current = createSession<VideoFrame>({
       read: (frame, at) => reader.post({ type: "frame", frame, at }, [frame]),
       finishReading: () => reader.post({ type: "finish" }),
-      startSearch: (scramble) => {
+      startSearch: (scramble, drill) => {
         const { habits, algorithms } = kitRef.current;
-        search.post({ type: "start", scramble, kit: { habits: habits!, algorithms: algorithms?.all ?? [] } });
+        const kit = { habits: habits!, algorithms: algorithms?.all ?? [] };
+        search.post({ type: "start", scramble, drill, kit });
       },
       push: (readings) => search.post({ type: "readings", readings }, buffersOf(readings)),
       finishSearch: (start, stop) => search.post({ type: "finish", start, stop }),
       penalise: (fault) => faultRef.current(fault),
-      save: async (record, clip) => {
+      save: async (record, clip, drill) => {
+        if (drill) return drilledRef.current(record);
         await store.saveAnalysis(record);
         analysedRef.current(record);
         if (clip) await keepReadings(store, record.id, clip);
@@ -416,13 +423,13 @@ export function useAnalysis(options: {
   }, []);
 
   const arm = useCallback(
-    (scramble: string | null) => {
+    (scramble: string | null, drill: Drill | null = null) => {
       const from = armCheck() ?? scramble;
       if (!recording) return;
       if (probe.current)
         return notifyRef.current("Solve analysis: the camera check is still running, so this solve is not analysed.");
       beforeStart.current = [];
-      session.current?.arm(from);
+      session.current?.arm(from, drill);
     },
     [recording, armCheck],
   );
@@ -436,8 +443,10 @@ export function useAnalysis(options: {
     session.current?.cancel();
   }, [disarm, giveBack]);
   const stop = useCallback(
-    (solve: SavedSolve, { finishedAt, inspectionMs, stoppedAt }: StopTiming) =>
-      session.current?.stop({ base: analysisFor(solve, finishedAt, inspectionMs), stoppedAt }),
+    (solve: Pick<SavedSolve, "id" | "ms" | "penalty">, { finishedAt, inspectionMs, stoppedAt }: StopTiming) => {
+      session.current?.stop({ base: analysisFor(solve, finishedAt, inspectionMs), stoppedAt });
+      return session.current?.state.now.status === "finishing";
+    },
     [],
   );
 

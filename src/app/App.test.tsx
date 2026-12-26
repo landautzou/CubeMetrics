@@ -12,6 +12,7 @@ import solve2at60 from "../fixtures/readings/solve-2-60.json";
 import { formatDate } from "../stats/format";
 import { cut, FIRST_ZONES, packPlaces, SMALL_HEIGHT, SMALL_WIDTH, type Zone } from "../hands/places";
 import type { Patch } from "../hands/wrists";
+import { analysisFor } from "../storage/library";
 import { memorySolveStore } from "../storage/memorySolveStore";
 import type { AnalysisRecord } from "../storage/solveStore";
 
@@ -25,6 +26,7 @@ async function setup(overrides: Partial<Platform> = {}, saved: Record<string, st
   const deps: Platform = {
     now: () => clock,
     nextScramble: async () => scrambles.shift() ?? "U",
+    scrambleTo: async (setup) => setup.replace(/[xyz][2']? ?/g, "") || "U",
     storage: {
       getItem: (k) => store.get(k) ?? null,
       setItem: (k, v) => void store.set(k, v),
@@ -93,6 +95,7 @@ function showFields(popup: HTMLElement) {
 }
 
 const MENU_GROUPS: Record<string, string[]> = {
+  Practice: ["Train"],
   Camera: [
     "Camera is on Turn off",
     "Camera is off Turn on",
@@ -975,6 +978,22 @@ describe("solve popup", () => {
       expect(listRows()).toHaveLength(3);
     });
 
+    it("brings back the trainer's case marks, but keeps a mark made here", async () => {
+      const marked = (marks: Record<string, string>) => ({ "cubemetrics.training": JSON.stringify({ marks }) });
+      const first = await setup({}, marked({ "PLL Na": "learning", "PLL T": "known" }));
+      fromMenu("Full backup");
+      await waitFor(() => expect(first.deps.download).toHaveBeenCalled());
+      const text = vi.mocked(first.deps.download).mock.lastCall![1] as string;
+      cleanup();
+      const { deps, store } = await setup({}, marked({ "PLL T": "learning" }));
+      await chooseFile(text);
+      expect(vi.mocked(deps.confirm).mock.calls[0]![0]).toBe("Add 1 case mark from cubemetrics_backup_1.json?");
+      expect(JSON.parse(store.get("cubemetrics.training")!).marks).toEqual({
+        "PLL Na": "learning",
+        "PLL T": "learning",
+      });
+    });
+
     it("says there is nothing new when the solves, analysis and settings are all here", async () => {
       const { text } = await backedUp();
       const { deps } = await setup();
@@ -1085,6 +1104,128 @@ describe("solve popup", () => {
     key("keyUp", 3_600);
     fireEvent.click(listRows()[0]!);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+});
+
+describe("the trainer", () => {
+  const list = () => screen.getByRole("complementary", { name: "What to train" });
+  const thisCase = () => screen.getByRole("complementary", { name: "This case" });
+  const press = (name: string, within_ = list()) => fireEvent.click(within(within_).getByRole("button", { name }));
+  const pickOnly = (list_: string, key: RegExp) => {
+    press(list_);
+    press("None");
+    fireEvent.click(within(list()).getByRole("button", { name: key }));
+  };
+  const scrambled = () =>
+    waitFor(() => expect(screen.getByTestId("scramble")).toHaveTextContent(/^[URFDLB2' ]+Yellow/));
+
+  it("takes the place of the solves, and gives them back untouched", async () => {
+    const { solve, deps } = await setup({}, { [SOLVES_KEY]: savedSolves(12_000) });
+    await screen.findByText("R U R' U'");
+    fromMenu("Train");
+    expect(screen.queryByRole("complementary", { name: "Statistics" })).not.toBeInTheDocument();
+    expect(screen.queryByTestId("cube-net")).not.toBeInTheDocument();
+    expect(screen.getByTestId("scramble")).toHaveTextContent("Pick a case to train");
+    pickOnly("PLL 21", /^PLL T /);
+    await scrambled();
+    expect(screen.getByTestId("scramble")).toHaveTextContent("Yellow on top, green in front");
+    solve(1_000, 2_500);
+    expect(screen.getByTestId("time")).toHaveTextContent("2.50");
+    expect(screen.getByText("This training: 2.50 mean")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the timer" }));
+    expect(screen.getByTestId("scramble")).toHaveTextContent(/^R U R' U'$/);
+    expect(screen.getByTestId("time")).toHaveTextContent("12.00");
+    expect(listRows()).toHaveLength(1);
+    expect(await deps.solveStore.load()).toHaveLength(1);
+  });
+
+  it("hides the case and its moves until asked, or until the try is over", async () => {
+    const { solve } = await setup();
+    fromMenu("Train");
+    pickOnly("PLL 21", /^PLL T /);
+    await scrambled();
+    expect(thisCase()).not.toHaveTextContent("PLL T");
+    press("Show the case", thisCase());
+    expect(within(thisCase()).getByRole("heading", { name: "PLL T" })).toBeInTheDocument();
+    expect(thisCase()).not.toHaveTextContent("R U R' U'");
+    press("Show the moves", thisCase());
+    expect(thisCase()).toHaveTextContent("R U R' U' R' F R2 U' R' U' R U R' F'");
+    solve(1_000, 1_900);
+    const last = await screen.findByRole("region", { name: "Last try" });
+    expect(last).toHaveTextContent("PLL T");
+    expect(last).toHaveTextContent("Whole time1.90");
+    expect(last).toHaveTextContent("In solvesnot met yet");
+    expect(screen.getByRole("region", { name: "Next try" })).not.toHaveTextContent("PLL T");
+  });
+
+  it("offers the slowest cases first, and starts with them picked", async () => {
+    const solveStore = memorySolveStore();
+    const at = (id: number, key: string, turn: number): AnalysisRecord => ({
+      ...analysisFor({ id, ms: 9_000, penalty: "OK" }, 0, null),
+      outcome: "full",
+      moves: [
+        { move: "R", at: 500 },
+        { move: "U", at: 500 + turn },
+      ],
+      steps: [{ name: "pll", start: 0, first: 500, end: 500 + turn, case: key, whole: null }],
+    });
+    const solve = (id: number) => ({ id, ms: 9_000, penalty: "OK" as const, scramble: "R", date: 1_797_484_800 + id });
+    await solveStore.add(solve(1), at(1, "PLL T", 1_200));
+    await solveStore.add(solve(2), at(2, "PLL E", 2_400));
+    await setup({ solveStore });
+    fromMenu("Train");
+    const rows = await within(list()).findAllByRole("button", { name: /^PLL . look/ });
+    expect(rows.map((row) => row.textContent)).toEqual(["PLL Elook 0.5, turn 2.42.90", "PLL Tlook 0.5, turn 1.21.70"]);
+    expect(rows.every((row) => row.getAttribute("aria-pressed") === "true")).toBe(true);
+    expect(list()).toHaveTextContent("2 cases picked");
+  });
+
+  it("marks cases one by one or all picked at once, filters by the mark, and remembers it all", async () => {
+    const { store } = await setup();
+    fromMenu("Train");
+    press("PLL 21");
+    press("All", within(list()).getByRole("status").parentElement!);
+    press("Known", within(list()).getByRole("group", { name: "Mark the picked cases" }));
+    press("None");
+    fireEvent.click(within(list()).getByRole("button", { name: /^PLL Na / }));
+    press("Learning", within(list()).getByRole("group", { name: "Mark the picked cases" }));
+    const show = within(list()).getByRole("group", { name: "Show" });
+    press("Learning", show);
+    expect(within(list()).getAllByRole("button", { name: /^PLL .* yet/ })).toHaveLength(1);
+    press("Not marked", show);
+    expect(list()).toHaveTextContent("No case here has this mark.");
+    expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({
+      list: "PLL",
+      picked: ["PLL Na"],
+      marks: { "PLL Na": "learning", "PLL T": "known" },
+    });
+  });
+
+  it("trains the cross with a scramble that has a short one, shown after the try", async () => {
+    const scrambles = ["U", "R2 F D' L2 B' R F2 U L' D2 R B D F' L", "F2 R", "D R2"];
+    const { solve } = await setup({ nextScramble: async () => scrambles.shift() ?? "F2 R" });
+    fromMenu("Train");
+    press("Cross");
+    press("5", within(list()).getByRole("group", { name: "Longest cross" }));
+    await scrambled();
+    expect(within(thisCase()).queryByRole("button", { name: "Show the case" })).not.toBeInTheDocument();
+    solve(1_000, 3_000);
+    expect(await screen.findByRole("region", { name: "Last try" })).toHaveTextContent(/Shortest cross[URFDLB]/);
+  });
+
+  it("gives the same case again when asked", async () => {
+    const { solve } = await setup();
+    fromMenu("Train");
+    pickOnly("OLL 57", /^OLL 21 /);
+    fireEvent.click(within(list()).getByRole("button", { name: /^OLL 22 / }));
+    await scrambled();
+    solve(1_000, 2_000);
+    const last = await screen.findByRole("region", { name: "Last try" });
+    const key = within(last).getByRole("heading").textContent!;
+    press("Same again", last);
+    await scrambled();
+    press("Show the case", thisCase());
+    expect(within(thisCase()).getByRole("heading")).toHaveTextContent(key);
   });
 });
 
@@ -1513,6 +1654,81 @@ describe("camera panel", () => {
     };
     return { analysis, heard, posted, searched, followed, frames };
   }
+
+  it("reads a try in the trainer: the turned-over scramble, where to stop, and its turning against solves", async () => {
+    const { analysis, heard, posted, searched, followed } = fakeAnalysis();
+    const solveStore = memorySolveStore();
+    await solveStore.add(
+      { id: 1, ms: 12_000, penalty: "OK", scramble: "R U", date: 1_797_484_800 },
+      {
+        ...analysisFor({ id: 1, ms: 12_000, penalty: "OK" }, 0, null),
+        outcome: "full",
+        moves: [
+          { move: "R", at: 700 },
+          { move: "U", at: 2_200 },
+        ],
+        steps: [{ name: "oll", start: 0, first: 700, end: 2_200, case: "OLL 27", whole: null }],
+      },
+    );
+    const { deps, solve } = await setup({
+      ...camera(fakeStream().stream),
+      analysis,
+      solveStore,
+      scrambleTo: async () => "R U F'",
+    });
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    fromMenu("Train");
+    await waitFor(() => expect(screen.getByTestId("scramble")).toHaveTextContent("R U F'"));
+    expect(followed.at(-1)).toEqual({ type: "start", scramble: "L D F'" });
+    act(() =>
+      heard.follow({
+        type: "scramble",
+        scramble: "L D F'",
+        state: { kind: "wrong", slip: { number: 1, expected: "L", did: "D'", fix: ["D", "L"], next: 1, made: ["D'"] } },
+      }),
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("Move 1 was U', not R. To fix: U R, then go on from move 2");
+    act(() => heard.follow({ type: "scramble", scramble: "L D F'", state: { kind: "following", done: 3, total: 3 } }));
+
+    solve(1_000, 2_600);
+    expect(searched[0]).toMatchObject({
+      type: "start",
+      scramble: "L D F'",
+      drill: { key: "OLL 27", step: "oll", colour: "U" },
+    });
+    const last = await screen.findByRole("region", { name: "Last try" });
+    expect(last).toHaveTextContent("Reading your turns");
+    act(() => heard.reader({ type: "finished" }));
+    act(() => heard.search({ type: "ending", ending: "DNF" }));
+    act(() =>
+      heard.search({
+        type: "analysed",
+        result: {
+          ok: true,
+          found: {
+            outcome: "full",
+            colour: "U",
+            hold: ["z2"],
+            moves: [
+              { move: "R", at: 900 },
+              { move: "U'", at: 2_150 },
+            ],
+            steps: [{ name: "oll", start: 0, first: 900, end: 2_150, case: "OLL 27", whole: null }],
+          },
+        },
+      }),
+    );
+    await waitFor(() => expect(last).toHaveTextContent("YoursR U'"));
+    expect(last).toHaveTextContent("Turning1.25-0.25");
+    expect(last).toHaveTextContent("In solves1.50 turning, average of 1");
+    expect((await deps.solveStore.load()).map((s) => s.id)).toEqual([1]);
+    expect((await deps.solveStore.analyses()).map((a) => a.id)).toEqual([1]);
+    expect(deps.record).not.toHaveBeenCalled();
+    expect(screen.queryByText(/DNF/)).not.toBeInTheDocument();
+  });
 
   describe("scramble check", () => {
     const wrong = (scramble: string): FromFollow => ({
