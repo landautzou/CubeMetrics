@@ -220,6 +220,42 @@ describe("a fast burst of turns", () => {
   });
 });
 
+describe("a burst of turns behind the hands", () => {
+  const scramble = "R U2 F' L D2 B R' U L2 F D' R2";
+  const solution = parseMoves("R2 D F' L2 U' R B' D2 L' F U2 R'");
+  const burst = (hidden: number, fps: number) => {
+    const from = 2200;
+    const turns = turnsByCentre(scramble, solution).map((turn, i) => {
+      if (i < 3) return { ...turn, at: 1000 + i * 400 };
+      const quick = Math.min(i - 3, hidden) * 50;
+      return { ...turn, at: from + quick + 400 * Math.max(0, i - 2 - hidden) };
+    });
+    const readings = simulateReadings({
+      start: recentre(scrambleToFacelets(scramble)),
+      turns,
+      end: turns.at(-1)!.at + 1000,
+      fps,
+      wrong: 0.05,
+      hidden: 0.1,
+      seed: 5,
+      present: [1, 0, 0, 0, 0, 1],
+    });
+    return { turns, readings: covered(readings, from - 60, from + hidden * 50 + 20) };
+  };
+
+  it.each([30, 60])("finds six turns made in 0.3 s while the cube was hidden, at %i frames a second", (fps) => {
+    const { turns, readings } = burst(6, fps);
+    const found = findTurns(readings, scramble, { expectSolved: true });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(found.turns, turns)).toBe(0);
+  });
+
+  it("does not make up turns when too many were hidden to be sure of them", () => {
+    const { readings } = burst(9, 30);
+    expect(findTurns(readings, scramble, { expectSolved: true }).outcome.kind).not.toBe("full");
+  });
+});
+
 describe("streamTurns", () => {
   it("takes a solve one reading at a time and finds the same turns as the whole clip", () => {
     const clip = unpackClip(solve3at60);

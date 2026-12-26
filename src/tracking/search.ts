@@ -13,9 +13,17 @@ export interface SearchSettings {
   trust: number;
   turnCost: number;
   sameFaceCost: number;
+  keepWithin: number;
 }
 
-export const SETTINGS: SearchSettings = { beam: 800, wrongFace: 0.4, trust: 0.4, turnCost: 6, sameFaceCost: 2 };
+export const SETTINGS: SearchSettings = {
+  beam: 800,
+  wrongFace: 0.4,
+  trust: 0.4,
+  turnCost: 6,
+  sameFaceCost: 2,
+  keepWithin: 40,
+};
 
 export interface SearchStep {
   at: number;
@@ -25,8 +33,10 @@ export interface SearchStep {
 export interface SearchRun {
   steps: SearchStep[];
   push: (reading: Reading) => void;
+  pass: (at: number) => void;
   best: () => FaceTurn[];
   turnsTo: (step: number, index: number) => FaceTurn[];
+  seedOf: (step: number, index: number) => number;
 }
 
 const SUFFIXES = ["", "2", "'"] as const;
@@ -42,11 +52,11 @@ const TURNS = FACE_ORDER.flatMap((face, f) =>
   moved: Int32Array.from({ length: 54 }, (_, i) => i).filter((i) => turn.sources[i] !== i),
 }));
 const CELLS = Int32Array.from([0, 1, 2, 3, 5, 6, 7, 8]);
-const KEEP_WITHIN = 40;
 const PRESENT = 0.3;
 const STILL = 0.1;
 const MOVED = 0.05;
-const TABLE_BITS = 15;
+const QUICK_FRAME = 1000 / 60;
+const MOST_BETWEEN = 5;
 
 function zobrist(seed: number): Uint32Array {
   const out = new Uint32Array(54 * 6);
@@ -217,6 +227,11 @@ export function frameFits(
   });
 }
 
+export function between(from: number, to: number): number[] {
+  const count = Math.min(MOST_BETWEEN, Math.round((to - from) / QUICK_FRAME));
+  return Array.from({ length: Math.max(0, count - 1) }, (_, i) => from + ((to - from) * (i + 1)) / count);
+}
+
 export function search(readings: readonly Reading[], start: string, settings: SearchSettings = SETTINGS): SearchRun {
   const run = startSearch(start, settings);
   for (const reading of readings) run.push(reading);
@@ -258,7 +273,16 @@ function nthLargest(values: Float64Array, n: number): number {
   return values[n]!;
 }
 
+export interface Seed {
+  state: string;
+  score: number;
+}
+
 export function startSearch(start: string, settings: SearchSettings = SETTINGS): SearchRun {
+  return searchFrom([{ state: start, score: 0 }], settings);
+}
+
+export function searchFrom(seeds: readonly Seed[], settings: SearchSettings): SearchRun {
   const beam = settings.beam;
   const room = beam * (TURNS.length + 1);
   let kept = new Uint8Array(beam * 54);
@@ -276,22 +300,27 @@ export function startSearch(start: string, settings: SearchSettings = SETTINGS):
   const childMove = new Int8Array(room);
   const childHi = new Uint32Array(room);
   const childLo = new Uint32Array(room);
-  const slots = new Int32Array(1 << TABLE_BITS);
-  const mask = (1 << TABLE_BITS) - 1;
+  const tableSize = 2 ** Math.ceil(Math.log2(room * 1.5));
+  const slots = new Int32Array(tableSize);
+  const mask = tableSize - 1;
 
-  kept.set(colours(start));
-  keptLast[0] = -1;
-  [keptHi[0], keptLo[0]] = hashOf(kept);
-  let count = 1;
+  seeds.forEach(({ state, score }, j) => {
+    const seed = colours(state);
+    kept.set(seed, j * 54);
+    keptScore[j] = score;
+    keptLast[j] = -1;
+    [keptHi[j], keptLo[j]] = hashOf(seed);
+  });
+  let count = seeds.length;
 
   const steps: SearchStep[] = [];
   const parents: Int32Array[] = [];
   const moves: Int8Array[] = [];
   const still = stillness();
 
-  const push = (reading: Reading) => {
-    const frame = frameScore(reading, settings, still(reading));
-
+  const push = (reading: Reading) => step(reading.at, frameScore(reading, settings, still(reading)));
+  const pass = (at: number) => step(at, null);
+  const step = (at: number, frame: FrameScore | null) => {
     slots.fill(-1);
     let made = 0;
     for (let j = 0; j < count; j++) {
@@ -337,13 +366,16 @@ export function startSearch(start: string, settings: SearchSettings = SETTINGS):
       }
     }
 
-    for (let k = 0; k < made; k++) {
-      const m = childMove[k]!;
-      childScore[k] = childScore[k]! + scoreState(kept, childParent[k]! * 54, m < 0 ? SAME : TURNS[m]!.sources, frame);
+    if (frame !== null) {
+      for (let k = 0; k < made; k++) {
+        const m = childMove[k]!;
+        childScore[k] =
+          childScore[k]! + scoreState(kept, childParent[k]! * 54, m < 0 ? SAME : TURNS[m]!.sources, frame);
+      }
     }
     let top = 0;
     for (let k = 1; k < made; k++) if (childScore[k]! > childScore[top]!) top = k;
-    const floor = childScore[top]! - KEEP_WITHIN;
+    const floor = childScore[top]! - settings.keepWithin;
     const close: number[] = [top];
     for (let k = 0; k < made; k++) if (k !== top && childScore[k]! > floor) close.push(k);
     const chosen = topOf(close, childScore, beam);
@@ -369,7 +401,7 @@ export function startSearch(start: string, settings: SearchSettings = SETTINGS):
     [keptHi, nextHi] = [nextHi, keptHi];
     [keptLo, nextLo] = [nextLo, keptLo];
     count = chosen.length;
-    steps.push({ at: reading.at, states });
+    steps.push({ at, states });
     parents.push(stepParents);
     moves.push(stepMoves);
   };
@@ -385,7 +417,13 @@ export function startSearch(start: string, settings: SearchSettings = SETTINGS):
     return out.reverse();
   };
 
-  return { steps, push, best: () => (steps.length === 0 ? [] : turnsTo(steps.length - 1, 0)), turnsTo };
+  const seedOf = (step: number, index: number) => {
+    let at = index;
+    for (let i = step; i >= 0; i--) at = parents[i]![at]!;
+    return at;
+  };
+
+  return { steps, push, pass, seedOf, best: () => (steps.length === 0 ? [] : turnsTo(steps.length - 1, 0)), turnsTo };
 }
 
 const OPPOSITE: Record<Face, Face> = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };
