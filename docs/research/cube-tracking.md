@@ -442,6 +442,8 @@ The 32 solves of 23 and 24 December, with every frame, every second and every th
 
 Solves already read in full are not touched. The others wait about 2 to 5 s longer, whether or not it helps. In simulation, six turns made in 0.3 s behind the hands went from never found to found every time; seven were found in one of four tries, and with nine it still says the solve is incomplete.
 
+To see whether it makes turns up, old and new code read 41 recordings again with 0.3 s or 0.6 s covered in the middle, or with a wrong scramble (117 runs). Two came out differently, both from incomplete to no wrong turn.
+
 Tried and left out: showing the search each slow frame twice, or letting it add turns between frames everywhere, fixed one solve and lost others. Keeping only guesses up to 25 behind was twice as fast but lost solve 74 again.
 
 ## Not verified
