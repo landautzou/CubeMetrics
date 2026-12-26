@@ -2,6 +2,7 @@ import { scrambleToFacelets } from "../cube/cube";
 import { FACE_ORDER, applyMoves, recentre, type Face, type Move } from "../cube/moves";
 import type { MoveEvent, StepRecord } from "../storage/solveStore";
 import { stepCases } from "../tracking/cases";
+import { drillStep, type Drill } from "../tracking/drill";
 import { holdMoves, moveOfTurn, nameMoves, turnsOfMove } from "../tracking/naming";
 import { packClip, type PackedClip, type Reading } from "../tracking/readings";
 import { streamTurns, type Gap } from "../tracking/reconstruct";
@@ -59,7 +60,7 @@ function fromStart(named: readonly TimedMove[], start: number): { hold: Move[]; 
   return { hold: holdMoves(held), moves: [...left, ...named.slice(next)] };
 }
 
-export function startAnalysis(scramble: string, kit: AnalysisKit) {
+export function startAnalysis(scramble: string, kit: AnalysisKit, drill: Drill | null = null) {
   const readings: Reading[] = [];
   const turns = streamTurns(scramble, { anyStart: true });
 
@@ -68,7 +69,8 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
       readings.push(reading);
       turns.push(reading);
     },
-    ending: (stop: number) => judgeEnding(readings, stop, scramble, turns.sofar()),
+    ending: (stop: number): Ending =>
+      drill === null || drill.step === "pll" ? judgeEnding(readings, stop, scramble, turns.sofar()) : "DNF",
     finish(start: number, ending: Ending): Analysed {
       if (readings.length === 0) return { ok: false, reason: NOT_SEEN, clip: null };
       const failed = (reason: string): Analysed => ({
@@ -94,8 +96,9 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
       const from = found.start ?? scramble;
       const counted = ending === "+2" ? withLastTurn(from, hold, moves) : moves;
       const opened = Math.max(0, Math.round(seenFrom - start));
-      const steps = cfopSteps(from, counted, { start: opened, startHold: hold });
-      const cases = steps ? stepCases(from, counted, steps, hold) : [];
+      const drilled = drill && drillStep(drill, from, hold, moves);
+      const steps = drill ? null : cfopSteps(from, counted, { start: opened, startHold: hold });
+      const cases = steps ? stepCases(from, counted, steps, hold) : drilled ? [drilled] : [];
       const gaps = (found.gaps ?? [])
         .map((gap) => ({ from: Math.max(0, Math.round(gap.from - start)), to: Math.round(gap.to - start) }))
         .filter((gap) => gap.to > 0);
@@ -103,7 +106,7 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
         ok: true,
         found: {
           outcome: found.outcome.kind,
-          colour: steps?.colour ?? null,
+          colour: steps?.colour ?? drill?.colour ?? null,
           hold,
           ...(found.start === undefined ? {} : { start: found.start }),
           ...(gaps.length > 0 && { gaps }),

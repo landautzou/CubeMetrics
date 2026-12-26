@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import type { Settings } from "../settings/settings";
 import type { ScrambleNoteState } from "./ScrambleNote";
 
@@ -14,6 +14,8 @@ export function Topbar(props: {
   style: CSSProperties | undefined;
   menuOpen: boolean;
   onMenu: () => void;
+  hint?: string;
+  action?: ReactNode;
 }) {
   const { scramble, settings, note } = props;
   const text = scramble ?? "generating scramble…";
@@ -55,7 +57,9 @@ export function Topbar(props: {
             text
           )}
         </span>
+        {props.hint && <div className="cm-scramble-hint">{props.hint}</div>}
       </div>
+      {props.action}
     </header>
   );
 }

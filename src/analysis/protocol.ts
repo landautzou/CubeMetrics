@@ -1,9 +1,10 @@
 import type { Reading } from "../tracking/readings";
+import type { Drill } from "../tracking/drill";
 import type { Ending } from "../tracking/ending";
 import type { AnalysisKit, Analysed } from "./analyse";
 
 export type ToSearch =
-  | { type: "start"; scramble: string; kit: AnalysisKit }
+  | { type: "start"; scramble: string; drill: Drill | null; kit: AnalysisKit }
   | { type: "readings"; readings: Reading[] }
   | { type: "finish"; start: number; stop: number };
 

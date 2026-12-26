@@ -39,7 +39,11 @@ function migrated(storage: Store): boolean {
   }
 }
 
-export function analysisFor(solve: SavedSolve, finishedAt: number, inspectionMs: number | null): AnalysisRecord {
+export function analysisFor(
+  solve: Pick<SavedSolve, "id" | "ms" | "penalty">,
+  finishedAt: number,
+  inspectionMs: number | null,
+): AnalysisRecord {
   const solveStart = finishedAt - solve.ms;
   return {
     id: solve.id,

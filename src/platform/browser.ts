@@ -25,6 +25,7 @@ export interface Platform {
   now: () => number;
   today: () => Date;
   nextScramble: () => Promise<string>;
+  scrambleTo: (setup: string) => Promise<string>;
   storage: Store;
   solveStore: SolveStore;
   record: (stream: MediaStream) => Recording;
@@ -48,6 +49,7 @@ export function createBrowserPlatform(): Platform {
     now: () => performance.now(),
     today: () => new Date(),
     nextScramble,
+    scrambleTo,
     storage: browserStorage(),
     solveStore: browserSolveStore(),
     record,
@@ -70,6 +72,16 @@ export function createBrowserPlatform(): Platform {
 async function nextScramble(): Promise<string> {
   const { randomScrambleForEvent } = await import("cubing/scramble");
   return (await randomScrambleForEvent("333")).toString();
+}
+
+async function scrambleTo(setup: string): Promise<string> {
+  const [{ experimentalSolve3x3x3IgnoringCenters }, { cube3x3x3 }] = await Promise.all([
+    import("cubing/search"),
+    import("cubing/puzzles"),
+  ]);
+  const cube = (await cube3x3x3.kpuzzle()).defaultPattern().applyAlg(setup);
+  const solution = await experimentalSolve3x3x3IgnoringCenters(cube);
+  return solution.invert().toString().replaceAll("2'", "2");
 }
 
 function browserStorage(): Store {

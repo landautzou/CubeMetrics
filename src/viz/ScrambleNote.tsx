@@ -1,3 +1,4 @@
+import type { Move } from "../cube/moves";
 import type { Slip } from "../tracking/follow";
 
 export type ScrambleNoteState =
@@ -23,6 +24,13 @@ function textOf(note: ScrambleNoteState): string {
     return "Wrong scramble, and the camera cannot tell how to fix it. Solve the cube and scramble it again.";
   if (note.kind === "short") return `Saw ${note.done} of ${note.total} moves`;
   return "Scramble not checked";
+}
+
+export function renamed(note: ScrambleNoteState, rename: (moves: string) => string): ScrambleNoteState {
+  if (note.kind !== "wrong") return note;
+  const one = (move: Move | null) => move && (rename(move) as Move);
+  const { expected, did, fix } = note.slip;
+  return { ...note, slip: { ...note.slip, expected: one(expected), did: one(did), fix: fix.map((m) => one(m)!) } };
 }
 
 export function ScrambleNote({ note }: { note: ScrambleNoteState }) {

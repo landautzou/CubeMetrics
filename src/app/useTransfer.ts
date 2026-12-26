@@ -5,11 +5,15 @@ import { backupFilename, cstimerFilename } from "../formats/filenames";
 import type { Settings } from "../settings/settings";
 import { analysisFor } from "../storage/library";
 import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
+import type { Marks } from "../training/progress";
 import type { Notify } from "./useNotices";
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
 const counted = (n: number, what: string) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
 const analyses = (n: number) => (n === 1 ? "1 analysis" : `${n} analyses`);
+
+const listed = (parts: string[]) =>
+  parts.length > 2 ? `${parts.slice(0, -1).join(", ")} and ${parts.at(-1)}` : parts.join(" and ");
 
 function sameSettings(a: Settings, b: Settings): boolean {
   return (Object.keys(a) as (keyof Settings)[]).every((key) => key === "camera" || a[key] === b[key]);
@@ -20,12 +24,14 @@ export function useTransfer(options: {
   store: SolveStore;
   solves: SavedSolve[];
   settings: Settings;
+  marks: Marks;
+  onMarks: (marks: Marks) => void;
   addAll: (more: readonly BackupSolve[], asTheyWere: boolean) => Promise<boolean>;
   onSettings: (settings: Settings) => void;
   onAdding: () => void;
   notify: Notify;
 }) {
-  const { deps, store, solves, settings, addAll, notify } = options;
+  const { deps, store, solves, settings, marks, addAll, notify } = options;
 
   const missingAnalyses = async (theirs: readonly BackupSolve[]): Promise<AnalysisRecord[]> => {
     const mine = new Map(solves.map((solve) => [mark(solve), solve]));
@@ -46,18 +52,20 @@ export function useTransfer(options: {
     );
     const fresh = file.solves.filter(({ solve }) => wanted.has(solve));
     const filling = await missingAnalyses(file.solves);
+    const newMarks = Object.keys(file.marks).filter((key) => !(key in marks)).length;
     const known = file.solves.length - fresh.length;
     const beside = [
       known > 0 ? `${counted(known, "solve")} already in your list.` : "",
       ...left,
       file.unreadable > 0 ? `${counted(file.unreadable, "solve")} could not be read.` : "",
     ].filter(Boolean);
-    const what = [
-      fresh.length > 0 ? counted(fresh.length, "solve") : "",
-      filling.length > 0 ? analyses(filling.length) : "",
-    ]
-      .filter(Boolean)
-      .join(" and ");
+    const what = listed(
+      [
+        fresh.length > 0 ? counted(fresh.length, "solve") : "",
+        filling.length > 0 ? analyses(filling.length) : "",
+        newMarks > 0 ? counted(newMarks, "case mark") : "",
+      ].filter(Boolean),
+    );
     const theirSettings = file.settings && !sameSettings(file.settings, settings) ? file.settings : null;
     if (!what && !theirSettings) return notify(["Nothing new to import.", ...beside].join(" "));
     const done: string[] = [];
@@ -66,6 +74,7 @@ export function useTransfer(options: {
       options.onAdding();
       if (fresh.length > 0 && !(await addAll(fresh, asTheyWere))) return;
       for (const record of filling) await store.saveAnalysis(record);
+      if (newMarks > 0) options.onMarks(file.marks);
       done.push(`${what} imported.`);
     }
     if (theirSettings && deps.confirm(`Use the settings from ${name} too? They replace the ones you have now.`)) {
@@ -90,7 +99,7 @@ export function useTransfer(options: {
       const { solves: theirs, otherPuzzles, unreadable } = cstimer!;
       const left = otherPuzzles > 0 ? [`${counted(otherPuzzles, "session")} of other puzzles left out.`] : [];
       const read = theirs.map((solve) => ({ solve: { ...solve, id: 0 }, analysis: null }));
-      await add(file.name, { settings: null, solves: read, unreadable }, false, left);
+      await add(file.name, { settings: null, marks: {}, solves: read, unreadable }, false, left);
     } catch (error) {
       notify(`The import did not finish: ${reason(error)}`, { keep: true });
     }
@@ -104,7 +113,7 @@ export function useTransfer(options: {
         analysis: kept.get(solve.id) ?? analysisFor(solve, solve.date * 1000, null),
       }));
       const now = deps.today();
-      deps.download(backupFilename(now), writeBackup({ savedAt: now, settings, solves: stored }));
+      deps.download(backupFilename(now), writeBackup({ savedAt: now, settings, marks, solves: stored }));
     } catch (error) {
       notify(`The backup could not be made: ${reason(error)}`, { keep: true });
     }

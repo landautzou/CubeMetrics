@@ -1,6 +1,6 @@
 import type { Face } from "../cube/cube";
 
-const COLORS: Record<Face, string> = {
+export const STICKERS: Record<Face, string> = {
   U: "#ffffff",
   R: "#ff0000",
   F: "#00dd00",
@@ -44,7 +44,7 @@ export function CubeNet({ facelets }: { facelets: string }) {
                   y={top + LINE + Math.floor(i / 3) * CELL}
                   width={CELL - LINE}
                   height={CELL - LINE}
-                  fill={COLORS[color as Face]}
+                  fill={STICKERS[color as Face]}
                 />
               ))}
           </g>

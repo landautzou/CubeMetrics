@@ -113,13 +113,13 @@ body {
   visibility: hidden;
 }
 /* What the timer clears away while you hold and solve. It fades out, and is back at once. */
-.cm-cleared :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices) {
+.cm-cleared :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices, .cm-train-list, .cm-train-panel) {
   transition:
     opacity 140ms ease-out,
     visibility 140ms;
 }
 @media (prefers-reduced-motion: reduce) {
-  .cm-cleared :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices) {
+  .cm-cleared :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices, .cm-train-list, .cm-train-panel) {
     transition: none;
   }
   .cm-ready-bar {
@@ -943,6 +943,267 @@ body {
   display: block;
   width: 18.4rem;
   height: auto;
+}
+
+/* ---------- trainer: the case list takes the left column, the case the right one above the camera ---------- */
+.cm[data-training] {
+  grid-template-columns: clamp(17rem, 25vw, 20.5rem) minmax(0, 1fr) 19.9rem;
+}
+.cm[data-training] .cm-notices {
+  inset: auto 20.4rem 0.5rem auto;
+}
+.cm-net[hidden] {
+  display: none;
+}
+.cm-back,
+.cm-train-list button,
+.cm-train-panel button {
+  font: inherit;
+  color: var(--font);
+  background: var(--button);
+  border: 1px solid var(--line);
+  border-radius: calc(var(--round) / 2);
+  cursor: pointer;
+}
+.cm-back {
+  position: absolute;
+  right: 0.75rem;
+  top: 50%;
+  transform: translateY(-50%);
+  height: 2.8rem;
+  padding: 0 1rem;
+}
+.cm-scramble-hint {
+  font-size: 1rem;
+  word-spacing: normal;
+  color: var(--muted);
+}
+.cm :is(.cm-train-list, .cm-train-panel, .cm-top) button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.cm-train-list {
+  grid-column: 1;
+  grid-row: 2 / 4;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  border-right: 0.15rem solid var(--line);
+}
+.cm-train-lists {
+  padding: 0.3rem;
+  border-bottom: 0.15rem solid var(--line);
+}
+.cm-train-lists button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  min-height: 2.6rem;
+  padding: 0 0.9rem;
+  border: 0;
+  background: none;
+}
+.cm-train-lists button > :first-child {
+  font-weight: 700;
+}
+.cm :is(.cm-train-lists, .cm-train-choice) button[aria-pressed="true"] {
+  color: var(--board);
+  background: var(--font);
+}
+.cm-train-tools {
+  display: grid;
+  gap: 0.5rem;
+  padding: 0.5rem;
+  border-bottom: 1px solid var(--line);
+}
+.cm-train-choice {
+  display: flex;
+}
+.cm-train-choice button {
+  flex: 1 1 auto;
+  min-height: 2.4rem;
+  padding: 0 0.6rem;
+  font-size: 0.95rem;
+  background: var(--field);
+  white-space: nowrap;
+}
+.cm-train-choice button + button {
+  margin-left: -1px;
+}
+.cm-train-count {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+}
+.cm-train-count > span {
+  flex: 1;
+}
+.cm-train-count > button {
+  min-height: 2.4rem;
+  padding: 0 0.8rem;
+}
+.cm-train-cases {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.cm-train-cases > p,
+.cm-train-cross {
+  margin: 0;
+  padding: 0.9rem;
+  line-height: 1.45;
+}
+.cm-train-cross p {
+  color: var(--muted);
+}
+.cm-train-cross .cm-train-choice {
+  margin-top: 0.6rem;
+}
+.cm-train-list .cm-train-case {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  width: 100%;
+  min-height: 3.6rem;
+  padding: 0.3rem 0.5rem;
+  border: 0;
+  border-bottom: 1px solid var(--line);
+  border-radius: 0;
+  background: none;
+  text-align: left;
+}
+.cm-train-list .cm-train-case[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--link) 11%, transparent);
+}
+.cm-train-tick {
+  flex: none;
+  position: relative;
+  width: 1.3rem;
+  height: 1.3rem;
+  border: 1px solid var(--muted);
+}
+.cm-train-case[aria-pressed="true"] .cm-train-tick {
+  border-color: var(--link);
+  background: var(--link);
+}
+.cm-train-case[aria-pressed="true"] .cm-train-tick::after {
+  content: "";
+  position: absolute;
+  left: 0.4rem;
+  top: 0.12rem;
+  width: 0.4rem;
+  height: 0.75rem;
+  border: solid var(--board);
+  border-width: 0 0.15rem 0.15rem 0;
+  transform: rotate(45deg);
+}
+.cm-case {
+  flex: none;
+  width: 3rem;
+}
+.cm-case path {
+  stroke: #0c1b33;
+  stroke-width: 1.6;
+  stroke-linejoin: round;
+}
+.cm-train-name {
+  flex: 1;
+  min-width: 0;
+}
+.cm-train-name > *,
+.cm-train-side > * {
+  display: block;
+}
+.cm-train-name span,
+.cm-train-mark {
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.cm-train-side {
+  text-align: right;
+}
+.cm-train-panel {
+  grid-column: 3;
+  grid-row: 2;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  border-left: 0.15rem solid var(--line);
+}
+.cm:not(:has(.cm-net:not([hidden]))) .cm-train-panel {
+  grid-row: 2 / 4;
+}
+.cm-train-panel section {
+  display: grid;
+  gap: 0.6rem;
+  padding: 0.8rem;
+}
+.cm-train-panel section + section {
+  border-top: 0.15rem solid var(--line);
+}
+.cm-train-panel section button {
+  min-height: 2.6rem;
+}
+.cm-train-reveal,
+.cm-train-after {
+  display: grid;
+  gap: 0.5rem;
+}
+.cm-train-reveal {
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
+.cm-train-reveal:empty {
+  display: none;
+}
+.cm-train-panel button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+.cm-train-shown {
+  display: flex;
+  align-items: center;
+  gap: 0.9rem;
+}
+.cm-train-shown .cm-case {
+  width: 6.5rem;
+}
+.cm-train-shown h2 {
+  margin: 0;
+  font-size: 1.4rem;
+}
+.cm-train-panel dl {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0.3rem 0.8rem;
+  margin: 0;
+  line-height: 1.35;
+}
+.cm-train-panel dt {
+  color: var(--muted);
+}
+.cm-train-panel dd {
+  margin: 0;
+  word-spacing: 0.12em;
+}
+.cm-train-panel p {
+  margin: 0;
+  line-height: 1.4;
+}
+.cm-train-result b {
+  margin-left: 0.6rem;
+}
+.cm-faster {
+  color: var(--t2);
+}
+.cm-slower {
+  color: var(--t1);
+}
+.cm-train-mean {
+  margin: 0;
+  font-size: 1.2rem;
+  text-align: center;
 }
 
 /* ---------- dialogs ---------- */

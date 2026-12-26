@@ -1,6 +1,7 @@
 import type { AnalysisRecord, ReadStats } from "../storage/solveStore";
 import type { PackedClip, Reading } from "../tracking/readings";
 import type { Penalty } from "../stats/stats";
+import type { Drill } from "../tracking/drill";
 import type { Ending } from "../tracking/ending";
 import type { Analysed } from "./analyse";
 
@@ -52,9 +53,10 @@ const statsOf = (tally: Tally): ReadStats => ({
 
 export type SessionStatus =
   | { status: "idle" }
-  | { status: "reading"; tally: Tally }
+  | { status: "reading"; drill: Drill | null; tally: Tally }
   | {
       status: "finishing";
+      drill: Drill | null;
       solve: StoppedSolve;
       start: number;
       cut: number;
@@ -74,7 +76,7 @@ export interface SessionState {
 export type SessionEvent =
   | { type: "ready" }
   | { type: "broken"; reason: string }
-  | { type: "arm"; scramble: string | null }
+  | { type: "arm"; scramble: string | null; drill: Drill | null }
   | { type: "cancel" }
   | { type: "frame"; at: number; arrivedAt: number }
   | { type: "stop"; solve: StoppedSolve }
@@ -89,12 +91,12 @@ export type SessionEvent =
 export type SessionEffect =
   | { type: "read" }
   | { type: "push" }
-  | { type: "start search"; scramble: string }
+  | { type: "start search"; scramble: string; drill: Drill | null }
   | { type: "finish reading" }
   | { type: "finish search"; start: number; stop: number }
   | { type: "penalise"; fault: Fault }
   | { type: "wait"; ms: number; id: number }
-  | { type: "save"; record: AnalysisRecord; clip: PackedClip | null }
+  | { type: "save"; record: AnalysisRecord; clip: PackedClip | null; drill: Drill | null }
   | { type: "report"; reason: string };
 
 export const STILL_STARTING = "The reader was still starting when the timer was armed, so this solve is not analysed.";
@@ -126,23 +128,24 @@ const fail = (state: SessionState, reason: string, report = true): Out => ({
   effects: report ? [{ type: "report", reason }] : [],
 });
 
-function arm(state: SessionState, scramble: string | null): Out {
+function arm(state: SessionState, scramble: string | null, drill: Drill | null): Out {
   if (state.now.status === "reading") return { state, effects: [] };
   if (state.now.status === "finishing") return { state, effects: [{ type: "report", reason: STILL_ANALYSING }] };
   if (state.reader.kind === "broken") return fail(state, state.reader.reason, false);
   if (state.reader.kind === "starting") return fail(state, STILL_STARTING);
   if (scramble === null) return fail(state, NO_SCRAMBLE);
   return {
-    state: { ...state, now: { status: "reading", tally: NO_FRAMES } },
-    effects: [{ type: "start search", scramble }],
+    state: { ...state, now: { status: "reading", drill, tally: NO_FRAMES } },
+    effects: [{ type: "start search", scramble, drill }],
   };
 }
 
 function stop(state: SessionState, solve: StoppedSolve): Out {
   if (state.now.status !== "reading") return { state, effects: [] };
-  const { tally } = state.now;
+  const { tally, drill } = state.now;
   const offset = state.clock?.offset ?? 0;
   const timed = {
+    drill,
     solve,
     start: solve.stoppedAt - solve.base.ms - offset,
     cut: solve.stoppedAt - offset + READ_PAST_STOP_MS,
@@ -191,7 +194,7 @@ function analysed(state: SessionState, result: Analysed): Out {
     : { ...read, outcome: "failed", reason: result.reason };
   return {
     state: { ...state, now: { ...now, waiting: { for: "save", record, failure } } },
-    effects: [{ type: "save", record, clip: result.ok ? null : result.clip }],
+    effects: [{ type: "save", record, clip: result.ok ? null : result.clip, drill: now.drill }],
   };
 }
 
@@ -213,11 +216,16 @@ export function step(state: SessionState, event: SessionEvent): Out {
     case "broken": {
       if (state.reader.kind === "broken") return stay;
       const broken = { ...state, reader: { kind: "broken", reason: event.reason } as const };
-      if (state.now.status === "reading" || state.now.status === "finishing") return fail(broken, event.reason);
-      return { state: broken, effects: [{ type: "report", reason: event.reason }] };
+      const { now } = state;
+      if (now.status !== "reading" && now.status !== "finishing")
+        return { state: broken, effects: [{ type: "report", reason: event.reason }] };
+      const out = fail(broken, event.reason);
+      if (now.status === "reading" || now.drill === null || now.waiting.for === "save") return out;
+      const record: AnalysisRecord = { ...now.solve.base, outcome: "failed", reason: event.reason };
+      return { ...out, effects: [...out.effects, { type: "save", record, clip: null, drill: now.drill }] };
     }
     case "arm":
-      return arm(state, event.scramble);
+      return arm(state, event.scramble, event.drill);
     case "cancel":
       if (state.now.status !== "reading") return stay;
       if (state.now.tally.firstAt === null) return { state: { ...state, now: { status: "idle" } }, effects: [] };
@@ -258,7 +266,8 @@ export function step(state: SessionState, event: SessionEvent): Out {
       const { ending } = event;
       if (!now) return stay;
       const kept: SessionState = { ...state, now: { ...now, waiting: { for: "search", ending } } };
-      if (ending === "solved" || (ending === "unsure" && now.tally.seen === 0)) return { state: kept, effects: [] };
+      if (now.drill || ending === "solved" || (ending === "unsure" && now.tally.seen === 0))
+        return { state: kept, effects: [] };
       const { id, penalty: was } = now.solve.base;
       return { state: kept, effects: [{ type: "penalise", fault: { id, was, ending } }] };
     }
@@ -270,7 +279,7 @@ export function step(state: SessionState, event: SessionEvent): Out {
       const { record, failure } = now.waiting;
       return failure === null
         ? { state: { ...state, now: { status: "done", record } }, effects: [] }
-        : fail(state, failure);
+        : fail(state, failure, now.drill === null);
     }
     case "unsaved":
       if (!finishing(state, "save", event.id)) return stay;
@@ -281,11 +290,11 @@ export function step(state: SessionState, event: SessionEvent): Out {
 export interface SessionPorts<F> {
   read: (frame: F, at: number) => void;
   finishReading: () => void;
-  startSearch: (scramble: string) => void;
+  startSearch: (scramble: string, drill: Drill | null) => void;
   push: (readings: Reading[]) => void;
   finishSearch: (start: number, stop: number) => void;
   penalise: (fault: Fault) => void;
-  save: (record: AnalysisRecord, clip: PackedClip | null) => Promise<void>;
+  save: (record: AnalysisRecord, clip: PackedClip | null, drill: Drill | null) => Promise<void>;
   wait: (ms: number, then: () => void) => void;
   report: (reason: string) => void;
   changed?: (state: SessionState) => void;
@@ -309,7 +318,7 @@ export function createSession<F>(ports: SessionPorts<F>) {
           ports.push(carried!.readings!);
           break;
         case "start search":
-          ports.startSearch(effect.scramble);
+          ports.startSearch(effect.scramble, effect.drill);
           break;
         case "finish reading":
           ports.finishReading();
@@ -325,7 +334,7 @@ export function createSession<F>(ports: SessionPorts<F>) {
           break;
         case "save": {
           const { id } = effect.record;
-          ports.save(effect.record, effect.clip).then(
+          ports.save(effect.record, effect.clip, effect.drill).then(
             () => run({ type: "saved", id }),
             (error: unknown) => run({ type: "unsaved", id, reason: reason(error) }),
           );
@@ -345,7 +354,7 @@ export function createSession<F>(ports: SessionPorts<F>) {
     },
     ready: () => void run({ type: "ready" }),
     broken: (why: string) => void run({ type: "broken", reason: why }),
-    arm: (scramble: string | null) => void run({ type: "arm", scramble }),
+    arm: (scramble: string | null, drill: Drill | null = null) => void run({ type: "arm", scramble, drill }),
     cancel: () => void run({ type: "cancel" }),
     stop: (solve: StoppedSolve) => void run({ type: "stop", solve }),
     frame: (frame: F, at: number, arrivedAt: number) => run({ type: "frame", at, arrivedAt }, { frame, at }),

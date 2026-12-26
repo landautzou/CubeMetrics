@@ -420,6 +420,21 @@ describe("analysis session", () => {
     expect(ports.report).toHaveBeenCalledExactlyOnceWith("out of memory");
   });
 
+  it("still answers for a stopped try of the trainer when the reader breaks before it is read", () => {
+    const made = harness({ found: FOUND });
+    const { session, ports } = made;
+    const drill = { key: "PLL T", step: "pll", colour: "U" } as const;
+    session.ready();
+    session.arm(SCRAMBLE, drill);
+    film(made, { id: 7 });
+    session.broken("out of memory");
+    expect(ports.save).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ id: 7, outcome: "failed", reason: "out of memory" }),
+      null,
+      drill,
+    );
+  });
+
   it("says at the arm that the last solve is still being analysed, and finishes that one", async () => {
     const readings = solveReadings(SOLUTION);
     const { session, ports, show, stop, waits } = harness();

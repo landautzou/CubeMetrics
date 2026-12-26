@@ -446,6 +446,23 @@ To see whether it makes turns up, old and new code read 41 recordings again with
 
 Tried and left out: showing the search each slow frame twice, or letting it add turns between frames everywhere, fixed one solve and lost others. Keeping only guesses up to 25 behind was twice as fast but lost solve 74 again.
 
+### Reading one step at a time (measured, 2026-12-26)
+
+A try in the trainer starts from a known state and ends when one step is done, so the cube is usually not solved at the end. To see whether the search still finds the turns, 20 recorded solves of 20 to 25 December were cut into their steps. Each piece starts 0.4 s before its first turn, with the last three readings before that repeated for half a second, and runs to 0.5 s after the step or to the next turn. A cross, a last pair and an OLL are searched forward only. A PLL is read like a solve, because it ends solved.
+
+Each piece is compared with the same stretch of the whole solve's own reading. This tests the cutting, not the reader, which was trained on some of these solves.
+
+| Step      | Pieces | Read at 60 fps | Turning time within 0.02 s | Largest error | Read at 30 fps | Within 0.02 s | Largest error |
+| --------- | ------ | -------------- | -------------------------- | ------------- | -------------- | ------------- | ------------- |
+| Cross     | 20     | 17             | 15                         | 0.14 s        | 16             | 11            | 0.21 s        |
+| Last pair | 19     | 19             | 19                         | 0.02 s        | 18             | 16            | 0.05 s        |
+| OLL       | 19     | 19             | 18                         | 0.10 s        | 18             | 10            | 0.21 s        |
+| PLL       | 18     | 18             | 14                         | 0.11 s        | 18             | 12            | 0.27 s        |
+
+- **A step can be done, broken and done again.** In 7 crosses and 2 OLLs the step was first done 0.8 to 5.1 s before the solve moved on. The time of a try ends at that first moment, because the search stops the step where it is first reached.
+- **Tries stopped too early are not called done.** In 43 pieces the readings were frozen 0.12 s before the last turn's time. In 5 of them the step had already been done once, so those count. Of the other 38, 2 last pairs counted as done, with an end 0.08 and 0.16 s early.
+- **A search that must end on the step** was tried and dropped. It found nothing the forward search missed, and it called tries done that were stopped a turn early.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.

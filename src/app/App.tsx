@@ -26,7 +26,7 @@ import { SolvePopup } from "../viz/SolvePopup";
 import { OptionDialog } from "../viz/OptionDialog";
 import { CameraPanel } from "../viz/CameraPanel";
 import { Notices } from "../viz/Notices";
-import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
+import { formatAverage, formatDiff, formatSingle, formatSolve, type TimeFormat } from "../stats/format";
 import type { Platform } from "../platform/browser";
 import { loadSettings, saveSettings } from "./savedData";
 import { useOwnLook, usePaint, useScene } from "./useLook";
@@ -50,16 +50,21 @@ import { useCapture } from "./useCapture";
 import { cameraView } from "./cameraView";
 import { useAnalysis, type FrameWatcher } from "./useAnalysis";
 import { useHandsFree } from "./useHandsFree";
+import { useTraining } from "./useTraining";
 import { penaltyFor } from "./endingPenalty";
 import { startedRight } from "../analysis/scrambleMatch";
 import { withScramble, withScrambleMark } from "./solveScramble";
-import { ScrambleNote } from "../viz/ScrambleNote";
+import { ScrambleNote, renamed } from "../viz/ScrambleNote";
+import { TrainList, TrainPanel } from "../viz/Trainer";
+import { turnedOver } from "../training/cases";
+import { meanMs } from "../training/attempt";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
 import { CameraGuide } from "../viz/CameraGuide";
 import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
 
 const neverChanges = () => () => {};
+const TRAINING_HOLD = "Yellow on top, green in front";
 const TEACH_HANDS =
   "Hands-free timer: show it where your wrists rest first. Open ☰, then Camera, then Hands-free setup.";
 
@@ -182,9 +187,13 @@ function Timer({
   const [search, setSearch] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>(null);
 
-  const scrambleRef = useRef(scramble);
+  const training = useTraining({ deps, store, notify });
+  const toRead = training.open
+    ? { scramble: training.forCamera?.scramble ?? null, drill: training.forCamera?.drill ?? null }
+    : { scramble, drill: null };
+  const toReadRef = useRef(toRead);
   useLayoutEffect(() => {
-    scrambleRef.current = scramble;
+    toReadRef.current = toRead;
   });
 
   useEffect(() => saveSettings(deps.storage, settings), [settings, deps]);
@@ -271,7 +280,7 @@ function Timer({
     },
     watcherRef,
     setupOpen: dialog?.type === "analysis" || dialog?.type === "guide",
-    scramble,
+    scramble: toRead.scramble,
     checkScramble: settings.scrCheck,
     notify,
     onFault: (fault) => {
@@ -281,6 +290,7 @@ function Timer({
       if (penalty !== solve.penalty) changeSolve(solve.id, (s) => ({ ...s, penalty }));
       if (text) notify(text);
     },
+    onDrilled: training.onRead,
     onAnalysed: (record) => {
       const solve = findSolve(record.id);
       const right = startedRight(record);
@@ -291,15 +301,18 @@ function Timer({
   });
   const { finishFootage } = video;
   const { stop: stopAnalysis, startedFrom } = analysis;
+  const { open: isTraining, finish: finishTry } = training;
   const onFinish = useCallback(
     (ms: number, penalty: Penalty, inspectionMs: number | null, stoppedAt: number) => {
       const finishedAt = deps.today().getTime();
+      if (isTraining)
+        return finishTry(ms, (id) => stopAnalysis({ id, ms, penalty: "OK" }, { finishedAt, inspectionMs, stoppedAt }));
       const { made, wrong } = startedFrom();
       const solve = addSolve(
         {
           ms,
           penalty,
-          scramble: made ?? scrambleRef.current ?? "",
+          scramble: made ?? toReadRef.current.scramble ?? "",
           date: Math.floor(finishedAt / 1000),
           ...(wrong ? { wrongScramble: true as const } : {}),
         },
@@ -309,7 +322,7 @@ function Timer({
       stopAnalysis(solve, { finishedAt, inspectionMs, stoppedAt });
       newScramble();
     },
-    [addSolve, finishFootage, stopAnalysis, startedFrom, newScramble, deps],
+    [addSolve, finishFootage, stopAnalysis, startedFrom, newScramble, deps, isTraining, finishTry],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
   const hands = useHandsFree({
@@ -353,14 +366,15 @@ function Timer({
   const { startFootage, cancelFootage, discardFootage } = video;
   const leftIdle = timer.phase !== "idle";
   useEffect(() => {
-    if (leftIdle) startFootage();
+    if (leftIdle && !isTraining) startFootage();
     else cancelFootage();
-  }, [leftIdle, startFootage, cancelFootage]);
+  }, [leftIdle, isTraining, startFootage, cancelFootage]);
   const { arm: armAnalysis, started: startedAnalysis, cancel: cancelAnalysis } = analysis;
   useEffect(() => {
-    if (leftIdle) armAnalysis(scrambleRef.current);
-    else cancelAnalysis();
-  }, [leftIdle, armAnalysis, cancelAnalysis]);
+    const { scramble: from, drill } = toReadRef.current;
+    if (!leftIdle) cancelAnalysis();
+    else if (from !== null || !isTraining) armAnalysis(from, drill);
+  }, [leftIdle, isTraining, armAnalysis, cancelAnalysis]);
   const solving = timer.phase === "solving";
   useEffect(() => {
     if (!solving) return;
@@ -428,6 +442,8 @@ function Timer({
     store,
     solves,
     settings,
+    marks: training.marks,
+    onMarks: training.addMarks,
     addAll: addSolves,
     onSettings: setSettings,
     onAdding: () => setDialog(null),
@@ -462,9 +478,17 @@ function Timer({
 
   const last = stats.rows.at(-1);
   const previous = stats.rows.at(-2);
-  const display = shown.text ?? (solves.length ? formatSolve(solves.at(-1)!, format) : format.milli ? "0.000" : "0.00");
+  const zero = format.milli ? "0.000" : "0.00";
+  const lastTry = training.panel.last;
+  const lastTime = training.open
+    ? lastTry && formatSingle(lastTry.ms, format)
+    : solves.length > 0
+      ? formatSolve(solves.at(-1)!, format)
+      : null;
+  const display = shown.text ?? lastTime ?? zero;
   const diff =
     shown.text === null &&
+    !training.open &&
     settings.showDiff !== "n" &&
     last &&
     previous &&
@@ -474,10 +498,25 @@ function Timer({
       : null;
   const landed = timer.phase === "solving" && timer.pausedAt !== undefined;
   const cleared = settings.clearScreen && (timer.phase === "holding" || (solving && !landed));
-  const shownScramble = landed ? (nextUp ?? scramble) : scramble;
-  const facelets = useMemo(() => netFacelets(shownScramble), [shownScramble]);
+  const ownScramble = landed ? (nextUp ?? scramble) : scramble;
+  const shownScramble = !training.open
+    ? ownScramble
+    : training.waiting
+      ? (training.task?.scramble ?? null)
+      : "Pick a case to train";
+  const facelets = useMemo(() => (isTraining ? null : netFacelets(shownScramble)), [isTraining, shownScramble]);
 
+  const openTrainer = () => {
+    if (!claimTimer()) return;
+    training.start();
+  };
   const menuGroups: MenuGroup[] = [
+    {
+      id: "practice",
+      name: "Practice",
+      icon: "practice",
+      items: [{ icon: "train", name: "Train", onPick: openTrainer }],
+    },
     {
       id: "camera",
       name: "Camera",
@@ -523,7 +562,9 @@ function Timer({
   const vars = {
     "--timer-size": String(settings.timerSize),
   } as CSSProperties;
-  const scrambleNote = solving ? null : analysis.scrambleNote;
+  const heardNote = solving ? null : analysis.scrambleNote;
+  const scrambleNote = heardNote && (training.open ? renamed(heardNote, turnedOver) : heardNote);
+  const trainingMean = meanMs(training.attempts);
   const hide: CSSProperties | undefined = cleared ? { visibility: "hidden", opacity: 0 } : undefined;
 
   return (
@@ -531,6 +572,7 @@ function Timer({
       className={cleared ? "cm cm-cleared" : "cm"}
       style={vars}
       data-testid="app"
+      data-training={training.open || undefined}
       data-glass={look.glass || undefined}
       onClick={() => setMenu(false)}
     >
@@ -542,6 +584,14 @@ function Timer({
         style={hide}
         menuOpen={menu}
         onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))}
+        {...(training.open && {
+          hint: TRAINING_HOLD,
+          action: (
+            <button type="button" className="cm-back" onClick={() => claimTimer() && training.stop()}>
+              Back to the timer
+            </button>
+          ),
+        })}
       />
       {scrambleNote && <ScrambleNote note={scrambleNote} />}
       {menu && (
@@ -553,27 +603,40 @@ function Timer({
           onSettings={() => setDialog({ type: "option" })}
         />
       )}
-      <aside className="cm-stats cm-board" aria-label="Statistics" style={hide}>
-        {settings.statSum && <StatsPanel stats={stats} format={format} onOpen={openStats} />}
-        <div className="cm-summary">
-          <div>
-            solve: {solves.filter((s) => s.penalty !== "DNF").length}/{solves.length}
+      {training.open && <TrainList {...training.list} style={hide} />}
+      {!training.open && (
+        <aside className="cm-stats cm-board" aria-label="Statistics" style={hide}>
+          {settings.statSum && <StatsPanel stats={stats} format={format} onOpen={openStats} />}
+          <div className="cm-summary">
+            <div>
+              solve: {solves.filter((s) => s.penalty !== "DNF").length}/{solves.length}
+            </div>
+            <div>mean: {formatAverage(stats.mean, format)}</div>
           </div>
-          <div>mean: {formatAverage(stats.mean, format)}</div>
-        </div>
-        <SolveList
-          solves={solves}
-          rows={stats.rows}
-          order={order}
-          pbs={pbs}
-          format={format}
-          search={search}
-          sort={sort}
-          onSearch={setSearch}
-          onSort={toggleSort}
-          onOpen={openSolve}
+          <SolveList
+            solves={solves}
+            rows={stats.rows}
+            order={order}
+            pbs={pbs}
+            format={format}
+            search={search}
+            sort={sort}
+            onSearch={setSearch}
+            onSort={toggleSort}
+            onOpen={openSolve}
+          />
+        </aside>
+      )}
+      {training.open && (
+        <TrainPanel
+          {...training.panel}
+          task={training.task}
+          times={training.list.times}
+          marks={training.marks}
+          onMark={training.list.onMark}
+          style={hide}
         />
-      </aside>
+      )}
       <input
         ref={upload}
         type="file"
@@ -607,7 +670,7 @@ function Timer({
             : { text: `(${formatDiff(diff, format)})`, sign: Math.sign(diff), mode: settings.showDiff }
         }
         averages={
-          settings.showAvg
+          settings.showAvg && !training.open
             ? (["ao5", "ao12"] as const)
                 .filter((k) => stats.current[k] !== null)
                 .map((k) => ({ kind: k, time: formatAverage(stats.current[k], format) }))
@@ -616,9 +679,14 @@ function Timer({
         inspectionIcon={settings.useIns !== "n" && settings.showIns}
         onAverage={(kind) => openStats(kind, "current")}
         averagesStyle={hide}
-        roomBelow={cameraPanel !== null || latest !== null}
+        roomBelow={training.open || cameraPanel !== null || latest !== null}
       >
-        {latest && (timer.phase === "idle" || cleared) && (
+        {training.open && trainingMean !== null && (
+          <p className="cm-train-mean" style={hide}>
+            This training: {formatAverage(trainingMean, format)} mean
+          </p>
+        )}
+        {!training.open && latest && (timer.phase === "idle" || cleared) && (
           <Splits
             record={latest}
             algorithms={analysis.algorithms}
@@ -626,7 +694,8 @@ function Timer({
             onOpen={(step) => openSolve(solves.length - 1, step)}
           />
         )}
-        {solves.length === 0 &&
+        {!training.open &&
+          solves.length === 0 &&
           timer.phase === "idle" &&
           deps.analysis?.problem === null &&
           !analysis.setup.learned && (
@@ -642,7 +711,7 @@ function Timer({
             </button>
           )}
       </TimeDisplay>
-      <div className="cm-net cm-board" style={hide}>
+      <div className="cm-net cm-board" style={hide} hidden={!cameraPanel && !facelets}>
         {cameraPanel && (
           <CameraPanel
             video={camera.source}

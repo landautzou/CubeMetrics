@@ -1,5 +1,6 @@
 import { settingsFrom, type Settings } from "../settings/settings";
 import { isSolve, ownIds } from "../storage/localSolves";
+import { marksFrom, type Marks } from "../training/progress";
 import { parseAnalysis, type AnalysisRecord, type SavedSolve, type StoredSolve } from "../storage/solveStore";
 
 const VERSION = 1;
@@ -11,6 +12,7 @@ export interface BackupSolve {
 
 export interface Backup {
   settings: Settings | null;
+  marks: Marks;
   solves: BackupSolve[];
   unreadable: number;
 }
@@ -22,11 +24,17 @@ function withoutVideo({ video: _video, ...solve }: SavedSolve): SavedSolve {
   return solve;
 }
 
-export function writeBackup(backup: { savedAt: Date; settings: Settings; solves: readonly StoredSolve[] }): string {
+export function writeBackup(backup: {
+  savedAt: Date;
+  settings: Settings;
+  marks: Marks;
+  solves: readonly StoredSolve[];
+}): string {
   return JSON.stringify({
     cubemetrics: VERSION,
     savedAt: backup.savedAt.toISOString(),
     settings: backup.settings,
+    marks: backup.marks,
     solves: backup.solves.map(({ solve, analysis }) => ({ solve: withoutVideo(solve), analysis })),
   });
 }
@@ -51,6 +59,7 @@ export function readBackup(text: string): Backup | "newer" | null {
   const ids = ownIds(readable.map(({ solve }) => solve.id));
   return {
     settings: isFields(file.settings) ? settingsFrom(file.settings) : null,
+    marks: marksFrom(file.marks),
     solves: readable.map(({ solve: { imported, ...solve }, analysis }, i) => ({
       solve: withoutVideo({ ...solve, id: ids[i]!, ...(imported === true ? { imported } : {}) }),
       analysis: analysis && { ...analysis, id: ids[i]! },

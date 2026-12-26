@@ -10,7 +10,7 @@ let analysis: ReturnType<typeof startAnalysis> | null = null;
 
 scope.onmessage = ({ data }) => {
   try {
-    if (data.type === "start") analysis = startAnalysis(data.scramble, data.kit);
+    if (data.type === "start") analysis = startAnalysis(data.scramble, data.kit, data.drill);
     else if (!analysis) throw new Error("The turn search got readings before a scramble.");
     else if (data.type === "readings") {
       for (const reading of data.readings) analysis.push(reading);

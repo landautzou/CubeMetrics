@@ -4,7 +4,7 @@
 
 The decisions come from the owner's interview on 2026-12-25. The drafts are on the "CubeMetrics menu and digits draft" canvas.
 
-Steps 1 to 4 are built. Step 5 is next. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
+Steps 1 to 5 are built. Step 6 is next. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
 
 ## Steps
 
@@ -14,8 +14,8 @@ Steps 1 to 4 are built. Step 5 is next. Before you build a step, add its task li
 | 2    | Full backup, offline use and install     | Built in PR 43                                                                 |
 | 3    | Appearance tab                           | Built in PR 44                                                                 |
 | 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
-| 5    | Trainer                                  | Needs a clickable draft first                                                  |
-| 6    | Recap                                    | Needs step 5 and a clickable draft                                             |
+| 5    | Trainer                                  | Built in PR 49                                                                 |
+| 6    | Recap                                    | Needs a clickable draft                                                        |
 | 7    | Phone camera by QR code                  | Needs a video quality test, a clickable draft and the owner's Supabase project |
 | 8    | Accounts and sync                        | Needs the owner's Supabase project                                             |
 | 9    | "How does this work"                     | Needs steps 5 to 8, so that it shows the final screens                         |
@@ -35,24 +35,19 @@ The owner dropped WCA linking and Bluetooth cubes. Other languages are not plann
 - Nothing new uses the graphics card while the reader is reading the cube.
 - Credits lists every borrowed font, icon set, model, library and algorithm list.
 
-## Still to try on steps 1 to 4
+## Still to try on steps 1 to 5
 
 The tests do not cover these. The owner tries them at the desk.
 
 - [ ] Use Glass with the real camera on, and check that solves are still read.
 - [ ] Analyse a solve with the internet off, after two visits with the camera on.
 - [ ] Install the app from ☰ → Help → Install app.
-- [ ] Pick another camera in ☰ → Camera → Set up camera, then pull its cable out.
+- [x] Pick another camera in ☰ → Camera → Set up camera, then pull its cable out.
 - [ ] Use an Android phone as the camera, both ways. The owner has no Android phone, so this needs a tester.
+- [ ] Train a PLL, an OLL, a last pair and a cross with the camera on, scrambled with yellow on top and green in front. After each try the page shows the turns the camera saw.
+- [ ] Train with the hands-free timer.
 
 ## Next steps
-
-### Step 5: trainer
-
-- It trains OLL cases, PLL cases, the last F2L pair and crosses that take 8 turns or fewer.
-- It offers the cases the user is slowest at.
-- The user marks a case as "learning" or "known".
-- The moves come from the J Perm and SpeedCubeDB lists, with credit. Their text and pictures are not copied.
 
 ### Step 6: recap
 
@@ -93,7 +88,7 @@ Build a timer layout for small screens.
 
 Put letters on the cube net, and add cues that do not depend on red and green.
 
-## What steps 1 to 4 built
+## What steps 1 to 5 built
 
 ### Step 1: menu, digits, licence and Credits
 
@@ -124,3 +119,12 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 - `src/app/useCapture.ts` opens the chosen camera. If it is missing or unplugged, it opens the default one, and a notice says so.
 - `src/viz/PhoneSteps.tsx` has the steps for Android. They come from Microsoft's and Google's help pages, and nobody has tried them.
 - For iPhone it says "Not yet". The Mac steps, for Continuity Camera, are still to be written.
+
+### Step 5: trainer
+
+- The design and the owner's decisions are in [the trainer note](../specs/2026-12-26-trainer-design.md).
+- `src/training/` holds the cases, the scramble for each case, the times in solves and the marks. `tools/algorithms/trainer-list.mjs` writes its `algorithms.ts` from the J Perm list: names and moves only.
+- `src/app/useTraining.ts` deals out the cases and keeps the tries. `src/viz/Trainer.tsx` draws the list and the panel.
+- `src/tracking/drill.ts` says which step ends a try. The session, the reader and the search are those of the solves.
+- The list, the picked cases and the marks are in local storage, `cubemetrics.training`. The marks are also in the full backup.
+- Step 6 can open a drill by picking its case in `useTraining`.
