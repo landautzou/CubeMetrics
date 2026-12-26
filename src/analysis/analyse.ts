@@ -87,8 +87,10 @@ export function startAnalysis(scramble: string, kit: AnalysisKit) {
         algorithms: kit.algorithms,
       });
       const { hold, moves: made } = fromStart(named, Math.max(start, seenFrom));
-      const moves = made.filter((m) => m.at <= until).map(({ move, at }) => ({ move, at: Math.round(at - start) }));
-      if (!moves.some((m) => !isRotation(m.move))) return failed(NO_TURN);
+      const inTime = made.filter((m) => m.at <= until);
+      const lastTurn = inTime.map((m) => isRotation(m.move)).lastIndexOf(false);
+      if (lastTurn < 0) return failed(NO_TURN);
+      const moves = inTime.slice(0, lastTurn + 1).map(({ move, at }) => ({ move, at: Math.round(at - start) }));
       const from = found.start ?? scramble;
       const counted = ending === "+2" ? withLastTurn(from, hold, moves) : moves;
       const opened = Math.max(0, Math.round(seenFrom - start));
