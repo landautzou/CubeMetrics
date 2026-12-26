@@ -52,7 +52,7 @@ Why it used to lose track after 4 or 5 wrong moves:
 - After the cube was turned about or covered, it could come back to a position on the scramble but not to a wrong one.
 - Its memory was full after some hundreds of wrong turns, and then nothing new was added.
 
-Now it searches round every likely wrong position, further while the cube is covered, and can come back to the last wrong position it was sure of. Memory stays fixed: at 12,000 positions it drops the least likely and keeps 8,000.
+Now it searches round every likely wrong position, further while the cube is covered, and can come back to the last wrong position it was sure of. Memory stays fixed: at 12,000 positions it drops the least likely and keeps 8,000. A scramble of more than about 25 moves starts with more positions than usual (14,222 for one of 51 moves), so there it keeps 4,000 on top of those it started with. Until 2026-12-25 the limit was the same for every scramble, and the check stopped with an error on long ones.
 
 It says it lost track after 3 s of clearly seeing a cube that fits nothing it knows. Time when hands or blur make the stickers hard to read does not count. Until 2026-12-24 it did, so reading the fix off the screen with the cube tilted away was enough to lose it. The note then says to solve the cube and scramble again, which starts the check over.
 

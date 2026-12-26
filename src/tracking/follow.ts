@@ -39,8 +39,9 @@ const OPPOSITE: Record<Face, Face> = { U: "D", D: "U", R: "L", L: "R", F: "B", B
 const SUFFIX = { 1: "", 2: "2", 3: "'" } as const;
 const TURN_COST = SETTINGS.turnCost;
 const LOST_COST = 30;
-const MOST_NODES = 12_000;
 const KEEP_NODES = 8_000;
+const KEEP_FOUND = 4_000;
+const ROOM_TO_GROW = 4_000;
 const KEEP_WITHIN = 40;
 const LOOK_AHEAD = 4;
 const WIDEN_WITHIN = 18;
@@ -220,6 +221,7 @@ function buildGraph(start: string, scramble: readonly Turn[]) {
   });
   main.forEach(widen);
   const built = nodes.length;
+  const keep = Math.max(KEEP_NODES, built + KEEP_FOUND);
 
   const forget = (scores: Float64Array, pinned: Node | null): Int32Array => {
     const worth = (n: number) => (nodes[n] === pinned ? Infinity : scores[n]!);
@@ -227,7 +229,7 @@ function buildGraph(start: string, scramble: readonly Turn[]) {
       .map((_, n) => n)
       .slice(built)
       .sort((a, b) => worth(b) - worth(a))
-      .slice(0, KEEP_NODES - built);
+      .slice(0, keep - built);
     const order = [...nodes.keys()].slice(0, built).concat(kept);
     const now = new Int32Array(nodes.length).fill(-1);
     order.forEach((was, n) => (now[was] = n));
@@ -241,7 +243,7 @@ function buildGraph(start: string, scramble: readonly Turn[]) {
     });
     return Int32Array.from(order);
   };
-  return { all: () => nodes, widen, forget };
+  return { all: () => nodes, most: keep + ROOM_TO_GROW, widen, forget };
 }
 
 export function followScramble(scramble: string, start = recentre(scrambleToFacelets(""))) {
@@ -249,8 +251,8 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
   const turns = expected.map(turnOf);
   const graph = buildGraph(start, turns);
   const scorer = stateScorer();
-  let scores = new Float64Array(MOST_NODES).fill(-Infinity);
-  let next = new Float64Array(MOST_NODES).fill(-Infinity);
+  let scores = new Float64Array(graph.most).fill(-Infinity);
+  let next = new Float64Array(graph.most).fill(-Infinity);
   scores[0] = 0;
   let best = 0;
   let bestSince = 0;
@@ -290,7 +292,7 @@ export function followScramble(scramble: string, start = recentre(scrambleToFace
       if (chosen.length > most) chosen.pop();
     });
     for (const node of chosen.map((n) => nodes[n]!)) graph.widen(node);
-    if (graph.all().length <= MOST_NODES - WIDEN_ROOM) return;
+    if (graph.all().length <= graph.most - WIDEN_ROOM) return;
     const order = graph.forget(scores, slipped);
     const kept = Float64Array.from(order, (n) => scores[n]!);
     best = order.indexOf(best);

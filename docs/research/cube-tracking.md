@@ -412,6 +412,14 @@ Tried and left out: handing the card more work at a time (`maxNumPendingDispatch
 
 Not tested: a real game, a real webcam under load, and Brave.
 
+### A turn seen in two quick parts (measured, 2026-12-25)
+
+An M turn is two layers turning together. When one of them was seen as two quick quarter turns, the group of turns no longer matched any known algorithm, so a U perm was listed with outer turns instead of M moves. Now, if the turns as seen match nothing, quick parts of one layer (up to 250 ms apart) are joined and tried again. A slow correction stays two moves, and turns that would cancel out are never joined.
+
+On the 32 solves of 23 and 24 December, 51 of 84 last-layer steps now match an algorithm in the known list, up from 49. The list of moves changed in three solves: two U perms and one pair of U turns. Many of the others are the owner's own algorithms, which are not in the list and were named correctly.
+
+Looked at and left alone: `x' x`, a tilt of the cube to peek at a side, appears 26 times in 236 steps. The measured angle does not tell a peek from a real rotation, so both stay listed.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.
