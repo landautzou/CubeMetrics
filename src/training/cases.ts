@@ -54,7 +54,7 @@ export function setupFor({ set, moves }: TrainingCase, random: () => number): st
 
 export const CROSS = "Cross";
 
-const STEP: Record<CaseSet, Drill["step"]> = { PLL: "pll", OLL: "oll", F2L: "pair 4" };
+export const STEP: Record<CaseSet, Drill["step"]> = { PLL: "pll", OLL: "oll", F2L: "pair 4" };
 
 const BOTTOM = "U";
 
