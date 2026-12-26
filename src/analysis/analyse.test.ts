@@ -150,6 +150,29 @@ describe("startAnalysis", () => {
     });
   });
 
+  const trained = (moves: string, until: number) => {
+    const analysis = startAnalysis(SCRAMBLE, KIT, { key: "OLL 27", step: "oll", colour: "D" });
+    for (const reading of solveReadings(SCRAMBLE, moves, until)) analysis.push(reading);
+    const result = analysis.finish(800, analysis.ending(until));
+    if (!result.ok) throw new Error(result.reason);
+    return result.found;
+  };
+
+  it("times one trained step from its first turn to the turn that finishes it, whatever comes after", () => {
+    const { moves, steps, colour } = trained(`${SUNE} U`, 4000);
+    expect(colour).toBe("D");
+    expect(moves.map((m) => m.move).join(" ")).toBe(`${SUNE} U`);
+    expect(steps).toEqual([
+      { name: "oll", start: 0, first: moves[0]!.at, end: moves[6]!.at, case: "OLL 27", whole: null },
+    ]);
+  });
+
+  it("gives a trained step that was stopped a turn early no time", () => {
+    const { moves, steps } = trained("R U R' U R U2", 4000);
+    expect(moves.map((m) => m.move).join(" ")).toBe("R U R' U R U2");
+    expect(steps).toEqual([]);
+  });
+
   it("says the cube was not seen when no reading came", () => {
     expect(analyse([], 0)).toEqual({ ok: false, reason: expect.stringMatching(/cube was not seen/), clip: null });
   });

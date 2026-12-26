@@ -50,8 +50,8 @@ export function TimeDisplay(props: {
     diff === null || diff.sign === 0 || diff.mode === "b"
       ? undefined
       : diff.sign < 0 === (diff.mode === "rg")
-        ? "var(--t4)"
-        : "var(--t5)";
+        ? "var(--t2)"
+        : "var(--t1)";
   return (
     <main className={`cm-timer-area${props.roomBelow ? " cm-room-below" : ""}`}>
       <div className="cm-timer" data-long={props.text.length > LONG_TIME || undefined}>

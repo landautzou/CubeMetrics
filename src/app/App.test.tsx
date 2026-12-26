@@ -1175,7 +1175,10 @@ describe("the trainer", () => {
     await setup({ solveStore });
     fromMenu("Train");
     const rows = await within(list()).findAllByRole("button", { name: /^PLL . look/ });
-    expect(rows.map((row) => row.textContent)).toEqual(["PLL Elook 0.5, turn 2.42.90", "PLL Tlook 0.5, turn 1.21.70"]);
+    expect(rows.map((row) => row.textContent.trim())).toEqual([
+      "PLL E look 0.5, turn 2.4 2.90",
+      "PLL T look 0.5, turn 1.2 1.70",
+    ]);
     expect(rows.every((row) => row.getAttribute("aria-pressed") === "true")).toBe(true);
     expect(list()).toHaveTextContent("2 cases picked");
   });
@@ -2740,6 +2743,7 @@ describe("camera panel", () => {
     expect(panel().closest(".cm-net")).not.toBeNull();
     expect(screen.getByTestId("time")).toBeVisible();
     expect(menuItems()).toEqual([
+      "Practice",
       "Camera",
       "Camera is on Turn off",
       "Set up camera",
@@ -2757,6 +2761,7 @@ describe("camera panel", () => {
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
     expect(menuItems()).toEqual([
+      "Practice",
       "Camera",
       "Camera is off Turn on",
       "Set up camera",
@@ -2873,7 +2878,7 @@ describe("camera panel", () => {
       ),
     ).toBeInTheDocument();
     expect(panel().querySelector("video")).toBeNull();
-    expect(menuItems()[1]).toBe("Camera is on Turn off");
+    expect(menuItems()[2]).toBe("Camera is on Turn off");
   });
 
   it("says there is no camera, pointing at Upload video", async () => {
@@ -2902,7 +2907,7 @@ describe("camera panel", () => {
     expect(video.controls).toBe(false);
     expect(panel()).toHaveTextContent("solve.mp4");
     expect(panel()).not.toHaveTextContent("Webcam");
-    expect(menuItems()[1]).toBe("Camera is off Turn on");
+    expect(menuItems()[2]).toBe("Camera is off Turn on");
     fromMenu("Camera is off Turn on");
     expect(release).toHaveBeenCalledTimes(1);
     expect(deps.openCamera).toHaveBeenCalledTimes(2);

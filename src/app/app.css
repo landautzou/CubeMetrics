@@ -947,7 +947,10 @@ body {
 
 /* ---------- trainer: the case list takes the left column, the case the right one above the camera ---------- */
 .cm[data-training] {
-  grid-template-columns: 20.5rem minmax(0, 1fr) 19.9rem;
+  grid-template-columns: clamp(17rem, 25vw, 20.5rem) minmax(0, 1fr) 19.9rem;
+}
+.cm[data-training] .cm-notices {
+  inset: auto 20.4rem 0.5rem auto;
 }
 .cm-net[hidden] {
   display: none;
@@ -1148,6 +1151,9 @@ body {
   display: grid;
   gap: 0.5rem;
 }
+.cm-train-reveal {
+  grid-template-columns: repeat(auto-fit, minmax(8rem, 1fr));
+}
 .cm-train-reveal:empty {
   display: none;
 }
@@ -1189,10 +1195,10 @@ body {
   margin-left: 0.6rem;
 }
 .cm-faster {
-  color: var(--t4);
+  color: var(--t2);
 }
 .cm-slower {
-  color: var(--t5);
+  color: var(--t1);
 }
 .cm-train-mean {
   margin: 0;

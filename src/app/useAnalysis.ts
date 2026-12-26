@@ -444,8 +444,10 @@ export function useAnalysis(options: {
   }, [disarm, giveBack]);
   const stop = useCallback(
     (solve: Pick<SavedSolve, "id" | "ms" | "penalty">, { finishedAt, inspectionMs, stoppedAt }: StopTiming) => {
-      session.current?.stop({ base: analysisFor(solve, finishedAt, inspectionMs), stoppedAt });
-      return session.current?.state.now.status === "finishing";
+      const base = analysisFor(solve, finishedAt, inspectionMs);
+      session.current?.stop({ base, stoppedAt });
+      const now = session.current?.state.now;
+      return now?.status === "finishing" && now.solve.base === base;
     },
     [],
   );

@@ -80,6 +80,16 @@ async function setup() {
     film: (at: number) => act(() => film({ close } as unknown as VideoFrame, at, at)),
     say: (reader: number, message: FromReader) => act(() => readers[reader]!.say(message)),
     arm: () => act(() => hook.result.current.arm("R U")),
+    stop: (id: number, stoppedAt: number) => {
+      let isRead = false;
+      act(() => {
+        isRead = hook.result.current.stop(
+          { id, ms: 100, penalty: "OK" },
+          { finishedAt: 0, inspectionMs: null, stoppedAt },
+        );
+      });
+      return isRead;
+    },
   };
 }
 
@@ -98,6 +108,16 @@ describe("the reader behind the analysis", () => {
       [100, true],
       [200, undefined],
     ]);
+  });
+
+  it("says of each stopped solve whether it is being read, not whether an earlier one still is", async () => {
+    const { say, film, arm, stop } = await setup();
+    say(0, READY);
+    arm();
+    film(200);
+    expect(stop(1, 300)).toBe(true);
+    arm();
+    expect(stop(2, 500)).toBe(false);
   });
 
   it("reads about 15 frames a second between solves, and closes the others", async () => {

@@ -66,8 +66,13 @@ export function useTraining(options: {
   const upcoming = useRef<Promise<Task> | null>(null);
   const request = useRef(0);
   const attemptId = useRef(0);
+  const newest = useRef(training);
   useEffect(() => saveTraining(deps.storage, training), [deps, training]);
 
+  const put = useCallback((next: Training) => {
+    newest.current = next;
+    setTraining(next);
+  }, []);
   const give = useCallback((next: Task | null) => {
     current.current = next;
     setTask(next);
@@ -108,9 +113,10 @@ export function useTraining(options: {
   );
 
   const change = (patch: Partial<Plan>) => {
-    const next = { ...training, ...patch };
-    setTraining(next);
-    const samePlan = keysOf(next).join() === keysOf(training).join() && next.crossLength === training.crossLength;
+    const was = newest.current;
+    const next = { ...was, ...patch };
+    put(next);
+    const samePlan = keysOf(next).join() === keysOf(was).join() && next.crossLength === was.crossLength;
     if (samePlan) return;
     upcoming.current = null;
     const now = current.current;
@@ -121,22 +127,26 @@ export function useTraining(options: {
 
   const start = () => {
     setOpen(true);
+    const opened = request.current;
+    const begin = () => {
+      if (request.current === opened) advance(newest.current);
+    };
     store.analyses().then(
       (history) => {
         const known = caseTimes(history);
         const slowest = slowestCases(known).map(({ key }) => key);
-        const next: Training = {
-          ...training,
-          list: training.list === "slowest" && slowest.length === 0 ? "PLL" : training.list,
-          picked: training.picked.length > 0 ? training.picked : slowest.slice(0, FIRST_PICKS),
-        };
+        const now = newest.current;
         setTimes(known);
-        setTraining(next);
-        advance(next);
+        put({
+          ...now,
+          list: now.list === "slowest" && slowest.length === 0 ? "PLL" : now.list,
+          picked: now.picked.length > 0 ? now.picked : slowest.slice(0, FIRST_PICKS),
+        });
+        begin();
       },
       () => {
         notify("Your times in solves could not be read, so they are not shown.");
-        advance(training);
+        begin();
       },
     );
   };
@@ -153,9 +163,9 @@ export function useTraining(options: {
       const id = ++attemptId.current;
       const seen: Attempt["seen"] = { kind: read(id) ? "reading" : "none" };
       setAttempts((all) => [...all, { id, key: done.key, ms, moves: done.moves, seen }]);
-      advance(training);
+      advance(newest.current);
     },
-    [advance, training],
+    [advance],
   );
   const onRead = useCallback(
     (record: AnalysisRecord) =>
@@ -186,7 +196,7 @@ export function useTraining(options: {
       onPick: (picked: readonly CaseKey[]) => change({ picked }),
       onCrossLength: (crossLength: Training["crossLength"]) => change({ crossLength }),
       onMark: (keys: readonly CaseKey[], mark: Mark) =>
-        setTraining((t) => ({ ...t, marks: withMark(t.marks, keys, mark) })),
+        put({ ...newest.current, marks: withMark(newest.current.marks, keys, mark) }),
     },
     panel: {
       last,
@@ -196,6 +206,6 @@ export function useTraining(options: {
       onAgain: () => last && wait(taskFor(deps, last.key, training.crossLength), training),
     },
     marks: training.marks,
-    addMarks: (more: Training["marks"]) => setTraining((t) => ({ ...t, marks: { ...more, ...t.marks } })),
+    addMarks: (more: Training["marks"]) => put({ ...newest.current, marks: { ...more, ...newest.current.marks } }),
   };
 }

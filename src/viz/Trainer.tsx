@@ -58,12 +58,11 @@ function CaseRow(props: {
       <span className="cm-train-tick" aria-hidden="true" />
       <CasePicture of={one} />
       <span className="cm-train-name">
-        <b>{one.key}</b>
+        <b>{one.key}</b>{" "}
         <span>{time ? `look ${tenths(time.look)}, turn ${tenths(time.turn)}` : "not in your solves yet"}</span>
-      </span>
+      </span>{" "}
       <span className="cm-train-side">
-        {time && <span>{seconds(time.look + time.turn)}</span>}
-        {mark && <span className="cm-train-mark">{mark}</span>}
+        {time && <span>{seconds(time.look + time.turn)}</span>} {mark && <span className="cm-train-mark">{mark}</span>}
       </span>
     </button>
   );
@@ -90,7 +89,7 @@ export function TrainList(props: {
       <div className="cm-train-lists">
         {LIST_NAMES.map(([name, label]) => (
           <button key={name} type="button" aria-pressed={list === name} onClick={() => props.onList(name)}>
-            <span>{label}</span>
+            <span>{label}</span>{" "}
             {name !== "slowest" && name !== "cross" && <span>{CASES.filter(({ set }) => set === name).length}</span>}
           </button>
         ))}

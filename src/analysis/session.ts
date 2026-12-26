@@ -216,8 +216,13 @@ export function step(state: SessionState, event: SessionEvent): Out {
     case "broken": {
       if (state.reader.kind === "broken") return stay;
       const broken = { ...state, reader: { kind: "broken", reason: event.reason } as const };
-      if (state.now.status === "reading" || state.now.status === "finishing") return fail(broken, event.reason);
-      return { state: broken, effects: [{ type: "report", reason: event.reason }] };
+      const { now } = state;
+      if (now.status !== "reading" && now.status !== "finishing")
+        return { state: broken, effects: [{ type: "report", reason: event.reason }] };
+      const out = fail(broken, event.reason);
+      if (now.status === "reading" || now.drill === null || now.waiting.for === "save") return out;
+      const record: AnalysisRecord = { ...now.solve.base, outcome: "failed", reason: event.reason };
+      return { ...out, effects: [...out.effects, { type: "save", record, clip: null, drill: now.drill }] };
     }
     case "arm":
       return arm(state, event.scramble, event.drill);
