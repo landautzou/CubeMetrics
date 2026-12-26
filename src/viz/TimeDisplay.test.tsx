@@ -19,7 +19,7 @@ describe("TimeText", () => {
     expect(part(show("12.34+"), "cm-adp")).toBe("34");
   });
 
-  it("sets DNF apart, as the lcd digits have no letters", () => {
+  it("sets DNF apart, as the digit font has no letters", () => {
     expect(part(show("DNF"), "cm-dnf")).toBe("DNF");
     expect(part(show("DNF(12.34)"), "cm-dnf")).toBe("DNF");
     expect(part(show("ao5: DNF"), "cm-dnf")).toBe("DNF");

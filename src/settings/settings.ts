@@ -154,7 +154,7 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
         kind: "check",
         key: "handsFree",
         label: "Hands-free timer",
-        help: "The camera starts and stops the timer. Show it once where your wrists rest: ☰ → Hands-free setup. Then put the scrambled cube down and rest both wrists for half a second. The green bars mean ready. Lift both hands to start; put the cube down and rest them again to stop. Escape undoes ready. The spacebar always works.",
+        help: "The camera starts and stops the timer. Show it once where your wrists rest: ☰ → Camera → Hands-free setup. Then put the scrambled cube down and rest both wrists for half a second. The green bars mean ready. Lift both hands to start; put the cube down and rest them again to stop. Escape undoes ready. The spacebar always works.",
       },
     ],
   },

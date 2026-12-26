@@ -8,7 +8,7 @@ The app copied cstimer's look: Arial text, LCD timer digits, Impact titles, roun
 
 ## The look
 
-- **Fonts.** The time on the main screen and in the solve window uses cstimer's own "lcd" digits (cstimer's "Digital 1"), sized as cstimer sizes them. That font has only the digits, "." and ":", so "DNF", "+2" and the like on the timer fall back to the text font. All other text uses Schibsted Grotesk. Its file is `src/app/fonts/schibsted-grotesk-latin.woff2`: Latin characters only, weights 400 to 900, 47 KB. It is under the SIL Open Font License, and the licence is next to it in `SchibstedGrotesk-OFL.txt`. The site serves its own copies of both fonts, so it never loads fonts from Google.
+- **Fonts.** The time on the main screen and in the solve window uses digital-clock digits: DSEG7 Classic Bold, narrowed to the size and spacing of cstimer's "Digital 1", which they replaced on 2026-12-25 because that font's licence is unknown. The file is `src/app/fonts/digits.woff2`, under the SIL Open Font License. That font has only the digits, "." and ":", so "DNF", "+2" and the like on the timer fall back to the text font. All other text uses Schibsted Grotesk. Its file is `src/app/fonts/schibsted-grotesk-latin.woff2`: Latin characters only, weights 400 to 900, 47 KB. It is under the SIL Open Font License, and the licence is next to it in `SchibstedGrotesk-OFL.txt`. The site serves its own copies of both fonts, so it never loads fonts from Google.
 - **Why these fonts.** The owner first picked Anybody, a blocky font, then found it too thick. From a second set of cards they chose cstimer's digits for the numbers and Schibsted Grotesk for the text: it is not blocky, and AI-made sites rarely use it.
 - **Colours.** These are fixed in `.cm` in `src/app/app.css`:
 
@@ -31,7 +31,7 @@ The app copied cstimer's look: Arial text, LCD timer digits, Impact titles, roun
 ## What was removed
 
 - The Color tab in Settings: the colour theme, the seven colour pickers, and the PB and timer colours.
-- The timer font choice in Settings → Display, and four of the five LCD font files. "Digital 1" stays as the only timer font.
+- The timer font choice in Settings → Display, and four of the five LCD font files. "Digital 1" stayed as the only timer font until DSEG replaced it.
 - "Monospaced scramble" in Settings → Scramble. The scramble is now in Schibsted Grotesk, like the rest of the page.
 
 Saved settings that still hold these keys load as before. The app ignores keys it no longer knows, so an old theme or colour has no effect, and no migration is needed.

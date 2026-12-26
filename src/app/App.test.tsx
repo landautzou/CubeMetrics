@@ -91,9 +91,27 @@ function showFields(popup: HTMLElement) {
   return popup;
 }
 
-function openSettings() {
+const MENU_GROUPS: Record<string, string[]> = {
+  Camera: [
+    "Camera is on Turn off",
+    "Camera is off Turn on",
+    "Set up camera",
+    "Hands-free setup",
+    "Solve analysis",
+    "Upload video",
+  ],
+  "Your data": ["Import", "Export"],
+  Help: ["Credits"],
+};
+function fromMenu(item: string) {
   fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-  fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+  const group = Object.keys(MENU_GROUPS).find((name) => MENU_GROUPS[name]!.includes(item));
+  const button = group && screen.getByRole("button", { name: group });
+  if (button && button.getAttribute("aria-expanded") === "false") fireEvent.click(button);
+  fireEvent.click(screen.getByRole("button", { name: item }));
+}
+function openSettings() {
+  fromMenu("Settings");
   return screen.getByRole("dialog", { name: "OPTION" });
 }
 function setOption(label: string | RegExp, value: string | boolean) {
@@ -374,18 +392,38 @@ describe("menu", () => {
   it("opens from ☰ and closes on Escape or a click outside", async () => {
     await setup();
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    expect(screen.getByRole("button", { name: "Export" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Upload video" })).toBeInTheDocument();
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
-    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upload video" })).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Menu" }));
     fireEvent.click(screen.getByTestId("time"));
-    expect(screen.queryByRole("button", { name: "Export" })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upload video" })).not.toBeInTheDocument();
+  });
+
+  it("keeps the group used last open the next time, and closes when an item is picked", async () => {
+    await setup();
+    fromMenu("Credits");
+    expect(screen.queryByRole("navigation", { name: "Menu" })).not.toBeInTheDocument();
+    fireEvent.click(within(screen.getByRole("dialog", { name: "Credits" })).getByRole("button", { name: "OK" }));
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
+    expect(screen.getByRole("button", { name: "Credits" })).toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: "Upload video" })).not.toBeInTheDocument();
+  });
+
+  it("offers the hands-free setup while the hands-free timer is off, and turns the timer on from there", async () => {
+    const { store } = await setup();
+    fromMenu("Hands-free setup");
+    const dialog = screen.getByRole("dialog", { name: "Hands-free setup" });
+    expect(dialog).toHaveTextContent("The hands-free timer is off.");
+    fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
+    expect(dialog).not.toHaveTextContent("The hands-free timer is off.");
+    expect(JSON.parse(store.get(SETTINGS_KEY)!)).toMatchObject({ handsFree: true });
   });
 
   it("opens the solve analysis setup, which says why it can't analyse without the browser's camera tools", async () => {
     await setup();
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    fromMenu("Solve analysis");
     const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
     expect(dialog).toHaveTextContent("Solves can't be analysed here");
     fireEvent.click(within(dialog).getByRole("button", { name: "OK" }));
@@ -414,8 +452,7 @@ describe("menu", () => {
       watchFrames: () => () => {},
     };
     await setup({ analysis });
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    fromMenu("Solve analysis");
     const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
     const pick = async (label: string, name: string, content: string) => {
       fireEvent.change(within(dialog).getByLabelText(`Choose ${label}`), {
@@ -443,8 +480,7 @@ describe("menu", () => {
     const { solve, deps } = await setup();
     await screen.findByText("R U R' U'");
     solve(1_000, 12_000);
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fromMenu("Export");
     expect(deps.download).toHaveBeenCalledWith(
       expect.stringMatching(/^cstimer_\d{8}_\d{6}\.txt$/),
       expect.stringContaining('"session1":[[[0,12000]'),
@@ -698,8 +734,7 @@ describe("solve popup", () => {
     fireEvent.change(within(popup).getByLabelText("Comment"), { target: { value: "PLL skip" } });
     expect((await deps.solveStore.load())[1]).toMatchObject({ comment: "PLL skip" });
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fromMenu("Export");
     expect(deps.download).toHaveBeenCalledWith(expect.any(String), expect.stringContaining('"S2","PLL skip"'));
   });
 
@@ -935,8 +970,7 @@ describe("Current Round Statistics", () => {
     fireEvent.click(screen.getByTestId("current-mo3"));
     fireEvent.click(screen.getByRole("button", { name: "Export CSV" }));
     fireEvent.click(screen.getByRole("button", { name: "OK" }));
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: "Export" }));
+    fromMenu("Export");
     expect(vi.mocked(deps.download).mock.calls.map(([name]) => name)).toEqual([
       "csTimerExport_20261217_090507.csv",
       "cstimer_20261217_090507.txt",
@@ -1054,10 +1088,6 @@ const panel = () => screen.getByLabelText("Camera", { selector: "section" });
 const noPanel = () => expect(screen.queryByRole("region", { name: "Camera" })).not.toBeInTheDocument();
 const status = () => within(panel()).getByRole("status");
 const shownVideo = () => panel().querySelector("video")!;
-const fromMenu = (item: string) => {
-  fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-  fireEvent.click(screen.getByRole("button", { name: item }));
-};
 const menuItems = () => {
   fireEvent.click(screen.getByRole("button", { name: "Menu" }));
   const items = within(screen.getByRole("navigation")).getAllByRole("button");
@@ -1554,8 +1584,7 @@ describe("camera panel", () => {
   it("loads all four files by itself, and a file kept on this port wins over the folder's", async () => {
     const { analysis } = fakeAnalysis({ habits: KIT.habits! }, KIT);
     await setup({ analysis });
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    fromMenu("Solve analysis");
     const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
     const row = (label: string) => within(dialog).getByText(label).closest("tr");
     await waitFor(() => expect(row("J Perm list (jperm.json)")).toHaveTextContent("from the setup folder"));
@@ -1572,8 +1601,7 @@ describe("camera panel", () => {
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
     act(() => heard.reader({ type: "ready", adapter: "test" }));
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    fromMenu("Solve analysis");
     const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
     expect(dialog).toHaveTextContent("Hold the cube white on top, green facing you");
     fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
@@ -1614,8 +1642,7 @@ describe("camera panel", () => {
   }
 
   function checkCamera() {
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    fromMenu("Solve analysis");
     const dialog = screen.getByRole("dialog", { name: "Solve analysis" });
     fireEvent.click(within(dialog).getByRole("button", { name: "Check camera" }));
     return dialog;
@@ -1849,9 +1876,9 @@ describe("camera panel", () => {
       await during(200, "away", "still");
       await during(800, "rest", "still");
       expect(cleared()).toBe(true);
-      fireEvent.click(screen.getByLabelText("Menu"));
+      fireEvent.click(screen.getByLabelText("Menu", { selector: "button" }));
       expect(cleared()).toBe(false);
-      fireEvent.click(screen.getByLabelText("Menu"));
+      fireEvent.click(screen.getByLabelText("Menu", { selector: "button" }));
       await during(200, "away", "still");
       fireEvent.click(screen.getByRole("button", { name: "Search solves" }));
       act(() => screen.getByRole("searchbox").focus());
@@ -1982,8 +2009,7 @@ describe("camera panel", () => {
 
     it("learns the wrists from three rests and keeps them, or says what went wrong", async () => {
       const { during, store } = await atTheDesk(HANDS_FREE);
-      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-      fireEvent.click(screen.getByRole("button", { name: "Hands-free setup" }));
+      fromMenu("Hands-free setup");
       const dialog = screen.getByRole("dialog", { name: "Hands-free setup" });
       const learn = within(dialog).getByRole("button", { name: "Learn" });
       fireEvent.click(learn);
@@ -2020,8 +2046,7 @@ describe("camera panel", () => {
 
     it("shows what it sees each time the setup window is opened, until a box is moved", async () => {
       const { during } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
-      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-      fireEvent.click(screen.getByRole("button", { name: "Hands-free setup" }));
+      fromMenu("Hands-free setup");
       await during(500, "rest", "still");
       const now = () => screen.queryByRole("list", { name: "What it sees now" });
       expect(now()).toHaveTextContent("Left wrist: resting");
@@ -2031,8 +2056,7 @@ describe("camera panel", () => {
 
     it("lets the wrist boxes be moved with the arrow keys", async () => {
       await atTheDesk(HANDS_FREE);
-      fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-      fireEvent.click(screen.getByRole("button", { name: "Hands-free setup" }));
+      fromMenu("Hands-free setup");
       const box = screen.getByRole("button", { name: "left wrist box" });
       const before = parseFloat(box.style.left);
       fireEvent.keyDown(box, { key: "ArrowRight" });
@@ -2095,8 +2119,7 @@ describe("camera panel", () => {
     expect(await screen.findByText(/camera check is still running, so this solve is not analysed/)).toBeInTheDocument();
     key("keyUp", 1_050);
     act(() => heard.reader({ type: "failed", reason: "The graphics card was lost." }));
-    fireEvent.click(screen.getByRole("button", { name: "Menu" }));
-    fireEvent.click(screen.getByRole("button", { name: "Solve analysis" }));
+    fromMenu("Solve analysis");
     expect(screen.getByRole("dialog", { name: "Solve analysis" })).not.toHaveTextContent("Looking for 2 seconds");
   });
 
@@ -2137,12 +2160,14 @@ describe("camera panel", () => {
     expect(panel().closest(".cm-net")).not.toBeNull();
     expect(screen.getByTestId("time")).toBeVisible();
     expect(menuItems()).toEqual([
-      "Camera off",
-      "Upload video",
+      "Camera",
+      "Camera is on Turn off",
       "Set up camera",
+      "Hands-free setup",
       "Solve analysis",
-      "Import",
-      "Export",
+      "Upload video",
+      "Your data",
+      "Help",
       "Settings",
     ]);
   });
@@ -2152,12 +2177,14 @@ describe("camera panel", () => {
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
     expect(menuItems()).toEqual([
-      "Camera on",
-      "Upload video",
+      "Camera",
+      "Camera is off Turn on",
       "Set up camera",
+      "Hands-free setup",
       "Solve analysis",
-      "Import",
-      "Export",
+      "Upload video",
+      "Your data",
+      "Help",
       "Settings",
     ]);
   });
@@ -2166,7 +2193,7 @@ describe("camera panel", () => {
     const { stream, stop } = fakeStream();
     const { store, unmount } = await setup(camera(stream));
     await within(panel()).findByText(/Measuring frame rate/);
-    fromMenu("Camera off");
+    fromMenu("Camera is on Turn off");
     expect(stop).toHaveBeenCalledTimes(1);
     noPanel();
     unmount();
@@ -2174,7 +2201,7 @@ describe("camera panel", () => {
     const { deps } = reloaded;
     expect(deps.openCamera).not.toHaveBeenCalled();
     noPanel();
-    fromMenu("Camera on");
+    fromMenu("Camera is off Turn on");
     expect(deps.openCamera).toHaveBeenCalledTimes(1);
     expect(await within(panel()).findByText(/Measuring frame rate/)).toBeInTheDocument();
     expect(JSON.parse(store.get(SETTINGS_KEY)!)).toMatchObject({ camera: false });
@@ -2185,7 +2212,7 @@ describe("camera panel", () => {
     const { stream, stop } = fakeStream();
     let grant!: (stream: MediaStream) => void;
     await setup({ openCamera: vi.fn<Platform["openCamera"]>(() => new Promise((resolve) => (grant = resolve))) });
-    fromMenu("Camera off");
+    fromMenu("Camera is on Turn off");
     await act(async () => grant(stream));
     expect(stop).toHaveBeenCalledTimes(1);
     noPanel();
@@ -2252,7 +2279,7 @@ describe("camera panel", () => {
       ),
     ).toBeInTheDocument();
     expect(panel().querySelector("video")).toBeNull();
-    expect(menuItems()[0]).toBe("Camera off");
+    expect(menuItems()[1]).toBe("Camera is on Turn off");
   });
 
   it("says there is no camera, pointing at Upload video", async () => {
@@ -2281,8 +2308,8 @@ describe("camera panel", () => {
     expect(video.controls).toBe(false);
     expect(panel()).toHaveTextContent("solve.mp4");
     expect(panel()).not.toHaveTextContent("Webcam");
-    expect(menuItems()[0]).toBe("Camera on");
-    fromMenu("Camera on");
+    expect(menuItems()[1]).toBe("Camera is off Turn on");
+    fromMenu("Camera is off Turn on");
     expect(release).toHaveBeenCalledTimes(1);
     expect(deps.openCamera).toHaveBeenCalledTimes(2);
     expect(await within(panel()).findByText("Webcam")).toBeInTheDocument();
@@ -2303,9 +2330,9 @@ describe("camera panel", () => {
     const { deps, at } = await setup();
     await screen.findByText("R U R' U'");
     await user.click(screen.getByRole("button", { name: "Menu" }));
-    await user.click(screen.getByRole("button", { name: "Camera off" }));
+    await user.click(screen.getByRole("button", { name: "Camera is on Turn off" }));
     await user.click(screen.getByRole("button", { name: "Menu" }));
-    await user.click(screen.getByRole("button", { name: "Camera on" }));
+    await user.click(screen.getByRole("button", { name: "Camera is off Turn on" }));
     expect(panel()).toBeInTheDocument();
     at(1_000);
     await user.keyboard("[Space>]");

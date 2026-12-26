@@ -7,7 +7,9 @@ import { exportCstimer, importCstimer, notYetIn } from "../formats/cstimer";
 import { cstimerFilename } from "../formats/filenames";
 import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
-import { Menu, Topbar } from "../viz/Topbar";
+import { Topbar } from "../viz/Topbar";
+import { Menu, type MenuGroup } from "../viz/Menu";
+import { Credits } from "../viz/Credits";
 import { StatsPanel } from "../viz/StatsPanel";
 import { SolveList } from "../viz/SolveList";
 import { TimeDisplay } from "../viz/TimeDisplay";
@@ -45,7 +47,8 @@ import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
 
 const counted = (n: number, what: string) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
-const TEACH_HANDS = "Hands-free timer: show it where your wrists rest first. Open ☰, then Hands-free setup.";
+const TEACH_HANDS =
+  "Hands-free timer: show it where your wrists rest first. Open ☰, then Camera, then Hands-free setup.";
 
 interface Review {
   id: number;
@@ -120,6 +123,7 @@ type Dialog =
   | { type: "analysis" }
   | { type: "guide" }
   | { type: "hands" }
+  | { type: "credits" }
   | null;
 
 export function App({ deps }: { deps: Platform }) {
@@ -145,6 +149,7 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const [nextUp, setNextUp] = useState<string | null>(null);
   const [dialog, setDialog] = useState<Dialog>(null);
   const [menu, setMenu] = useState(false);
+  const [menuGroup, setMenuGroup] = useState<string | null>("camera");
   const [search, setSearch] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>(null);
 
@@ -402,6 +407,45 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const shownScramble = landed ? (nextUp ?? scramble) : scramble;
   const facelets = useMemo(() => netFacelets(shownScramble), [shownScramble]);
 
+  const menuGroups: MenuGroup[] = [
+    {
+      id: "camera",
+      name: "Camera",
+      icon: "camera",
+      items: [
+        {
+          icon: "power",
+          name: cameraOn ? "Camera is on" : "Camera is off",
+          state: cameraOn ? "Turn off" : "Turn on",
+          onPick: () => {
+            setSettings((s) => ({ ...s, camera: !cameraOn }));
+            if (cameraOn) camera.close();
+            else camera.camera();
+          },
+        },
+        { icon: "aim", name: "Set up camera", onPick: openGuide },
+        { icon: "hands", name: "Hands-free setup", onPick: () => setDialog({ type: "hands" }) },
+        { icon: "graph", name: "Solve analysis", onPick: () => setDialog({ type: "analysis" }) },
+        { icon: "film", name: "Upload video", onPick: () => upload.current?.click() },
+      ],
+    },
+    {
+      id: "data",
+      name: "Your data",
+      icon: "data",
+      items: [
+        { icon: "import", name: "Import", onPick: () => importFile.current?.click() },
+        { icon: "export", name: "Export", onPick: exportAll },
+      ],
+    },
+    {
+      id: "help",
+      name: "Help",
+      icon: "help",
+      items: [{ icon: "book", name: "Credits", onPick: () => setDialog({ type: "credits" }) }],
+    },
+  ];
+
   const vars = {
     "--timer-size": String(settings.timerSize),
   } as CSSProperties;
@@ -421,45 +465,11 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
       {scrambleNote && <ScrambleNote note={scrambleNote} />}
       {menu && (
         <Menu
-          cameraOn={cameraOn}
-          onCamera={() => {
-            setMenu(false);
-            setSettings((s) => ({ ...s, camera: !cameraOn }));
-            if (cameraOn) camera.close();
-            else camera.camera();
-          }}
-          onUpload={() => {
-            setMenu(false);
-            upload.current?.click();
-          }}
-          onGuide={() => {
-            setMenu(false);
-            openGuide();
-          }}
-          onAnalysis={() => {
-            setMenu(false);
-            setDialog({ type: "analysis" });
-          }}
-          onHands={
-            settings.handsFree
-              ? () => {
-                  setMenu(false);
-                  setDialog({ type: "hands" });
-                }
-              : null
-          }
-          onImport={() => {
-            setMenu(false);
-            importFile.current?.click();
-          }}
-          onExport={() => {
-            setMenu(false);
-            exportAll();
-          }}
-          onSettings={() => {
-            setMenu(false);
-            setDialog({ type: "option" });
-          }}
+          groups={menuGroups}
+          open={menuGroup}
+          onOpen={setMenuGroup}
+          onPicked={() => setMenu(false)}
+          onSettings={() => setDialog({ type: "option" })}
         />
       )}
       <aside className="cm-stats cm-board" aria-label="Statistics" style={hide}>
@@ -630,7 +640,14 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
           onClose={() => setDialog(null)}
         />
       )}
-      {dialog?.type === "hands" && <HandsSetup {...hands.setup} onClose={closeDialog} />}
+      {dialog?.type === "hands" && (
+        <HandsSetup
+          {...hands.setup}
+          onTurnOn={settings.handsFree ? null : () => setSettings((s) => ({ ...s, handsFree: true }))}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.type === "credits" && <Credits onClose={closeDialog} />}
       {dialog?.type === "option" && (
         <OptionDialog
           settings={settings}
