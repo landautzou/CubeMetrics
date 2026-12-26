@@ -12,7 +12,7 @@ import {
 export const SOLVES_KEY = "cubemetrics.solves";
 export const ANALYSIS_KEY = "cubemetrics.analysis";
 
-function isSolve(value: unknown): value is Omit<SavedSolve, "id"> & { id?: unknown } {
+export function isSolve(value: unknown): value is Omit<SavedSolve, "id"> & { id?: unknown } {
   if (typeof value !== "object" || value === null) return false;
   const v = value as Record<string, unknown>;
   return (
@@ -43,17 +43,22 @@ export function hasLocalSolves(storage: Store): boolean {
   }
 }
 
+export function ownIds(ids: readonly unknown[]): number[] {
+  const taken = new Set<number>();
+  let next = ids.reduce<number>((max, id) => (isId(id) ? Math.max(max, id) : max), 0) + 1;
+  return ids.map((id) => {
+    const own = isId(id) && !taken.has(id) ? id : next++;
+    taken.add(own);
+    return own;
+  });
+}
+
 export function loadLocalSolves(storage: Store): SavedSolve[] {
   const saved = readJson(storage, SOLVES_KEY);
   if (!Array.isArray(saved)) return [];
   const solves = saved.filter(isSolve);
-  const taken = new Set<number>();
-  let next = Math.max(0, ...solves.map((s) => (isId(s.id) ? s.id : 0))) + 1;
-  return solves.map(({ id, ...solve }) => {
-    const own = isId(id) && !taken.has(id) ? id : next++;
-    taken.add(own);
-    return { ...solve, id: own };
-  });
+  const ids = ownIds(solves.map(({ id }) => id));
+  return solves.map((solve, i) => ({ ...solve, id: ids[i]! }));
 }
 
 export function loadLocalAnalysis(storage: Store): Map<number, AnalysisRecord> {

@@ -1,0 +1,116 @@
+import type { Platform } from "../platform/browser";
+import { readBackup, writeBackup, type Backup, type BackupSolve } from "../formats/backup";
+import { exportCstimer, importCstimer, mark, notYetIn } from "../formats/cstimer";
+import { backupFilename, cstimerFilename } from "../formats/filenames";
+import type { Settings } from "../settings/settings";
+import { analysisFor } from "../storage/library";
+import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
+import type { Notify } from "./useNotices";
+
+const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
+const counted = (n: number, what: string) => `${n.toLocaleString("en-US")} ${what}${n === 1 ? "" : "s"}`;
+const analyses = (n: number) => (n === 1 ? "1 analysis" : `${n} analyses`);
+
+function sameSettings(a: Settings, b: Settings): boolean {
+  return (Object.keys(a) as (keyof Settings)[]).every((key) => key === "camera" || a[key] === b[key]);
+}
+
+export function useTransfer(options: {
+  deps: Pick<Platform, "confirm" | "download" | "today">;
+  store: SolveStore;
+  solves: SavedSolve[];
+  settings: Settings;
+  addAll: (more: readonly BackupSolve[], asTheyWere: boolean) => Promise<boolean>;
+  onSettings: (settings: Settings) => void;
+  onAdding: () => void;
+  notify: Notify;
+}) {
+  const { deps, store, solves, settings, addAll, notify } = options;
+
+  const missingAnalyses = async (theirs: readonly BackupSolve[]): Promise<AnalysisRecord[]> => {
+    const mine = new Map(solves.map((solve) => [mark(solve), solve]));
+    const done = new Set((await store.analyses()).filter((a) => a.outcome !== "none").map((a) => a.id));
+    return theirs.flatMap(({ solve, analysis }) => {
+      const known = mine.get(mark(solve));
+      if (!known || !analysis || analysis.outcome === "none" || done.has(known.id)) return [];
+      return [{ ...analysis, id: known.id, penalty: known.penalty }];
+    });
+  };
+
+  const add = async (name: string, file: Backup, asTheyWere: boolean, left: string[]) => {
+    const wanted = new Set(
+      notYetIn(
+        solves,
+        file.solves.map(({ solve }) => solve),
+      ),
+    );
+    const fresh = file.solves.filter(({ solve }) => wanted.has(solve));
+    const filling = await missingAnalyses(file.solves);
+    const known = file.solves.length - fresh.length;
+    const beside = [
+      known > 0 ? `${counted(known, "solve")} already in your list.` : "",
+      ...left,
+      file.unreadable > 0 ? `${counted(file.unreadable, "solve")} could not be read.` : "",
+    ].filter(Boolean);
+    const what = [
+      fresh.length > 0 ? counted(fresh.length, "solve") : "",
+      filling.length > 0 ? analyses(filling.length) : "",
+    ]
+      .filter(Boolean)
+      .join(" and ");
+    const theirSettings = file.settings && !sameSettings(file.settings, settings) ? file.settings : null;
+    if (!what && !theirSettings) return notify(["Nothing new to import.", ...beside].join(" "));
+    const done: string[] = [];
+    if (what) {
+      if (!deps.confirm([`Add ${what} from ${name}?`, ...beside].join(" "))) return;
+      options.onAdding();
+      if (fresh.length > 0 && !(await addAll(fresh, asTheyWere))) return;
+      for (const record of filling) await store.saveAnalysis(record);
+      done.push(`${what} imported.`);
+    }
+    if (theirSettings && deps.confirm(`Use the settings from ${name} too? They replace the ones you have now.`)) {
+      options.onSettings({ ...theirSettings, camera: settings.camera });
+      done.push("Settings imported.");
+    }
+    if (done.length > 0) notify(done.join(" "));
+  };
+
+  const importFile = async (file: File) => {
+    const text = await file.text().catch(() => "");
+    const backup = readBackup(text);
+    if (backup === "newer")
+      return notify(`${file.name} was made by a newer CubeMetrics. Reload this page, then import it again.`);
+    const cstimer = backup ? null : importCstimer(text);
+    if (!backup && !cstimer)
+      return notify(
+        `${file.name} is neither a CubeMetrics backup nor a cstimer export. In cstimer, use Export, then Export to file.`,
+      );
+    try {
+      if (backup) return await add(file.name, backup, solves.length === 0, []);
+      const { solves: theirs, otherPuzzles, unreadable } = cstimer!;
+      const left = otherPuzzles > 0 ? [`${counted(otherPuzzles, "session")} of other puzzles left out.`] : [];
+      const read = theirs.map((solve) => ({ solve: { ...solve, id: 0 }, analysis: null }));
+      await add(file.name, { settings: null, solves: read, unreadable }, false, left);
+    } catch (error) {
+      notify(`The import did not finish: ${reason(error)}`, { keep: true });
+    }
+  };
+
+  const backUp = async () => {
+    try {
+      const kept = new Map((await store.analyses()).map((record) => [record.id, record]));
+      const stored = solves.map((solve) => ({
+        solve,
+        analysis: kept.get(solve.id) ?? analysisFor(solve, solve.date * 1000, null),
+      }));
+      const now = deps.today();
+      deps.download(backupFilename(now), writeBackup({ savedAt: now, settings, solves: stored }));
+    } catch (error) {
+      notify(`The backup could not be made: ${reason(error)}`, { keep: true });
+    }
+  };
+
+  const exportAll = () => deps.download(cstimerFilename(deps.today()), exportCstimer(solves));
+
+  return { importFile, exportAll, backUp };
+}

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { Solve } from "../stats/stats";
+import type { BackupSolve } from "../formats/backup";
 import type { Platform } from "../platform/browser";
 import { analysisFor, inOrder, openLibrary, removeSolve, type Library } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
@@ -51,13 +52,20 @@ export function useSolves(store: SolveStore, initial: SavedSolve[], report: Noti
     [store, commit, failed],
   );
   const addAll = useCallback(
-    async (more: readonly Solve[]): Promise<boolean> => {
+    async (more: readonly BackupSolve[], asTheyWere: boolean): Promise<boolean> => {
       const first = nextId(current.current);
-      const saved = more.map((solve, i): SavedSolve => ({ ...solve, id: first + i, imported: true }));
+      const saved = more.map(({ solve }, i): SavedSolve =>
+        asTheyWere ? solve : { ...solve, id: first + i, imported: true },
+      );
       const added = new Set(saved.map(({ id }) => id));
       commit(inOrder([...current.current, ...saved]));
       try {
-        await store.addAll(saved.map((solve) => ({ solve, analysis: analysisFor(solve, solve.date * 1000, null) })));
+        await store.addAll(
+          saved.map((solve, i) => {
+            const analysis = more[i]!.analysis ?? analysisFor(solve, solve.date * 1000, null);
+            return { solve, analysis: { ...analysis, id: solve.id } };
+          }),
+        );
         return true;
       } catch (error) {
         commit(current.current.filter(({ id }) => !added.has(id)));
