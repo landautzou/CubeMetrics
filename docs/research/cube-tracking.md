@@ -422,6 +422,28 @@ Looked at and left alone: `x' x`, a tilt of the cube to peek at a side, appears 
 
 The list now ends at the last turn. Putting the cube down after the solve was read as rotations in 10 of the 32 solves: they stood behind the last step's moves, and the replayed cube turned over at the end. Solves saved before this keep them.
 
+### Turns lost behind the hands, and slower cameras (measured, 2026-12-26)
+
+At 30 frames a second, solves 74 and 82 lost their last 11 to 15 turns. The right answer scored best in both, but the search had dropped it. It keeps the 800 best guesses per frame. During a burst of turns behind the hands, thousands of guesses fit about equally well, and the right one, 12 to 18 points behind, was cut although guesses up to 40 behind may stay.
+
+When nothing else gives a full solve, there is now one more search, only over the stretch where the trail was lost:
+
+- **Finding the stretch.** The forward search is right before it and the backward search after it, so the sum of their best scores is highest there. The stretch is every frame within 30 of that highest sum, plus 0.3 s on each side. If it is longer than 3.5 s, the solve stays as it was.
+- **Searching it.** From the forward search's 800 best guesses, keeping 8,000 guesses up to 30 behind. Between frames more than 25 ms apart it may add turns without scoring them, because an M move is two turns and may fall between two frames.
+- **Joining it** to the backward search, judged by the same rules as any other solve.
+
+The 32 solves of 23 and 24 December, with every frame, every second and every third (30 of them have an answer key; two sets of frames each for the slower ones):
+
+| Frames a second | Complete before | Complete after | No wrong turn before | No wrong turn after |
+| --------------- | --------------- | -------------- | -------------------- | ------------------- |
+| 60              | 32              | 32             | 29                   | 29                  |
+| 30              | 29, 29          | 31, 30         | 26, 27               | 28, 28              |
+| 20              | 26, 24          | 27, 25         | 21, 21               | 22, 22              |
+
+Solves already read in full are not touched. The others wait about 2 to 5 s longer, whether or not it helps. In simulation, six turns made in 0.3 s behind the hands went from never found to found every time; seven were found in one of four tries, and with nine it still says the solve is incomplete.
+
+Tried and left out: showing the search each slow frame twice, or letting it add turns between frames everywhere, fixed one solve and lost others. Keeping only guesses up to 25 behind was twice as fast but lost solve 74 again.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.
