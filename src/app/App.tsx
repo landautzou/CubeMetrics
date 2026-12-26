@@ -7,6 +7,8 @@ import {
   useState,
   useSyncExternalStore,
   type CSSProperties,
+  type Dispatch,
+  type SetStateAction,
 } from "react";
 import { computeStats, findRound, personalBests, roundAt, type Measure, type Penalty } from "../stats/stats";
 import { view, type TimerEvent } from "../timer/timer";
@@ -27,6 +29,7 @@ import { Notices } from "../viz/Notices";
 import { formatAverage, formatDiff, formatSolve, type TimeFormat } from "../stats/format";
 import type { Platform } from "../platform/browser";
 import { loadSettings, saveSettings } from "./savedData";
+import { useOwnLook, usePaint, useScene } from "./useLook";
 import { useTransfer } from "./useTransfer";
 import { useLibrary, useSolves } from "./useSolves";
 import { useNotices } from "./useNotices";
@@ -136,12 +139,28 @@ type Dialog =
 
 export function App({ deps }: { deps: Platform }) {
   const library = useLibrary(deps);
-  if (!library) return <div className="cm-loading">Loading your times…</div>;
-  return <Timer deps={deps} library={library} />;
+  const [settings, setSettings] = useState<Settings>(() => loadSettings(deps.storage));
+  if (!library) return <Loading deps={deps} settings={settings} />;
+  return <Timer deps={deps} library={library} settings={settings} setSettings={setSettings} />;
 }
 
-function Timer({ deps, library }: { deps: Platform; library: Library }) {
-  const [settings, setSettings] = useState<Settings>(() => loadSettings(deps.storage));
+function Loading({ deps, settings }: { deps: Platform; settings: Settings }) {
+  const { dark } = useScene(deps.look);
+  usePaint(settings, { dark, picture: false, live: false });
+  return <div className="cm-loading">Loading your times…</div>;
+}
+
+function Timer({
+  deps,
+  library,
+  settings,
+  setSettings,
+}: {
+  deps: Platform;
+  library: Library;
+  settings: Settings;
+  setSettings: Dispatch<SetStateAction<Settings>>;
+}) {
   const notices = useNotices(startupNotices(library, settings.camera));
   const { notify } = notices;
   const { store } = library;
@@ -215,6 +234,13 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
     camera.capture.status === "accepted" && camera.capture.source.kind === "camera"
       ? camera.capture.source.stream
       : null;
+  const patchSettings = useCallback(
+    (patch: Partial<Settings>) => setSettings((s) => ({ ...s, ...patch })),
+    [setSettings],
+  );
+  const own = useOwnLook({ platform: deps.look, store, settings, onChange: patchSettings, notify });
+  const { dark } = useScene(deps.look);
+  const look = usePaint(settings, { dark, picture: own.url !== null, live: stream !== null });
   const watcherRef = useRef<FrameWatcher | null>(null);
   const analysis = useAnalysis({
     analysis: deps.analysis,
@@ -460,7 +486,14 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
   const hide: CSSProperties | undefined = cleared ? { visibility: "hidden", opacity: 0 } : undefined;
 
   return (
-    <div className={cleared ? "cm cm-cleared" : "cm"} style={vars} data-testid="app" onClick={() => setMenu(false)}>
+    <div
+      className={cleared ? "cm cm-cleared" : "cm"}
+      style={vars}
+      data-testid="app"
+      data-glass={look.glass || undefined}
+      onClick={() => setMenu(false)}
+    >
+      {own.url && <div className="cm-picture" data-testid="picture" style={{ backgroundImage: `url("${own.url}")` }} />}
       <Topbar
         scramble={shownScramble}
         settings={settings}
@@ -659,8 +692,9 @@ function Timer({ deps, library }: { deps: Platform; library: Library }) {
         <OptionDialog
           settings={settings}
           storage={video.storageInfo}
+          files={own.files}
           onChange={(patch) => {
-            setSettings((s) => ({ ...s, ...patch }));
+            patchSettings(patch);
             if (patch.handsFree && !hands.taught) notify(TEACH_HANDS);
           }}
           onReset={() => deps.confirm("Reset all settings to default?") && setSettings(DEFAULTS)}

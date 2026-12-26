@@ -2,6 +2,8 @@
 
 Status: built 2026-12-23. Replaces the colours, themes and fonts in [cstimer-ui-and-settings.md](cstimer-ui-and-settings.md). Its layout, labels and settings otherwise still apply.
 
+> **Changed on 2026-12-25.** The owner asked for choices again, for other people's sake: Settings → appearance. The look described here is still what everyone starts with, and what Reset goes back to. The cstimer themes and colour pickers stay gone, and old settings that hold them are still ignored.
+
 ## Problem
 
 The app copied cstimer's look: Arial text, LCD timer digits, Impact titles, rounded pink and green panels, and eight colour themes. Next to the analysis screens it looked like two apps. The owner picked one look from prototypes on the design board, and asked for the themes to go so the site has only that look.
@@ -10,7 +12,7 @@ The app copied cstimer's look: Arial text, LCD timer digits, Impact titles, roun
 
 - **Fonts.** The time on the main screen and in the solve window uses digital-clock digits: DSEG7 Classic Bold, narrowed to the size and spacing of cstimer's "Digital 1", which they replaced on 2026-12-25 because that font's licence is unknown. The file is `src/app/fonts/digits.woff2`, under the SIL Open Font License. That font has only the digits, "." and ":", so "DNF", "+2" and the like on the timer fall back to the text font. All other text uses Schibsted Grotesk. Its file is `src/app/fonts/schibsted-grotesk-latin.woff2`: Latin characters only, weights 400 to 900, 47 KB. It is under the SIL Open Font License, and the licence is next to it in `SchibstedGrotesk-OFL.txt`. The site serves its own copies of both fonts, so it never loads fonts from Google.
 - **Why these fonts.** The owner first picked Anybody, a blocky font, then found it too thick. From a second set of cards they chose cstimer's digits for the numbers and Schibsted Grotesk for the text: it is not blocky, and AI-made sites rarely use it.
-- **Colours.** These are fixed in `.cm` in `src/app/app.css`:
+- **Colours.** These are the light colours in `src/settings/look.ts`:
 
   | Variable              | Value     | Used for                                       |
   | --------------------- | --------- | ---------------------------------------------- |

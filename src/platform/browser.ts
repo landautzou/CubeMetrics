@@ -2,10 +2,11 @@ import type { SolveStore, Store } from "../storage/solveStore";
 import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
 import { browserInstall, type InstallOffer } from "./install";
+import { browserLook, type LookPlatform } from "./look";
 import { pieceName } from "../cube/moves";
 import type { ReplayView, Shades } from "../cube/view";
 
-export type { Store, AnalysisPlatform };
+export type { Store, AnalysisPlatform, LookPlatform };
 
 export interface Recording {
   stop: () => Promise<Blob>;
@@ -32,6 +33,7 @@ export interface Platform {
   showReplay: (host: HTMLElement) => ReplayView;
   analysis?: AnalysisPlatform;
   install?: InstallOffer;
+  look?: LookPlatform;
 }
 
 export function createBrowserPlatform(): Platform {
@@ -53,6 +55,7 @@ export function createBrowserPlatform(): Platform {
     showReplay,
     analysis: browserAnalysis(),
     install: browserInstall(),
+    look: browserLook(),
   };
 }
 

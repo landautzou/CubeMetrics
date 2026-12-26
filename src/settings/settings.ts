@@ -1,4 +1,4 @@
-export type Tab = "global" | "display" | "timer" | "scramble" | "statistics" | "video";
+export type Tab = "global" | "appearance" | "display" | "timer" | "scramble" | "statistics" | "video";
 
 export const DEFAULTS = {
   clearScreen: true,
@@ -6,6 +6,13 @@ export const DEFAULTS = {
   timeFormat: "h" as "h" | "m" | "s",
   showAvg: true,
   showDiff: "rg" as "rg" | "gr" | "b" | "n",
+  mode: "light" as "light" | "dark" | "system",
+  accent: "#1e5bc6",
+  textFont: "schibsted" as "schibsted" | "hyperlegible" | "zilla" | "overpass" | "own",
+  timerFont: "digits" as "digits" | "text",
+  background: "none" as "none" | "own",
+  dim: 60,
+  surface: "flat" as "flat" | "glass",
   zoom: "1",
   timerSize: 20,
   smallADP: true,
@@ -38,6 +45,9 @@ type SettingKey = keyof Settings;
 export type OptionRow =
   | { kind: "check"; key: SettingKey; label: string; help?: string }
   | { kind: "select"; key: SettingKey; label: string; choices: [value: string, label: string][]; help?: string }
+  | { kind: "buttons"; key: SettingKey; label: string; choices: [value: string, label: string][]; help?: string }
+  | { kind: "colour"; key: SettingKey; label: string; help?: string }
+  | { kind: "slider"; key: SettingKey; label: string; min: number; max: number; help?: string }
   | { kind: "stepper"; key: SettingKey; label: string; min: number; max: number; help?: string };
 
 const choices = (labels: string, values?: string[]): [string, string][] =>
@@ -71,6 +81,66 @@ export const OPTION_TABS: { tab: Tab; icon: string; title: string; rows: OptionR
         label: "show difference label:",
         choices: choices("-Green+Red|-Red+Green|Normal|None", ["rg", "gr", "b", "n"]),
         help: "The (-0.78) after the time: the change from the solve before.",
+      },
+    ],
+  },
+  {
+    tab: "appearance",
+    icon: "",
+    title: "Appearance",
+    rows: [
+      {
+        kind: "buttons",
+        key: "mode",
+        label: "Mode",
+        choices: choices("Light|Dark|Match computer", ["light", "dark", "system"]),
+      },
+      {
+        kind: "colour",
+        key: "accent",
+        label: "Accent colour",
+        help: "Used for links, averages and graphs. A colour that is hard to read on the page is made lighter or darker until it reads.",
+      },
+      {
+        kind: "buttons",
+        key: "textFont",
+        label: "Text font",
+        choices: choices("Schibsted|Hyperlegible|Zilla|Overpass|Your own", [
+          "schibsted",
+          "hyperlegible",
+          "zilla",
+          "overpass",
+          "own",
+        ]),
+        help: "Your own font is a .woff2, .woff, .ttf or .otf file. It stays on this computer.",
+      },
+      {
+        kind: "buttons",
+        key: "timerFont",
+        label: "Timer digits",
+        choices: choices("Digital|Same as text", ["digits", "text"]),
+      },
+      {
+        kind: "buttons",
+        key: "background",
+        label: "Background",
+        choices: choices("None|Your picture", ["none", "own"]),
+        help: "The picture stays on this computer.",
+      },
+      {
+        kind: "slider",
+        key: "dim",
+        label: "Fade the picture",
+        min: 0,
+        max: 90,
+        help: "How far the picture fades into the page, so the time stays easy to read.",
+      },
+      {
+        kind: "buttons",
+        key: "surface",
+        label: "Style",
+        choices: choices("Flat|Glass", ["flat", "glass"]),
+        help: "Glass is round and see-through. Its blur is off while the camera is on, so the graphics card is free to read the cube.",
       },
     ],
   },
@@ -256,7 +326,11 @@ function valid(row: OptionRow, v: unknown): boolean {
     case "check":
       return typeof v === "boolean";
     case "select":
+    case "buttons":
       return row.choices.some(([value]) => value === v);
+    case "colour":
+      return typeof v === "string" && /^#[0-9a-f]{6}$/i.test(v);
+    case "slider":
     case "stepper":
       return Number.isInteger(v) && (v as number) >= row.min && (v as number) <= row.max;
   }

@@ -53,7 +53,15 @@ describe("settings", () => {
     const keys = OPTION_TABS.flatMap((t) => t.rows.map((r) => r.key));
     expect(new Set([...keys, "camera", "betterTps"])).toEqual(new Set(Object.keys(DEFAULTS)));
     expect(keys).not.toContain("camera");
-    expect(OPTION_TABS.map((t) => t.tab)).toEqual(["global", "display", "timer", "scramble", "statistics", "video"]);
+    expect(OPTION_TABS.map((t) => t.tab)).toEqual([
+      "global",
+      "appearance",
+      "display",
+      "timer",
+      "scramble",
+      "statistics",
+      "video",
+    ]);
   });
 
   it("caps saved video at 5 GB unless set to a whole number of GB from 1 to 10,000", () => {
