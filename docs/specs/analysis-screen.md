@@ -47,13 +47,15 @@ The page is off when there is nothing to show. A failed solve shows why it faile
 
 **The video** is hidden until Show or "Show video". It then sits at the top, with the graph under it and the cube below.
 
-**Picked step.** The page opens on the step that cost the most, worked out as for the strip (see `last-solve-strip.md`). Recognition is the time before the step's first turn. Turning is the time from its first turn to its last. Idle is its longest pause that is not at its start. Average, and One-look when the case was solved in two looks, come from earlier solves with the same case.
+**Picked step.** The page opens on the step that cost the most, worked out as for the strip (see `last-solve-strip.md`). Recognition is the time before the step's first turn. Turning is the time from its first turn to its last, with its turns a second when it has three turns or more. Tilting or rotating the cube before that first turn counts as recognition. Idle is its longest pause that is not at its start. Average, and One-look when the case was solved in two looks, come from earlier solves with the same case.
 
 **Fix first** holds up to three steps, most costly first, each with the time it cost. A step that would read 0.0 is left out.
 
 **Idle and Unnecessary moves.** A pause is a gap of 0.5 s or more before a move, timed from the move before, or from the timer's start. It belongs to the step of the move that ends it, and is named by that move: "Pair 3, before the third U'". A run of turns of one face adds up to one turn or none: `U' U' U'` is one `U`, so 2 are unnecessary. `U U` is a half turn and wastes nothing. Rotations are left out. The lists have the longest first.
 
-**Not seen.** Time in which the camera did not see the cube breaks the graph's line. It counts as neither idle nor turning, and TPS is the turns seen over the time seen. A red line says when it was. A step whose first turn was not seen has no recognition time.
+**Not seen.** Time in which the camera did not see the cube breaks the graph's line. It counts as neither idle nor turning, and TPS leaves it out. A red line on the graph says when it was. A step whose first turn was not seen has no recognition time.
+
+**TPS** runs from the first turn to the last, for a step and for the whole solve, so neither the wait after the timer starts nor a step's recognition slows a step's number. It counts the gaps between turns: 13 turns have 12 gaps, so 13 turns in 2 s is 6.0 TPS. The whole solve's number still includes the recognition between steps. All of this is worked out from the saved moves, so solves saved earlier change too.
 
 **A solve that was not finished** says in red which steps were left.
 

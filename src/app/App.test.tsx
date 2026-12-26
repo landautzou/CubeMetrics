@@ -1781,8 +1781,10 @@ describe("camera panel", () => {
             colour: "D",
             hold: [],
             moves: [
+              { move: "F", at: 300 },
               { move: "R", at: 1_000 },
-              { move: "U", at: 3_000 },
+              { move: "U", at: 2_500 },
+              { move: "R", at: 3_000 },
             ],
             steps,
           },

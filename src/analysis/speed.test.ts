@@ -28,6 +28,17 @@ describe("turnsSeen", () => {
 });
 
 describe("averageTps", () => {
+  it("runs from the first turn to the last, not from the start of the timer", () => {
+    const steps = [step("cross", 0, 5000)];
+    expect(averageTps({ moves: steady(3000, 5000, 500), steps })).toBeCloseTo(2);
+    const putDown = [...steady(3000, 5000, 500), { move: "z2", at: 9000 }];
+    expect(averageTps({ moves: putDown, steps })).toBeCloseTo(2);
+  });
+
+  it("is nothing for a single turn, which has no pace", () => {
+    expect(averageTps({ moves: [{ move: "R", at: 500 }], steps: [step("cross", 0, 500)] })).toBe(0);
+  });
+
   it("divides the turns seen by the time seen", () => {
     const moves = steady(500, 9500, 1000);
     const steps = [step("cross", 0, 4000), step("pair 1", 4000, 10_000)];

@@ -20,7 +20,7 @@ When the last solve has been analysed and the timer is idle, a strip sits under 
 
 - Each name spans the same stretch of time as its step on the graph. The picked step has a light blue tint, an edge on each side, and a dark blue name, rule and line. Only the picked step has edges.
 - The strip opens on the step that cost the most time. Clicking a name or the graph picks that step instead. The next solve opens on its own costliest step again.
-- The line under the graph gives the picked step's time, its recognition (the time from the step's start to its first turn) and what it could gain. The cross has no recognition, because it is planned before the solve starts. TPS is the whole solve's average turns a second.
+- The line under the graph gives the picked step's time, its recognition (the time from the step's start to its first turn) and what it could gain. The cross has no recognition, because it is planned before the solve starts. TPS is the whole solve's average turns a second, from its first turn to its last.
 - "gain 1.70 s" is a link. It opens the solve window and hands it the picked step, so the window can open there with Better chosen and nothing playing. When the step has nothing to gain, the link reads "open analysis".
 - A name too long for its step is shortened (P4, EO), then the time is dropped, then the name. Hovering shows both in full.
 - Where the camera did not see the cube, the line stops, and that time and its turns are left out of the TPS.
@@ -32,7 +32,7 @@ The graph is `SpeedGraph` in `src/viz/SpeedGraph.tsx`, which the solve window ca
 
 `stepCosts` in `src/analysis/stepCost.ts` gives each step a cost in milliseconds: the time a better step would have saved.
 
-- **Looking.** Time from the step's start to its first turn, beyond 0.3 s. A 1.17 s look costs 0.87 s.
+- **Looking.** Time from the step's start to its first turn, beyond 0.3 s. Rotating the cube before that turn counts as looking. A 1.17 s look costs 0.87 s.
 - **Turning.** Extra turns, charged at the step's own pace: turning time × extra turns ÷ turns made.
   - When J Perm's list has an algorithm for the step's case, extra turns are the turns made beyond the algorithm's.
   - Otherwise, extra turns are the turns that undid each other. A run of turns of one face counts what a single turn would have done: `U' U' U'` is one `U`, so 2 extra. `R R'` and `U2 U2` do nothing, so 2 extra. A half turn made as two quarter turns, `U U`, counts as no extra, because that is how a U2 is often done.

@@ -2,18 +2,19 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties } from "react"
 import type { AnalysisRecord, CaseKey, ReadStats, StepRecord } from "../storage/solveStore";
 import type { StepName } from "../tracking/steps";
 import type { Penalty } from "../stats/stats";
-import { costliest, pace, pauses, stepCosts, type Pause, type StepCost, type UndoneRun } from "../analysis/stepCost";
+import {
+  costliest,
+  firstTurns,
+  pace,
+  pauses,
+  stepCosts,
+  type Pause,
+  type StepCost,
+  type UndoneRun,
+} from "../analysis/stepCost";
 import { startUnseen } from "../analysis/scrambleMatch";
 import { lookAhead } from "../analysis/lookAhead";
-import {
-  betterRun,
-  betterTimeline,
-  crossRun,
-  firstTurnSeen,
-  stepsLeft,
-  turnsMade,
-  yoursTimeline,
-} from "../analysis/playback";
+import { betterRun, betterTimeline, crossRun, stepsLeft, turnsMade, yoursTimeline } from "../analysis/playback";
 import type { Shades } from "../cube/view";
 import { ReplayCube, type ShowReplay } from "./ReplayCube";
 import { isSeen } from "../analysis/speed";
@@ -134,15 +135,16 @@ function averages(history: readonly AnalysisRecord[], before: number): Map<strin
   const sums = new Map<string, Sum>();
   for (const solve of history) {
     if (solve.solveStart >= before) continue;
-    for (const step of solve.steps) {
+    const firsts = firstTurns(solve);
+    solve.steps.forEach((step, index) => {
       const key = averageKey(step.name, step.case);
-      if (key === null) continue;
+      if (key === null) return;
       const sum = sums.get(key) ?? { look: 0, turn: 0, count: 0 };
-      sum.look += step.first - step.start;
-      sum.turn += step.end - step.first;
+      sum.look += firsts[index]! - step.start;
+      sum.turn += step.end - firsts[index]!;
       sum.count++;
       sums.set(key, sum);
-    }
+    });
   }
   return sums;
 }
@@ -191,12 +193,12 @@ function StepFacts(props: {
       </h3>
       <dl>
         <dt>Recognition</dt>
-        <dd>{firstTurnSeen(step, record.gaps) ? seconds(cost.look) : "not seen"}</dd>
+        <dd>{isSeen(step.start + cost.look, record.gaps) ? seconds(cost.look) : "not seen"}</dd>
         <dt>Turning</dt>
         <dd>
           {covered
             ? `${plural(seen.filter(isTurn).length, "turn")} seen`
-            : `${seconds(cost.turn)}, ${plural(cost.turns, "turn")}`}
+            : `${seconds(cost.turn)}, ${plural(cost.turns, "turn")}${cost.perSecond === null ? "" : `, ${cost.perSecond.toFixed(1)} TPS`}`}
         </dd>
         <dt>Idle</dt>
         <dd>{held ? `${seconds(held.ms)} ${beforeText(held)}` : covered ? "none seen" : "none"}</dd>

@@ -26,12 +26,14 @@ export function seenParts(start: number, end: number, gaps: readonly Gap[] = [])
   return parts;
 }
 
-export function averageTps(record: Timed): number {
-  const { steps, gaps } = record;
-  if (steps.length === 0) return 0;
-  const time = seenParts(steps[0]!.start, steps.at(-1)!.end, gaps).reduce((sum, [from, to]) => sum + to - from, 0);
-  return time > 0 ? (turnsSeen(record).length / time) * 1000 : 0;
+export function turnRate(turns: readonly number[], gaps: readonly Gap[] = []): number {
+  if (turns.length < 2) return 0;
+  const time = seenParts(turns[0]!, turns.at(-1)!, gaps).reduce((sum, [from, to]) => sum + to - from, 0);
+  return time > 0 ? ((turns.length - 1) / time) * 1000 : 0;
 }
+
+export const averageTps = (record: Timed): number =>
+  record.steps.length === 0 ? 0 : turnRate(turnsSeen(record), record.gaps);
 
 function shareBelow(z: number): number {
   const t = 1 / (1 + 0.2316419 * Math.abs(z));
