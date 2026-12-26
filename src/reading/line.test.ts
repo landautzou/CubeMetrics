@@ -48,4 +48,37 @@ describe("the reader's line of waiting frames", () => {
     expect([made.next(), made.next(), made.next(), made.next()]).toEqual([[0], "finished", [1], "finished"]);
     expect(made.waiting()).toBe(0);
   });
+
+  describe("when the hands land while many frames wait", () => {
+    const landing = (before: number, since: number) => {
+      const made = line(...frames(0, before));
+      for (const frame of frames(before, since)) made.push(frame, true);
+      return made;
+    };
+
+    it("looks ahead from just before the landing, and still gives every frame in order", () => {
+      const made = landing(40, 6);
+      expect(made.ahead()).toEqual({ look: frames(32, 14), passed: frames(0, 32) });
+      expect(made.ahead()).toBeNull();
+      expect([made.next(), made.next()]).toEqual([frames(0, 40), null]);
+    });
+
+    it("goes on where it stopped looking, once another batch has come", () => {
+      const made = landing(40, 6);
+      made.ahead();
+      for (const frame of frames(46, BATCH - 1)) made.push(frame, true);
+      expect(made.ahead()).toBeNull();
+      made.push(53, true);
+      expect(made.ahead()).toEqual({ look: frames(46, BATCH), passed: [] });
+    });
+
+    it("does not look ahead while it keeps up, before the hands land, or past a finish", () => {
+      expect(landing(4, 6).ahead()).toBeNull();
+      expect(line(...frames(0, 60)).ahead()).toBeNull();
+      const made = landing(40, 6);
+      made.finish();
+      for (const frame of frames(46, 20)) made.push(frame);
+      expect(made.ahead()!.look).toEqual(frames(32, 14));
+    });
+  });
 });

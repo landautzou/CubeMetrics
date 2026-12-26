@@ -55,9 +55,8 @@ const HANDS_AFTER_LOW_MS = 80;
 const NEAR_MS = 40;
 const AWAY_MS = 100;
 const PAUSE_MS = 1000;
+const UNREAD_MS = 4000;
 const NO_LANDING_MS = 3000;
-const STALE_MS = 1000;
-const LATE_MS = 1000;
 
 export function createHandsFree() {
   const rest = createCubeRest();
@@ -98,13 +97,13 @@ export function createHandsFree() {
   const wristsSeen = (at: number, before: { since: number } | null): HandsSignal[] => {
     if (left.faded || right.faded) lastRest = null;
     else if (now.phase === "waiting" && before && !bothRest()) lastRest = { ...before, until: liftedAt() };
-    if (bothRest() || (lastRest && at - lastRest.until > LATE_MS)) lastRest = null;
+    if (bothRest() || (lastRest && at - lastRest.until > UNREAD_MS)) lastRest = null;
     if (!there(left) && !there(right)) mustLeave = false;
     if (now.phase === "ready" && (left.faded || right.faded)) return unready(at);
     if (now.phase === "ready" && !bothRest()) {
       return [toLifted(liftedAt(), now.y)];
     }
-    const lost = at - cubeAt > STALE_MS;
+    const lost = at - cubeAt > UNREAD_MS;
     if (now.phase === "ready" && lost) return unready(at);
     return now.phase === "lifted" && (lost || bothRest()) ? unready(at) : [];
   };
@@ -160,6 +159,8 @@ export function createHandsFree() {
     return stop(seen.downAt === null ? cameLow : Math.min(cameLow, seen.downAt + HANDS_AFTER_CUBE_MS), "cube");
   };
 
+  const waitedEnough = (pausedAt: number, at: number) => cubeAt - pausedAt > PAUSE_MS || at - pausedAt > UNREAD_MS;
+
   const landing = (state: Solving, at: number): HandsSignal[] => {
     const near = (wrist: Wrist) => wrist.resting || wrist.near === true;
     const nearSince = near(left) && near(right) ? (state.nearSince ?? at) : null;
@@ -189,7 +190,7 @@ export function createHandsFree() {
       return shownLanding;
     }
     const gone = away && cubeAt >= awaySince;
-    if (state.paused === "yes" && (gone || (!down && at - state.pausedAt > PAUSE_MS))) {
+    if (state.paused === "yes" && (gone || (!down && waitedEnough(state.pausedAt, at)))) {
       const end = ended(next);
       if (end) return end;
       next.paused = away ? "no" : "over";
@@ -240,6 +241,7 @@ export function createHandsFree() {
     },
     needsCube: () => now.phase !== "waiting" || wasResting() !== null,
     solving: () => now.phase === "solving",
+    landing: () => now.phase === "solving" && now.paused === "yes",
   };
 }
 

@@ -126,6 +126,7 @@ export function useHandsFree(options: {
           .finally(() => copy.close());
         inOrder = inOrder.then(async () => seen(await picture, at, area));
       },
+      landing: () => following.current?.hands.landing() ?? false,
       wantsCube: () =>
         learner.current !== null || watching.current !== null || (following.current?.hands.needsCube() ?? false),
       cube: (sights: CubeSight[]) => {

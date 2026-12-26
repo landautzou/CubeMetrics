@@ -97,9 +97,11 @@ async function timeBatch(pipeline: Pipeline): Promise<number> {
   return times.sort((a, b) => a - b)[Math.floor(times.length / 2)]!;
 }
 
-async function readBatch({ cropper, reader, detector }: Pipeline, batch: Stored[], last: Box | null) {
-  const size = { width: batch[0]!.texture.width, height: batch[0]!.texture.height };
-  const detect = async (looks: readonly Look[]): Promise<Detection[]> => {
+const sizeOf = ([first]: readonly Stored[]) => ({ width: first!.texture.width, height: first!.texture.height });
+
+const detectIn =
+  ({ cropper, detector }: Pipeline, batch: readonly Stored[]) =>
+  async (looks: readonly Look[]): Promise<Detection[]> => {
     const crops = looks.map(({ frame, view }) => ({ texture: batch[frame]!.texture, view }));
     const output = await run(detector, cropper.crop(crops, DETECTOR_SIZE), crops.length, DETECTOR_SIZE);
     const box = output("box");
@@ -109,8 +111,17 @@ async function readBatch({ cropper, reader, detector }: Pipeline, batch: Stored[
       score: score[i]!,
     }));
   };
+
+async function readStickers({ cropper, reader }: Pipeline, crops: Crop[]) {
+  const output = await run(reader, cropper.crop(crops, READER_SIZE), crops.length, READER_SIZE);
+  const outputs = { present: output("present"), stickers: output("stickers"), orientation: output("orientation") };
+  return { outputs, turning: output("turning") };
+}
+
+async function readBatch(pipeline: Pipeline, batch: Stored[], last: Box | null) {
+  const size = sizeOf(batch);
   const behind = batch.length >= BEHIND;
-  const boxes = await findBoxes(batch.length, last, size, detect);
+  const boxes = await findBoxes(batch.length, last, size, detectIn(pipeline, batch));
   const found = batch.flatMap((waiting, frame) => (boxes[frame] ? [{ waiting, box: boxes[frame] }] : []));
   const seen = batch.map((_, frame) => boxes[frame] ?? null);
   const unseen = batch.map(({ at }) => cubeSight(at, size));
@@ -119,9 +130,7 @@ async function readBatch({ cropper, reader, detector }: Pipeline, batch: Stored[
   const crops: Crop[] = found.flatMap(({ waiting, box }, k) =>
     readerViews(box, tilts[k]).map((view) => ({ texture: waiting.texture, view })),
   );
-  const output = await run(reader, cropper.crop(crops, READER_SIZE), crops.length, READER_SIZE);
-  const outputs = { present: output("present"), stickers: output("stickers"), orientation: output("orientation") };
-  const turning = output("turning");
+  const { outputs, turning } = await readStickers(pipeline, crops);
   const readings: Reading[] = found.map(({ waiting }, k) => ({ at: waiting.at, ...combine(outputs, k, tilts[k]) }));
   const sights = new Map(
     readings.map((r, k) => [r.at, cubeSight(r.at, size, found[k]!.box, r, turnChance(turning, k, tilts[k]!.length))]),
@@ -135,11 +144,31 @@ let busy = false;
 let timeWanted = false;
 const line = createLine<Waiting>();
 const gate = createFrameGate();
+const told = new WeakSet<Waiting>();
+const STICKERS_EVERY = 4;
+const UPRIGHT = [0];
+
+const stored = (waiting: readonly Waiting[]): Promise<Stored[]> =>
+  Promise.all(waiting.map(async ({ picture, at, onlySight }) => ({ texture: await picture, at, onlySight })));
+
+async function lookAhead(ready: Pipeline, { look, passed }: { look: Waiting[]; passed: Waiting[] }) {
+  for (const waiting of [...passed, ...look]) told.add(waiting);
+  const batch = await stored(look);
+  const size = sizeOf(batch);
+  const boxes = await findBoxes(batch.length, last, size, detectIn(ready, batch));
+  const close = batch.flatMap(({ texture }, i) => {
+    const box = i % STICKERS_EVERY === 0 && boxes[i];
+    return box ? [{ i, crop: { texture, view: readerViews(box, UPRIGHT)[0]! } }] : [];
+  });
+  const crops = close.map(({ crop }) => crop);
+  const read = crops.length > 0 ? await readStickers(ready, crops) : null;
+  const readings = new Map(read && close.map(({ i }, k) => [i, combine(read.outputs, k, UPRIGHT)]));
+  const sights = batch.map(({ at }, i) => cubeSight(at, size, boxes[i] ?? undefined, readings.get(i)));
+  scope.postMessage({ type: "cube", sights });
+}
 
 async function answer(ready: Pipeline, waiting: Waiting[]) {
-  const batch = await Promise.all(
-    waiting.map(async ({ picture, at, onlySight }) => ({ texture: await picture, at, onlySight })),
-  );
+  const batch = await stored(waiting);
   const started = performance.now();
   const read = await readBatch(ready, batch, last).finally(() =>
     batch.forEach(({ texture }) => ready.cropper.release(texture)),
@@ -150,7 +179,8 @@ async function answer(ready: Pipeline, waiting: Waiting[]) {
   const readings = read.readings.filter((r) => wanted.has(r.at));
   const boxes = read.boxes.filter((_, i) => !batch[i]!.onlySight);
   const transfer = readings.flatMap((r) => [r.present.buffer, r.stickers.buffer, r.pose.buffer]);
-  const { size, sights } = read;
+  const { size } = read;
+  const sights = read.sights.filter((_, i) => !told.has(waiting[i]!));
   scope.postMessage({ type: "cube", sights });
   if (wanted.size > 0)
     scope.postMessage({ type: "readings", readings, boxes, size, lag: line.waiting(), gpuMs }, transfer);
@@ -164,6 +194,11 @@ async function pump(ready: Pipeline) {
       if (timeWanted) {
         timeWanted = false;
         scope.postMessage({ type: "timed", ms: await timeBatch(ready), frames: BATCH });
+        continue;
+      }
+      const ahead = line.ahead();
+      if (ahead) {
+        await lookAhead(ready, ahead);
         continue;
       }
       const batch = line.next();
@@ -190,7 +225,7 @@ scope.onmessage = async ({ data }) => {
     const onlySight = data.onlySight ?? false;
     if (ready && gate(data.at, line.waiting(), onlySight || data.spare)) {
       const picture = ready.cropper.store(data.frame).finally(() => data.frame.close());
-      line.push({ picture, at: data.at, onlySight });
+      line.push({ picture, at: data.at, onlySight }, data.landing);
     } else data.frame.close();
   } else {
     line.finish();

@@ -38,6 +38,10 @@ function scene(cubeLateBy = 0) {
   const self = {
     said,
     hands,
+    lateBy(ms: number) {
+      cubeLateBy = ms;
+      return self;
+    },
     during(ms: number, cube: CubeNow, wrists: { left?: boolean; right?: boolean; near?: boolean } = {}) {
       left = place(left, wrists.left);
       right = place(right, wrists.right);
@@ -189,7 +193,8 @@ describe("losing ready", () => {
   it("happens when the cube's pictures stop coming", () => {
     const { hands } = readied();
     const rest: Wrist = { resting: true, since: 300 };
-    expect(hands.see({ type: "wrists", at: 2_500, left: rest, right: rest })).toEqual([{ did: "unready", at: 2_500 }]);
+    expect(hands.see({ type: "wrists", at: 3_000, left: rest, right: rest })).toEqual([]);
+    expect(hands.see({ type: "wrists", at: 5_500, left: rest, right: rest })).toEqual([{ did: "unready", at: 5_500 }]);
   });
 
   it("by Escape lasts until the wrists have left and come back", () => {
@@ -213,6 +218,16 @@ describe("starting", () => {
     const run = scene(300).during(300, "still").during(1_100, "still", BOTH).during(300, "still", NONE);
     run.during(100, "carried").during(250, "turning").during(500, "turning", { left: true });
     expect(run.did()).toEqual(["ready", "lifted", "started"]);
+  });
+
+  it.each([1_300, 2_000])("is not lost when the cube is read %i ms late", (late) => {
+    const { said, did } = scene(late)
+      .during(300, "still")
+      .during(1_500, "still", BOTH)
+      .during(300, "still", NONE)
+      .during(late + 3_000, "turning");
+    expect(did()).toEqual(["ready", "lifted", "started"]);
+    expect(said.at(-1)!.at).toBeCloseTo(1_800, -2);
   });
 
   it("comes from nothing else: one wrist, a lift without the cube, or a cube moved and put down", () => {
@@ -248,6 +263,41 @@ describe("stopping", () => {
     expect(then(3_000, true)).toEqual(["landing", "resumed"]);
     expect(then(200, false)).toEqual([]);
     expect(then(200, true)).toEqual(["landing"]);
+  });
+
+  it.each([1_200, 2_000])(
+    "keeps the clock held while the cube is read %i ms late, then stops at the landing",
+    (late) => {
+      const { said, did } = solving()
+        .lateBy(late)
+        .during(100, "still")
+        .during(late + 600, "still", BOTH);
+      expect(did()).toEqual(["ready", "lifted", "started", "landing", "stopped"]);
+      expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_400, -2), from: "wrists" });
+    },
+  );
+
+  it("lets the clock run on when the wrists rest but the cube is not read at all", () => {
+    const run = solving();
+    const said: HandsSignal[] = [];
+    for (let at = 6_400; at < 12_000; at += FRAME)
+      said.push(...run.hands.see({ type: "wrists", at, left: hint(true), right: hint(true) }));
+    expect(said).toEqual([
+      { did: "landing", at: expect.closeTo(6_440, -2) },
+      { did: "resumed", at: expect.closeTo(10_440, -2) },
+    ]);
+  });
+
+  it("asks for the cube to be looked at ahead only while the clock is held", () => {
+    const run = solving();
+    expect(run.hands.landing()).toBe(false);
+    run.during(200, "turning", { near: true });
+    expect(run.hands.landing()).toBe(true);
+    run.during(200, "turning", { near: false });
+    expect(run.hands.landing()).toBe(false);
+    run.during(1_500, "still", BOTH);
+    expect(run.did().at(-1)).toBe("stopped");
+    expect(run.hands.landing()).toBe(false);
   });
 
   it("does not take wrists near their places for a landing in the first three seconds, but still stops on a real one", () => {
