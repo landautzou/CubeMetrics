@@ -10,7 +10,7 @@ export type PopupReview = Omit<
 >;
 
 const LONG_TIME = 7;
-const INK_FONT = '100px lcd, "Schibsted Grotesk", sans-serif';
+const INK_FONT = '100px digits, "Schibsted Grotesk", sans-serif';
 
 const selectAll = (e: { currentTarget: HTMLTextAreaElement }) => e.currentTarget.select();
 

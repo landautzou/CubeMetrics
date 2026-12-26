@@ -1,15 +1,15 @@
 # CubeMetrics
 
-A personal 3x3 speedcubing timer in the style of csTimer: hold-and-release timing with WCA inspection, solves and averages saved in the browser, and csTimer-compatible exports.
+A 3x3 speedcubing timer in the style of csTimer: hold-and-release timing with WCA inspection, solves and averages saved in the browser, and csTimer-compatible exports. What comes next is in [the plan](docs/superpowers/plans/2026-12-25-public-app.md).
 
 ## Where data is kept
 
 - **Solves** and each solve's timing record (solve start, inspection start, time, penalty, and room for phase and move data) live in IndexedDB, database `cubemetrics`. The first start after the update moves solves from the old `cubemetrics.solves` local-storage key, checks the count and total time, and only then removes the old key. If that fails, the times stay in local storage and keep working there.
-- **Import and export:** ☰ → Export writes a cstimer file of the times, and ☰ → Import reads one, from here or from cstimer. Its 3x3 sessions join the list by date, solves already in the list are skipped, and other puzzles are left out. The file holds times, penalties, scrambles and comments, not steps or video.
+- **Import and export:** ☰ → Your data → Export writes a cstimer file of the times, and ☰ → Your data → Import reads one, from here or from cstimer. Its 3x3 sessions join the list by date, solves already in the list are skipped, and other puzzles are left out. The file holds times, penalties, scrambles and comments, not steps or video.
 - **Saved video** lives in the origin-private file system (OPFS), folder `videos/`, written by a worker. Nothing is saved unless you press Save. Webcam footage of each solve is held in memory, with a "Keep this solve's video?" bar over the feed, and is dropped when the next solve starts. A solve's popup can attach a video file: once it passes the 30 / 60 fps check it gets the same Save bar, and is dropped the same way if not saved. The popup also downloads or deletes a saved video. Saved video is capped by Settings → video (default 5 GB).
 - **Settings** stay in local storage. So do the hands-free timer's wrist places: two boxes and six small grey pictures of the wrists, kept only in this browser.
-- **First visit:** with no solves yet, a line under the time opens ☰ → Set up camera. It turns the camera on, waits for the cube reader, times it, and checks how the cube is held. ☰ → Solve analysis has the same check with the files and speed figures.
-- **Setup files** (reader and detector models, habits, J Perm list) load by themselves with `npm run dev` and `npm run preview`, on any port and from any worktree beside the main folder. They come from `../cubemetrics-files`, next to the repo and outside git: `reader.onnx`, `detector.onnx`, `habits.json` and `jperm.json`. To use another folder, set the `CUBEMETRICS_FILES` environment variable to its path. A file in `public/` is used before the folder's, and a file picked in ☰ → Solve analysis is used before both, on that port only. That window says where each file came from. The folder is never part of a build, so the J Perm list stays off the public site.
+- **First visit:** with no solves yet, a line under the time opens ☰ → Camera → Set up camera. It turns the camera on, waits for the cube reader, times it, and checks how the cube is held. ☰ → Camera → Solve analysis has the same check with the files and speed figures.
+- **Setup files** (reader and detector models, habits, J Perm list) load by themselves with `npm run dev` and `npm run preview`, on any port and from any worktree beside the main folder. They come from `../cubemetrics-files`, next to the repo and outside git: `reader.onnx`, `detector.onnx`, `habits.json` and `jperm.json`. To use another folder, set the `CUBEMETRICS_FILES` environment variable to its path. A file in `public/` is used before the folder's, and a file picked in ☰ → Camera → Solve analysis is used before both, on that port only. That window says where each file came from. The folder is never part of a build, so the J Perm list stays off the public site.
 - The app asks the browser for persistent storage once, and warns only if that first answer is no; Settings → video shows the current answer. Real quota and eviction behaviour need a manual check in each browser.
 
 ## Commands
@@ -48,6 +48,7 @@ Everything lives in `src/`, one folder per concern. Tests sit next to the code t
 | `lint/`              | The local oxlint plugin that enforces this layout, and its tests.                                                                                                                                | —              |
 | `tools/readings/`    | Offline Python script that records a clip's sticker readings with cubevision v7 (models not in this repo).                                                                                       | —              |
 | `tools/algorithms/`  | Node script that fetches J Perm's OLL and PLL lists from jperm.net into `clips/` (kept out of git).                                                                                              | —              |
+| `tools/digits-font/` | Python script that makes the timer's digit font from DSEG.                                                                                                                                       | —              |
 | `tools/setup-files/` | Vite plugin that serves the setup files to the dev and preview servers from a folder outside the repo.                                                                                           | —              |
 | `tools/training/`    | Offline pipeline that labels frames of exactly recovered solves and fine-tunes a copy of the reader on them, judged on a held-back solve. Everything it writes stays in `clips/`.                | —              |
 
@@ -73,6 +74,8 @@ Each rule is enforced by a check, and each check's error message names the fix. 
 
 Exceptions go on the offending line with a reason: `// oxlint-disable-next-line <rule> -- <reason>`.
 
-## Credits
+## Licence and credits
 
-The timer fonts and the iconfont are csTimer's. The camera and film icons in `src/app/fonts/icomoon-camera.woff` are from [IcoMoon Free](https://github.com/Keyamoon/IcoMoon-Free) by Keyamoon, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).
+CubeMetrics is under the [GPL-3.0](LICENSE). ☰ → Help → Credits lists the work it is built on, and a new font, icon set, model or library is added there when it is added to the app.
+
+The timer's digits are [DSEG7 Classic Bold](https://github.com/keshikan/DSEG) by keshikan, narrowed by `tools/digits-font/make_digits.py` and under the SIL Open Font License (`src/app/fonts/digits-OFL.txt`). The iconfont is [csTimer](https://github.com/cs0x7f/cstimer)'s, under the GPL-3.0. The camera and film icons in `src/app/fonts/icomoon-camera.woff` are from [IcoMoon Free](https://github.com/Keyamoon/IcoMoon-Free) by Keyamoon, licensed under [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/).

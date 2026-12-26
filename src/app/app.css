@@ -1,7 +1,7 @@
 /* One look: Schibsted Grotesk for all text (SIL Open Font License,
-   fonts/SchibstedGrotesk-OFL.txt), cstimer's 'lcd' digits for the time, navy
-   and blues on a pale ground, square corners. The lcd font and the iconfont
-   are cstimer's own; the camera and film icons ('iconfont-cam') are from
+   fonts/SchibstedGrotesk-OFL.txt), digital-clock digits for the time (DSEG,
+   narrowed; fonts/digits-OFL.txt), navy and blues on a pale ground, square
+   corners. The iconfont is cstimer's own (GPL-3.0); the camera and film icons ('iconfont-cam') are from
    IcoMoon Free, CC BY 4.0. */
 @font-face {
   font-family: "Schibsted Grotesk";
@@ -10,8 +10,8 @@
   font-display: swap;
 }
 @font-face {
-  font-family: "lcd";
-  src: url("./fonts/lcd.woff") format("woff");
+  font-family: "digits";
+  src: url("./fonts/digits.woff2") format("woff2");
 }
 @font-face {
   font-family: "iconfont";
@@ -216,28 +216,63 @@ body {
   left: 0.5rem;
   top: 4.6rem;
   z-index: 210;
-  display: flex;
-  flex-direction: column;
+  width: 17rem;
   padding: 0.3rem;
   border: 1px solid var(--line);
-  border-radius: 0;
-  min-width: 10rem;
 }
-.cm-menu-item {
+.cm-menu-group {
+  border-bottom: 1px solid var(--line);
+}
+.cm-menu-group:has(.cm-menu-item) {
+  padding-bottom: 0.35rem;
+}
+.cm-menu button {
   all: unset;
   display: flex;
   align-items: center;
-  gap: 0.6rem;
-  padding: 0.45rem 0.6rem;
-  font-size: 1.1rem;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 2.7rem;
+  gap: 0.75rem;
+  padding: 0 0.75rem;
   cursor: pointer;
-  border-radius: 0;
 }
-.cm-menu-item .icon {
-  font-size: 1.6rem;
+.cm-menu .cm-menu-head {
+  min-height: 3rem;
+  font-size: 1.1rem;
+  font-weight: 700;
 }
-.cm-menu-item:hover {
-  background: color-mix(in srgb, var(--button) 60%, transparent);
+.cm-menu .cm-menu-item {
+  gap: 0.7rem;
+  padding-left: 2.85rem;
+  font-size: 1.05rem;
+}
+.cm-menu button:hover {
+  background: var(--button);
+}
+.cm-menu button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: -2px;
+}
+.cm-menu svg {
+  flex: none;
+  width: 1.35rem;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.8;
+}
+.cm-menu-item svg {
+  width: 1.2rem;
+}
+.cm-menu-head span + svg {
+  width: 1rem;
+}
+.cm-menu button svg + span {
+  flex: 1;
+}
+.cm-menu-state {
+  font-size: 0.85rem;
+  color: var(--link);
 }
 
 /* ---------- left column ---------- */
@@ -354,7 +389,7 @@ body {
   display: grid;
   grid-template-columns: auto auto auto;
   align-items: baseline;
-  font-family: lcd, "Schibsted Grotesk", sans-serif;
+  font-family: digits, "Schibsted Grotesk", sans-serif;
   --widest: calc(100cqw / 3);
   font-size: min(calc(var(--timer-size) * 1rem), var(--widest));
   line-height: 1;
@@ -397,7 +432,7 @@ body {
 .cm-adp {
   font-size: 0.75em;
 }
-/* The lcd font has no letters and no plus, so they come from the text font, which looks far larger at the same size. */
+/* The digit font has no letters and no plus, so they come from the text font, which looks far larger at the same size. */
 .cm-plus {
   font-size: 0.35em;
 }
@@ -959,6 +994,26 @@ body {
 .cm-dialog-option {
   inset: 20% 25%;
 }
+.cm-dialog-credits {
+  inset: 0;
+  width: min(92vw, 46rem);
+  height: fit-content;
+  max-height: 92vh;
+  margin: auto;
+  overflow: auto;
+}
+.cm-dialog-credits p {
+  margin: 0.4rem 1rem 0.7rem;
+  line-height: 1.45;
+}
+.cm-dialog-credits td {
+  padding: 0.4rem 0.6rem;
+  text-align: left;
+  vertical-align: top;
+}
+.cm-dialog-credits td:not(:nth-child(2)) {
+  white-space: nowrap;
+}
 .cm-dialog-hands {
   inset: 9% 0 auto;
   width: min(92vw, 106vh);
@@ -1221,7 +1276,7 @@ body {
   border-color: transparent;
 }
 
-/* The lcd font leaves 0.131em blank above its digits and 0.154em below, so the margins are what the
+/* The digit font leaves 0.131em blank above its digits and 0.154em below, so the margins are what the
    eye sees. A longer time is smaller but takes the same height: the buttons stay under the pointer. */
 .cm-solve-page {
   display: flow-root;
@@ -1233,7 +1288,7 @@ body {
   --size: 7.75rem;
   --spare: calc((7.75rem - var(--size)) * 0.3575);
   margin: calc(2.25rem + var(--spare) - 0.131em) 0 calc(2.25rem + var(--spare) - 0.154em);
-  font-family: lcd, "Schibsted Grotesk", sans-serif;
+  font-family: digits, "Schibsted Grotesk", sans-serif;
   font-size: var(--size);
   line-height: 1;
   white-space: nowrap;

@@ -75,6 +75,7 @@ export function HandsSetup(props: {
   seen: SeenNow | null;
   onZones: (zones: Zones) => void;
   onLearn: () => void;
+  onTurnOn: (() => void) | null;
   onClose: () => void;
 }) {
   const { stream, zones, lesson, seen } = props;
@@ -114,9 +115,11 @@ export function HandsSetup(props: {
           <li data-ok={seen.cube === "still" || undefined}>Cube: {CUBE[seen.cube]}</li>
         </ul>
       )}
+      {props.onTurnOn && <p>The hands-free timer is off.</p>}
       <div className="cm-buttons">
         <input type="button" value="OK" onClick={props.onClose} />
         <input type="button" value="Learn" disabled={!stream || learning} onClick={props.onLearn} />
+        {props.onTurnOn && <input type="button" value="Turn on" onClick={props.onTurnOn} />}
       </div>
     </div>
   );

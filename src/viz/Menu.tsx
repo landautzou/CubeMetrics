@@ -1,0 +1,89 @@
+const ICONS = {
+  camera: "M3 7h12v10H3zM15 11l6-3.5v9L15 13",
+  data: "M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0",
+  help: "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM9 9.5c0-4 6-4 6 0c0 2-3 2.2-3 4.5M12 16.5v1.5",
+  settings: "M4 7h9M17 7h3M4 17h3M11 17h9M13 4.5h4v5h-4zM7 14.5h4v5H7z",
+  power: "M12 3v9M7 6.5a8 8 0 1 0 10 0",
+  aim: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z",
+  hands: "M7 21v-6l-3-4l1.5-1.5L8 12V4h2.5v6V3H13v7V4h2.5v7V6H18v9l-2 6z",
+  graph: "M4 4v16h16M7 15l4-5l3 3l5-7",
+  film: "M3 5h18v14H3zM7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4",
+  import: "M12 3v11M7.5 10l4.5 4.5l4.5-4.5M4 15v5h16v-5",
+  export: "M12 15V4M7.5 8L12 3.5L16.5 8M4 15v5h16v-5",
+  book: "M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2c2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14",
+  closed: "M5 9l7 7l7-7",
+  open: "M5 15l7-7l7 7",
+} as const;
+
+export type MenuIcon = keyof typeof ICONS;
+
+export interface MenuItem {
+  icon: MenuIcon;
+  name: string;
+  state?: string;
+  onPick: () => void;
+}
+
+export interface MenuGroup {
+  id: string;
+  name: string;
+  icon: MenuIcon;
+  items: MenuItem[];
+}
+
+const Icon = ({ name }: { name: MenuIcon }) => (
+  <svg viewBox="0 0 24 24" aria-hidden="true">
+    <path d={ICONS[name]} />
+  </svg>
+);
+
+export function Menu({
+  groups,
+  open,
+  onOpen,
+  onPicked,
+  onSettings,
+}: {
+  groups: MenuGroup[];
+  open: string | null;
+  onOpen: (id: string | null) => void;
+  onPicked: () => void;
+  onSettings: () => void;
+}) {
+  const pick = (action: () => void) => () => {
+    onPicked();
+    action();
+  };
+  return (
+    <nav className="cm-menu cm-board" aria-label="Menu" onClick={(e) => e.stopPropagation()}>
+      {groups.map((group) => {
+        const isOpen = group.id === open;
+        return (
+          <div key={group.id} className="cm-menu-group">
+            <button
+              type="button"
+              className="cm-menu-head"
+              aria-expanded={isOpen}
+              onClick={() => onOpen(isOpen ? null : group.id)}
+            >
+              <Icon name={group.icon} />
+              <span>{group.name}</span>
+              <Icon name={isOpen ? "open" : "closed"} />
+            </button>
+            {isOpen &&
+              group.items.map(({ icon, name, state, onPick }) => (
+                <button key={name} type="button" className="cm-menu-item" onClick={pick(onPick)}>
+                  <Icon name={icon} />
+                  <span>{name}</span> {state && <span className="cm-menu-state">{state}</span>}
+                </button>
+              ))}
+          </div>
+        );
+      })}
+      <button type="button" className="cm-menu-head" onClick={pick(onSettings)}>
+        <Icon name="settings" />
+        <span>Settings</span>
+      </button>
+    </nav>
+  );
+}
