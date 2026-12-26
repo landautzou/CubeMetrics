@@ -89,6 +89,7 @@ interface Probe {
 
 export interface FrameWatcher {
   frame: (frame: VideoFrame, at: number, arrivedAt: number) => void;
+  landing: () => boolean;
   wantsCube: () => boolean;
   cube: (sights: CubeSight[]) => void;
 }
@@ -212,7 +213,8 @@ export function useAnalysis(options: {
     const reader = usable.startReader();
     const search = usable.startSearch();
     const current = createSession<VideoFrame>({
-      read: (frame, at) => reader.post({ type: "frame", frame, at }, [frame]),
+      read: (frame, at) =>
+        reader.post({ type: "frame", frame, at, landing: watcherRef.current?.landing() ?? false }, [frame]),
       finishReading: () => reader.post({ type: "finish" }),
       startSearch: (scramble, drill) => {
         const { habits, algorithms } = kitRef.current;

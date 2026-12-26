@@ -30,7 +30,7 @@ export function cubeSight(
   reading?: Pick<Reading, "present" | "stickers">,
   turning = 0,
 ): CubeSight {
-  if (!box || !reading || box.sure <= SURE) return { at, cube: null, turning: 0, plain: null };
+  if (!box || box.sure <= SURE) return { at, cube: null, turning: 0, plain: null };
   const scale = MEASURED_HEIGHT / height;
-  return { at, cube: { x: box.cx * scale, y: box.cy * scale }, turning, plain: plainness(reading) };
+  return { at, cube: { x: box.cx * scale, y: box.cy * scale }, turning, plain: reading ? plainness(reading) : null };
 }

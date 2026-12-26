@@ -48,7 +48,7 @@ async function setup() {
   const store = memorySolveStore();
   const watcherRef: { current: FrameWatcher | null } = { current: null };
   const watchCube = (wanted: boolean) =>
-    void (watcherRef.current = { frame: () => {}, wantsCube: () => wanted, cube: () => {} });
+    void (watcherRef.current = { frame: () => {}, landing: () => false, wantsCube: () => wanted, cube: () => {} });
   const hook = renderHook(() =>
     useAnalysis({
       analysis,

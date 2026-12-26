@@ -248,6 +248,28 @@ Only a rest of 0.4 s or more before the solve counts for this, so a hand that ho
 
 The start had a fault of its own when the reader was late: the pick-up was judged against where the wrists were by then, not when the frame was taken. With the reader 300 ms late, one start of eight was lost. None is now.
 
+### A reader that falls behind (measured, 2026-12-26)
+
+The owner still found the stop slow at the desk. With a game running, the reader falls a second or more behind the camera, and the measurements above stopped at 0.4 s. Past one second three things went wrong:
+
+- The held clock gave up waiting for the cube after a second and ran on, with the hands still down.
+- The stop was as late as the reader, and once its time was 0.69 s too long.
+- After the lift, a start was dropped because the last news of the cube was over a second old.
+
+The wait is now counted in frames the reader has read, not in time on the clock, with a limit of 4 s for a reader that says nothing at all. When both wrists are back, the page marks its frames as a landing. The reader then looks for the cube from just before the landing first, and reads the stickers of every fourth of those frames, enough to see that the cube is solved. The frames that waited are still read afterwards, in order, for the move list.
+
+Seven solves of the two recordings, replayed with the app's own queue and a made-up time for each batch:
+
+| Card                        | Time settles after landing, before | After          | Clock ran on while the hands were down, before and after |
+| --------------------------- | ---------------------------------- | -------------- | -------------------------------------------------------- |
+| Quiet                       | 0.29 to 0.38 s                     | the same       | 0, 0                                                     |
+| Busy, 0.15 s a batch and up | 0.80 to 1.34 s                     | 0.30 to 0.93 s | 5, 0                                                     |
+| Very busy, 0.3 s and up     | 1.54 s to more than 6 s            | 0.43 to 1.42 s | 7, 0                                                     |
+
+In the real app, beside a page that keeps the graphics card full, one filmed solve never started before. It now starts, the clock holds as the hands land, and the time settles 0.6 s later.
+
+If only one wrist is recognised, the clock still holds only once the reader has seen the cube come down, so it is as late as the reader.
+
 **Not tested:** the real webcam, inspection on film, typing or using the mouse with the cube in view, really changed light, and a bumped camera. In the solves filmed with the keyboard the cube is never put down, so this timer cannot time them.
 
 ### Checks still worth making

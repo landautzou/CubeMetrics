@@ -126,7 +126,7 @@ async function worker() {
   await import("./worker");
   const post = (data: ToReader) => scope.onmessage!({ data });
   const close = vi.fn<() => void>();
-  const frame = (at: number, shown: Shown = {}, use: { onlySight?: true; spare?: true } = {}) => {
+  const frame = (at: number, shown: Shown = {}, use: { onlySight?: true; spare?: true; landing?: true } = {}) => {
     const { cube = CUBE, colour = 0, width = 1280, height = 720 } = shown;
     const picture = { displayWidth: width, displayHeight: height, cube, colour, close };
     post({ type: "frame", frame: picture as unknown as VideoFrame, at, ...use });
@@ -313,6 +313,30 @@ describe("the reader", () => {
     free();
     await settle();
     expect(readTimes()).toEqual(at);
+  });
+
+  it("looks for the cube at the landing before the frames that wait, tells each sight once, and still reads all", async () => {
+    const { frame, said, readTimes, sightTimes, of } = await ready();
+    const at = times(0, 64);
+    const free = holdCard();
+    at.slice(0, 48).forEach((t) => frame(t));
+    at.slice(48).forEach((t) => frame(t, { cube: { ...CUBE, cy: 600 } }, { landing: true }));
+    await settle();
+    free();
+    await settle();
+    expect(sightTimes()).toEqual([...at.slice(0, 8), ...at.slice(40)]);
+    const ahead = of("cube")[1]!.sights;
+    expect(ahead).toHaveLength(24);
+    expect(ahead.map((s) => Math.round(s.cube!.y))).toEqual(at.slice(40).map((_, i) => (i < 8 ? 400 : 600)));
+    expect(ahead.map((s) => s.plain)).toEqual(ahead.map((_, i) => (i % 4 === 0 ? 1 : null)));
+    expect(
+      said
+        .filter((m) => m.type !== "ready")
+        .map((m) => m.type)
+        .slice(0, 4),
+    ).toEqual(["cube", "readings", "cube", "cube"]);
+    expect(readTimes()).toEqual(at);
+    expect(card.stored.size).toBe(0);
   });
 
   it("keeps 30 frames a second of a solve on a slow computer, and catches up afterwards", async () => {
