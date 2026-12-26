@@ -1,3 +1,4 @@
+import { cameraOf } from "../video/cameras";
 import { FRAMES_TO_MEASURE } from "../video/frameRate";
 import type { CameraView } from "../viz/CameraPanel";
 import type { Capture, CaptureProblem, CaptureSource } from "./useCapture";
@@ -37,7 +38,10 @@ function describeProblem(problem: CaptureProblem, source: CaptureSource["kind"])
 }
 
 function shownSource(source: CaptureSource | null): CameraView["source"] {
-  return source?.kind === "file" ? { kind: "file", name: source.name } : { kind: "camera" };
+  if (source === null) return { kind: "camera" };
+  return source.kind === "file"
+    ? { kind: "file", name: source.name }
+    : { kind: "camera", name: cameraOf(source.stream).name };
 }
 
 export function cameraView(capture: Capture): CameraView | null {

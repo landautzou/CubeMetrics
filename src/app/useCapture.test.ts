@@ -1,5 +1,6 @@
 import { act, renderHook } from "@testing-library/react";
 import type { Platform } from "../platform/browser";
+import type { CameraChoice } from "../video/cameras";
 import { useCapture } from "./useCapture";
 
 function fakeStream() {
@@ -18,7 +19,14 @@ function pending<T>() {
   return { promise, resolve, reject };
 }
 
-function setup() {
+function namedStream(id: string, label: string) {
+  const track = Object.assign(new EventTarget(), { label, getSettings: () => ({ deviceId: id }), stop: () => {} });
+  const stream = { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream;
+  return { stream, unplug: () => act(() => void track.dispatchEvent(new Event("ended"))) };
+}
+
+function setup(chosen: CameraChoice | null = null) {
+  const onMissing = vi.fn<(wanted: CameraChoice) => void>();
   const cameras: ReturnType<typeof pending<MediaStream>>[] = [];
   const release = vi.fn<(url: string) => void>();
   const deps: Pick<Platform, "openCamera" | "openVideoFile"> = {
@@ -32,7 +40,7 @@ function setup() {
       return { url, release: () => release(url) };
     }),
   };
-  const hook = renderHook(() => useCapture(deps));
+  const hook = renderHook(() => useCapture(deps, { chosen, onMissing }));
   const grantCamera = async (index = 0) => {
     const camera = fakeStream();
     await act(async () => cameras[index]!.resolve(camera.stream));
@@ -42,7 +50,7 @@ function setup() {
     act(() => {
       for (let i = 0; i < count; i++) hook.result.current.frame({ time: start + i / fps, width: 1280, height: 720 });
     });
-  return { hook, deps, cameras, release, grantCamera, frames, current: () => hook.result.current.capture };
+  return { hook, deps, cameras, release, grantCamera, onMissing, frames, current: () => hook.result.current.capture };
 }
 
 const video = (name: string) => new File(["frames"], name, { type: "video/mp4" });
@@ -85,6 +93,65 @@ describe("choosing a source", () => {
       status: "measuring",
       source: { kind: "file", name: "solve.mp4", url: "blob:solve.mp4" },
     });
+  });
+});
+
+describe("choosing which camera", () => {
+  const PHONE = { id: "p", name: "Pixel 9" };
+  const gone = () => new DOMException("gone", "OverconstrainedError");
+
+  it("opens the chosen camera", async () => {
+    const { hook, deps, onMissing, grantCamera, current } = setup(PHONE);
+    act(() => hook.result.current.camera());
+    expect(deps.openCamera).toHaveBeenLastCalledWith("p");
+    await grantCamera();
+    expect(current().status).toBe("measuring");
+    expect(onMissing).not.toHaveBeenCalled();
+  });
+
+  it("opens the default camera when the chosen one is not connected, and says which is missing", async () => {
+    const { hook, deps, cameras, onMissing, grantCamera, current } = setup(PHONE);
+    act(() => hook.result.current.camera());
+    await act(async () => cameras[0]!.reject(gone()));
+    expect(vi.mocked(deps.openCamera).mock.calls).toEqual([["p"], []]);
+    await grantCamera(1);
+    expect(current().status).toBe("measuring");
+    expect(onMissing).toHaveBeenCalledExactlyOnceWith(PHONE);
+  });
+
+  it("does not take another camera when the chosen one is blocked or busy", async () => {
+    for (const name of ["NotAllowedError", "NotReadableError"]) {
+      const { hook, deps, cameras, current } = setup(PHONE);
+      act(() => hook.result.current.camera());
+      await act(async () => cameras[0]!.reject(new DOMException("no", name)));
+      expect(current().status).toBe("rejected");
+      expect(deps.openCamera).toHaveBeenCalledTimes(1);
+    }
+  });
+
+  it("goes back to the default camera when the one in use is unplugged", async () => {
+    const { hook, deps, cameras, onMissing, frames, grantCamera, current } = setup();
+    const { stream, unplug } = namedStream("p", "Pixel 9");
+    act(() => hook.result.current.open(PHONE));
+    await act(async () => cameras[0]!.resolve(stream));
+    frames(30, 60);
+    expect(current().status).toBe("accepted");
+    unplug();
+    expect(deps.openCamera).toHaveBeenLastCalledWith("p");
+    await act(async () => cameras[1]!.reject(gone()));
+    await grantCamera(2);
+    expect(onMissing).toHaveBeenCalledExactlyOnceWith(PHONE);
+    expect(current().status).toBe("measuring");
+  });
+
+  it("does not keep reopening a camera that ends before it is measured", async () => {
+    const { hook, deps, cameras, current } = setup();
+    const { stream, unplug } = namedStream("p", "Pixel 9");
+    act(() => hook.result.current.camera());
+    await act(async () => cameras[0]!.resolve(stream));
+    unplug();
+    expect(current()).toMatchObject({ status: "rejected", problem: { kind: "unavailable" } });
+    expect(deps.openCamera).toHaveBeenCalledTimes(1);
   });
 });
 

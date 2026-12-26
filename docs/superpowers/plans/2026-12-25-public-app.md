@@ -4,7 +4,7 @@
 
 The decisions come from the owner's interview on 2026-12-25. The drafts are on the "CubeMetrics menu and digits draft" canvas.
 
-Steps 1 to 3 are built. Step 4 is next. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
+Steps 1 to 4 are built. Step 5 is next. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
 
 ## Steps
 
@@ -13,7 +13,7 @@ Steps 1 to 3 are built. Step 4 is next. Before you build a step, add its task li
 | 1    | Menu, digits, licence and Credits        | Built in PR 42                                                                 |
 | 2    | Full backup, offline use and install     | Built in PR 43                                                                 |
 | 3    | Appearance tab                           | Built in PR 44                                                                 |
-| 4    | Camera picker                            | Next. The Mac instructions wait for the owner's Mac, around 2027-01-15         |
+| 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
 | 5    | Trainer                                  | Needs a clickable draft first                                                  |
 | 6    | Recap                                    | Needs step 5 and a clickable draft                                             |
 | 7    | Phone camera by QR code                  | Needs a video quality test, a clickable draft and the owner's Supabase project |
@@ -35,28 +35,17 @@ The owner dropped WCA linking and Bluetooth cubes. Other languages are not plann
 - Nothing new uses the graphics card while the reader is reading the cube.
 - Credits lists every borrowed font, icon set, model, library and algorithm list.
 
-## Still to try on steps 1 to 3
+## Still to try on steps 1 to 4
 
 The tests do not cover these. The owner tries them at the desk.
 
 - [ ] Use Glass with the real camera on, and check that solves are still read.
 - [ ] Analyse a solve with the internet off, after two visits with the camera on.
 - [ ] Install the app from ☰ → Help → Install app.
+- [ ] Pick another camera in ☰ → Camera → Set up camera, then pull its cable out.
+- [ ] Use an Android phone as the camera, both ways. The owner has no Android phone, so this needs a tester.
 
 ## Next steps
-
-### Step 4: camera picker
-
-The user picks a camera from a list and gets instructions for their phone and computer.
-
-| Phone   | Computer   | How                                     |
-| ------- | ---------- | --------------------------------------- |
-| iPhone  | Mac        | Continuity Camera                       |
-| Android | Windows 11 | Phone Link                              |
-| Android | Either     | USB webcam mode, on phones that have it |
-| iPhone  | Windows    | Step 7                                  |
-
-The phone stands where the webcam would, or slightly higher.
 
 ### Step 5: trainer
 
@@ -74,6 +63,7 @@ The phone stands where the webcam would, or slightly higher.
 
 ### Step 7: phone camera by QR code
 
+- `docs/research/iphone-to-windows.md` compares the ways to use an iPhone with Windows. It suggests a first test on a real iPhone with VDO.Ninja, which needs no code.
 - Test the video quality first. Send old recordings through the same kind of video link and count how many solves are still read correctly.
 - The user scans a QR code, and the phone sends its video straight to the computer.
 - Supabase connects the two devices. The video does not pass through it.
@@ -103,7 +93,7 @@ Build a timer layout for small screens.
 
 Put letters on the cube net, and add cues that do not depend on red and green.
 
-## What steps 1 to 3 built
+## What steps 1 to 4 built
 
 ### Step 1: menu, digits, licence and Credits
 
@@ -126,3 +116,11 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 - Links and averages have a contrast of at least 4.5 to 1, or 7 to 1 over a picture. The app makes an accent colour lighter or darker until it reaches that.
 - `src/app/useLook.ts` keeps the user's own picture and font in the browser's private file storage. They are not in a backup. If one is missing, the app returns to the built-in look and says so.
 - Glass has no blur while the camera is on.
+
+### Step 4: camera picker
+
+- `src/video/cameras.ts` holds what is kept for each camera: the learned position and the wrist places. `src/app/useCameras.ts` saves it.
+- What was learned before this step goes to the first default camera that opens.
+- `src/app/useCapture.ts` opens the chosen camera. If it is missing or unplugged, it opens the default one, and a notice says so.
+- `src/viz/PhoneSteps.tsx` has the steps for Android. They come from Microsoft's and Google's help pages, and nobody has tried them.
+- For iPhone it says "Not yet". The Mac steps, for Continuity Camera, are still to be written.

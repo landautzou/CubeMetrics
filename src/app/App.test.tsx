@@ -1479,13 +1479,12 @@ describe("camera panel", () => {
     const posted: string[] = [];
     const followed: ToFollow[] = [];
     const searched: ToSearch[] = [];
-    const written = new Map<string, Blob>();
     const frames: { seen: (frame: VideoFrame, at: number, arrivedAt: number) => void } = { seen: () => {} };
     const analysis: AnalysisPlatform = {
       problem: null,
       files: {
         read: async (file) => (kept[file] ? new Blob([kept[file]]) : null),
-        write: async (file, data) => void written.set(file, data),
+        write: async () => {},
       },
       siteFile: async (file) => (site[file] ? { blob: new Blob([site[file]]), from: "folder" } : null),
       setupFolder: async () => ({ path: "C:/files", found: true }),
@@ -1512,7 +1511,7 @@ describe("camera panel", () => {
         return () => {};
       },
     };
-    return { analysis, heard, posted, searched, followed, written, frames };
+    return { analysis, heard, posted, searched, followed, frames };
   }
 
   describe("scramble check", () => {
@@ -1882,8 +1881,8 @@ describe("camera panel", () => {
   });
 
   it("checks the camera from setup and learns where it looks from two seconds of the usual hold", async () => {
-    const { analysis, heard, posted, written, frames } = fakeAnalysis();
-    await setup({ ...camera(fakeStream().stream), analysis });
+    const { analysis, heard, posted, frames } = fakeAnalysis();
+    const { store } = await setup({ ...camera(fakeStream().stream), analysis });
     await within(panel()).findByText(/Measuring frame rate/);
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
@@ -1912,10 +1911,9 @@ describe("camera panel", () => {
     });
     expect(await within(dialog).findByText("The camera gives 60 frames a second.")).toBeInTheDocument();
     expect(dialog).toHaveTextContent("Camera position learned from this hold");
-    await waitFor(() => expect(written.has("habits")).toBe(true));
-    const habits = JSON.parse(await written.get("habits")!.text());
-    expect(habits.uses).toEqual(["R"]);
-    expect(habits.camera.matrix).not.toEqual(CAMERA.matrix);
+    const { positions } = JSON.parse(store.get("cubemetrics.cameras")!);
+    expect(positions[""].matrix).toHaveLength(9);
+    expect(positions[""].matrix).not.toEqual(CAMERA.matrix);
   });
 
   async function readyToCheck() {
@@ -1949,8 +1947,8 @@ describe("camera panel", () => {
     const guideWindow = () => screen.getByRole("dialog", { name: "Set up camera" });
 
     it("invites a new visitor, times the reader by itself, learns the camera, and is not offered again", async () => {
-      const { analysis, heard, posted, written, frames } = fakeAnalysis({}, SITE_ONLY);
-      await setup({ ...camera(fakeStream().stream), analysis });
+      const { analysis, heard, posted, frames } = fakeAnalysis({}, SITE_ONLY);
+      const { store } = await setup({ ...camera(fakeStream().stream), analysis });
       await within(panel()).findByText(/Measuring frame rate/);
       fireEvent.click(invite()!);
       expect(guideWindow()).toHaveTextContent("Counting how many pictures a second");
@@ -1974,7 +1972,7 @@ describe("camera panel", () => {
         heard.reader({ type: "finished" });
       });
       expect(guideWindow()).toHaveTextContent("The camera is set up");
-      await waitFor(() => expect(written.has("habits")).toBe(true));
+      expect(Object.keys(JSON.parse(store.get("cubemetrics.cameras")!).positions)).toHaveLength(1);
       fireEvent.click(within(guideWindow()).getByRole("button", { name: "OK" }));
       expect(invite()).toBeNull();
     });
@@ -1989,6 +1987,84 @@ describe("camera panel", () => {
       fireEvent.click(within(guideWindow()).getByRole("button", { name: "Turn camera on" }));
       await within(panel()).findByText(/Measuring frame rate/);
       expect(JSON.parse(deps.storage.getItem(SETTINGS_KEY)!).camera).toBe(true);
+    });
+
+    const plugged = (id: string, label: string) => {
+      const track = { label, getSettings: () => ({ deviceId: id }), stop: () => {} };
+      return {
+        getTracks: () => [track],
+        getVideoTracks: () => [{ ...track, addEventListener: () => {}, removeEventListener: () => {} }],
+      } as unknown as MediaStream;
+    };
+    const DESK = { id: "desk", name: "Webcam C920" };
+    const PHONE = { id: "phone", name: "Pixel 9" };
+    const twoCameras = () => ({
+      openCamera: vi.fn<Platform["openCamera"]>(async (id) =>
+        id === "phone" ? plugged("phone", "Pixel 9") : plugged("desk", "Webcam C920 (046d:082d)"),
+      ),
+      cameras: { list: async () => [DESK, PHONE], watch: () => () => {} },
+    });
+    const measured = async (name: string) => {
+      await within(panel()).findByText(name);
+      await within(panel()).findByText(/Measuring frame rate/);
+      for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    };
+
+    it("switches camera from the list, keeps the choice, and asks for the new camera's setup once", async () => {
+      const { analysis } = fakeAnalysis();
+      const { store, deps } = await setup({ ...twoCameras(), analysis });
+      await measured("Webcam C920");
+      const kept = () => JSON.parse(store.get("cubemetrics.cameras")!);
+      await waitFor(() => expect(Object.keys(kept().positions)).toEqual(["desk"]));
+      fromMenu("Set up camera");
+      expect(guideWindow()).toHaveTextContent("The camera is set up");
+      fireEvent.change(await within(guideWindow()).findByRole("combobox", { name: "Camera" }), {
+        target: { value: "phone" },
+      });
+      await measured("Pixel 9");
+      expect(deps.openCamera).toHaveBeenLastCalledWith("phone");
+      expect(guideWindow()).toHaveTextContent("white on top and green facing you");
+      expect(screen.queryByText(/is new here/)).toBeNull();
+      fireEvent.click(within(guideWindow()).getByRole("button", { name: "OK" }));
+      expect(await screen.findByText(/Pixel 9 is new here.*Set up camera/)).toBeInTheDocument();
+      expect(kept()).toMatchObject({ chosen: PHONE });
+      expect(Object.keys(kept().positions)).toEqual(["desk"]);
+      cleanup();
+      const again = await setup({ ...twoCameras(), analysis }, Object.fromEntries(store));
+      expect(again.deps.openCamera).toHaveBeenLastCalledWith("phone");
+    });
+
+    it("lists the cameras as soon as one is allowed, so a slow one can be left for another", async () => {
+      const { analysis } = fakeAnalysis();
+      let allowed = false;
+      const { openCamera, cameras } = twoCameras();
+      await setup(
+        {
+          analysis,
+          openCamera: vi.fn<Platform["openCamera"]>((id) => ((allowed = true), openCamera(id))),
+          cameras: { ...cameras, list: async () => (allowed ? cameras.list() : []) },
+        },
+        { [SETTINGS_KEY]: JSON.stringify({ camera: false }) },
+      );
+      fromMenu("Set up camera");
+      expect(within(guideWindow()).queryByRole("combobox", { name: "Camera" })).toBeNull();
+      fireEvent.click(within(guideWindow()).getByRole("button", { name: "Turn camera on" }));
+      await within(panel()).findByText(/Measuring frame rate/);
+      for (let i = 0; i < 30; i++) frame({ captureTime: (i * 1000) / 15 }, 0);
+      expect(guideWindow()).toHaveTextContent("too slow");
+      expect(await within(guideWindow()).findByRole("combobox", { name: "Camera" })).toHaveDisplayValue("Webcam C920");
+    });
+
+    it("leaves the chosen camera out of a full backup", async () => {
+      const { analysis } = fakeAnalysis();
+      const chosen = JSON.stringify({ chosen: PHONE });
+      const { deps } = await setup({ ...twoCameras(), analysis }, { "cubemetrics.cameras": chosen });
+      fromMenu("Full backup");
+      await waitFor(() => expect(deps.download).toHaveBeenCalled());
+      const content = vi.mocked(deps.download).mock.calls[0]![1];
+      const text = typeof content === "string" ? content : await content.text();
+      expect(text).toContain("settings");
+      expect(text).not.toContain("Pixel 9");
     });
 
     it("does not invite someone who has solves, or whose browser can't read a cube", async () => {
@@ -2303,7 +2379,8 @@ describe("camera panel", () => {
       expect(within(dialog).getByRole("status")).toHaveTextContent("1 of 3: rest both wrists");
       await during(17_000, "away", "still");
       expect(within(dialog).getByRole("status")).toHaveTextContent("It didn't work.");
-      expect(store.has("cubemetrics.wrists")).toBe(false);
+      const learned = () => Object.keys(JSON.parse(store.get("cubemetrics.cameras")!).wrists);
+      expect(learned()).toHaveLength(0);
 
       fireEvent.click(learn);
       for (let round = 1; round <= 3; round++) {
@@ -2313,7 +2390,7 @@ describe("camera panel", () => {
       }
       await during(100, "away", "still");
       expect(within(dialog).getByRole("status")).toHaveTextContent("It worked.");
-      expect(store.has("cubemetrics.wrists")).toBe(true);
+      expect(learned()).toHaveLength(1);
       const now = () => within(dialog).getByRole("list", { name: "What it sees now" });
       expect(now()).toHaveTextContent("Left wrist: not resting");
       await during(500, "rest", "still");
@@ -2540,7 +2617,12 @@ describe("camera panel", () => {
 
   it("names the webcam's own setting when it sends fewer frames than it is set to", async () => {
     const stop = vi.fn<() => void>();
-    const track = { stop, getSettings: () => ({ frameRate: 30 }) };
+    const track = {
+      stop,
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      getSettings: () => ({ frameRate: 30 }),
+    };
     const stream = { getTracks: () => [track], getVideoTracks: () => [track] } as unknown as MediaStream;
     await setup(camera(stream));
     await within(panel()).findByText(/Measuring frame rate/);

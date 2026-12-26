@@ -45,6 +45,7 @@ describe("checkCamera", () => {
 
   it.each([
     ["a slow camera", { fps: 24 }, /24 frames a second.*Close games and other programs/],
+    ["a phone that stands upright", { width: 720, height: 1280 }, /upright \(720×1280\).*on its side/],
     ["a low resolution", { width: 640, height: 480 }, /640×480.*1280×720/],
     ["a small cube", { size: 0.08 }, /8% of the picture's width.*closer/],
     ["a cube that fills the picture", { size: 0.7 }, /70% of the picture's width.*back/],

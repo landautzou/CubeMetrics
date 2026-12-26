@@ -18,7 +18,7 @@ export function habitsFrom(keys: readonly string[], camera: Camera): Habits {
 const isNumbers = (value: unknown, length: number): value is number[] =>
   Array.isArray(value) && value.length === length && value.every((n) => typeof n === "number" && Number.isFinite(n));
 
-function parseCamera(value: unknown): Camera | null {
+export function parseCamera(value: unknown): Camera | null {
   if (typeof value !== "object" || value === null) return null;
   const { matrix, side, role } = value as Record<string, unknown>;
   if (!isNumbers(matrix, 9) || (side !== 0 && side !== 1) || !isNumbers(role, 6)) return null;
