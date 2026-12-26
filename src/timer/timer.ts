@@ -20,7 +20,7 @@ interface Inspection {
   spoken: number;
 }
 
-type HandsDid = "ready" | "unready" | "lifted" | "started" | "landing" | "resumed" | "stopped";
+type HandsDid = "ready" | "unready" | "lifted" | "returned" | "started" | "landing" | "resumed" | "stopped";
 
 export type TimerEvent =
   | { type: "down" | "up" | "tick" | "escape" | "blur"; at: number }
@@ -108,6 +108,7 @@ function handsStep(
   }
   if (state.phase === "holding" && state.hands) {
     if (did === "lifted") return to({ ...state, hands: "lifted" });
+    if (did === "returned") return to({ ...state, hands: "resting" });
     if (did === "unready") return letGo(state);
     if (did === "started") return begin(state, at);
   }

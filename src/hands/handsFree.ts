@@ -5,8 +5,13 @@ export type HandsInput =
   { type: "wrists"; at: number; left: Wrist; right: Wrist } | ({ type: "cube" } & CubeSight) | { type: "release" };
 
 export type HandsSignal =
-  | { did: "ready" | "unready" | "lifted" | "started" | "landing" | "resumed"; at: number }
+  | { did: "ready" | "unready" | "lifted" | "returned" | "started" | "landing" | "resumed"; at: number }
   | { did: "stopped"; at: number; from: "wrists" | "cube" };
+
+interface Rest {
+  since: number;
+  until: number;
+}
 
 interface Lifted {
   phase: "lifted";
@@ -15,6 +20,7 @@ interface Lifted {
   highSince: number | null;
   pickedUpAt: number | null;
   turns: number;
+  back: Rest | null;
 }
 
 interface Solving {
@@ -42,7 +48,10 @@ const NOTHING_SEEN: Ending = { restedSince: null, downAt: null, solvedLowSince: 
 
 export const STILL_MS = 500;
 export const CONFIRM_MS = 500;
+const UNSTEADY_MS = 250;
+const TWITCH_MS = 500;
 const PICK_UP_MS = 1000;
+const PUT_DOWN_MS = 300;
 const NO_TURN_MS = 2000;
 const TURNING = 0.8;
 const TURNS = 3;
@@ -66,8 +75,12 @@ export function createHandsFree() {
   let mustLeave = false;
   let cube: CubeRest = UNKNOWN_CUBE;
   let cubeAt = -Infinity;
-  let lastRest: { since: number; until: number } | null = null;
+  let unsteadySince: number | null = null;
+  let lastRest: Rest | null = null;
 
+  const steady = () =>
+    cube.still !== null || (cube.y !== null && unsteadySince !== null && cubeAt - unsteadySince < UNSTEADY_MS);
+  const onDesk = (y: number) => (cube.still && cube.still.y >= y - DESK_DEPTH ? cube.still : null);
   const bothRest = () => left.resting && right.resting;
   const restingSince = () => Math.max(left.since, right.since);
 
@@ -75,7 +88,7 @@ export function createHandsFree() {
   const liftedAt = () => Math.min(...[left, right].filter((w) => !w.resting).map((w) => w.since));
   const wasResting = () => (bothRest() && !mustLeave ? { since: restingSince(), until: Infinity } : lastRest);
   const toLifted = (at: number, y: number): HandsSignal => {
-    now = { phase: "lifted", at, y, highSince: null, pickedUpAt: null, turns: 0 };
+    now = { phase: "lifted", at, y, highSince: null, pickedUpAt: null, turns: 0, back: null };
     lastRest = null;
     return { did: "lifted", at };
   };
@@ -105,17 +118,38 @@ export function createHandsFree() {
     }
     const lost = at - cubeAt > UNREAD_MS;
     if (now.phase === "ready" && lost) return unready(at);
-    return now.phase === "lifted" && (lost || bothRest()) ? unready(at) : [];
+    if (now.phase !== "lifted") return [];
+    if (lost) return unready(at);
+    if (bothRest()) now.back = { since: restingSince(), until: Infinity };
+    else if (before) now.back = left.faded || right.faded ? null : { ...before, until: liftedAt() };
+    return [];
+  };
+
+  const cameBack = (state: Lifted, back: Rest, at: number): HandsSignal[] => {
+    if (back.since - state.at >= TWITCH_MS) {
+      if (back.until < Infinity) lastRest = back;
+      return unready(at);
+    }
+    if (back.until < Infinity) {
+      now = { ...state, at: back.until, back: null };
+      return [];
+    }
+    now = { phase: "ready", y: state.y };
+    return [{ did: "returned", at }];
   };
 
   const lifted = (state: Lifted, { at, turning }: CubeSight): HandsSignal[] => {
-    if (at < state.at) return cube.still ? [] : unready(at);
+    if (at < state.at) return steady() ? [] : unready(at);
     const high = cube.y !== null && cube.y < state.y - LIFTED;
     const pickedUpAt = state.pickedUpAt ?? (high ? state.highSince : null);
     const turns = state.turns >= TURNS ? TURNS : pickedUpAt !== null && turning > TURNING ? state.turns + 1 : 0;
     now = { ...state, highSince: high ? (state.highSince ?? at) : null, pickedUpAt, turns };
-    if (pickedUpAt === null) return at - state.at > PICK_UP_MS ? unready(at) : [];
-    if (cube.still && cube.still.since > pickedUpAt) return unready(at);
+    if (pickedUpAt === null) {
+      if (state.back && cube.y !== null && !high && at >= state.back.since) return cameBack(state, state.back, at);
+      return at - state.at > PICK_UP_MS ? unready(at) : [];
+    }
+    const down = onDesk(state.y);
+    if (down && down.since > pickedUpAt && at - down.since >= PUT_DOWN_MS) return unready(at);
     const solvingNow = turns === TURNS || at - pickedUpAt >= NO_TURN_MS;
     const restedThen = [left, right].some((wrist) => wrist.resting && wrist.since <= at);
     if (!solvingNow || at - state.at < CONFIRM_MS || restedThen) return [];
@@ -134,7 +168,6 @@ export function createHandsFree() {
     return [{ did: "started", at: state.at }];
   };
 
-  const cubeDown = ({ y }: Solving) => (cube.still && cube.still.y >= y - DESK_DEPTH ? cube.still : null);
   const cubeLow = ({ y, lowSince }: Solving, at: number) => {
     if (cube.y === null) return lowSince;
     return cube.y >= y - DESK_DEPTH ? (lowSince ?? at) : null;
@@ -164,7 +197,7 @@ export function createHandsFree() {
   const landing = (state: Solving, at: number): HandsSignal[] => {
     const near = (wrist: Wrist) => wrist.resting || wrist.near === true;
     const nearSince = near(left) && near(right) ? (state.nearSince ?? at) : null;
-    const down = cubeDown(state);
+    const down = onDesk(state.y);
     const sure = down !== null || (left.near === true && right.near === true);
     const landed = down !== null || (nearSince !== null && at - nearSince >= NEAR_MS);
     const awaySince = landed || nearSince !== null ? null : (state.awaySince ?? at);
@@ -202,7 +235,7 @@ export function createHandsFree() {
   };
 
   const solving = (state: Solving, at: number): HandsSignal[] => {
-    const down = cubeDown(state);
+    const down = onDesk(state.y);
     const lowSince = cubeLow(state, at);
     const paused = state.paused === "yes";
     const holding = paused && at >= state.pausedAt && (state.awaySince ?? at) >= at;
@@ -235,7 +268,8 @@ export function createHandsFree() {
       }
       cube = rest(input);
       cubeAt = input.at;
-      if (now.phase === "ready") return cube.still ? [] : unready(input.at);
+      unsteadySince = cube.still ? null : (unsteadySince ?? cubeAt);
+      if (now.phase === "ready") return steady() ? [] : unready(input.at);
       if (now.phase === "lifted") return lifted(now, input);
       return now.phase === "solving" ? solving(now, input.at) : ready();
     },

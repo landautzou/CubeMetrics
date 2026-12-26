@@ -124,6 +124,28 @@ describe("a wrist in its zone", () => {
     expect(leaving.at(-1)).not.toHaveProperty("faded");
   });
 
+  it("keeps resting through one look that hardly matches, and through a camera that freezes", () => {
+    const other = seen(4);
+    const faint = seen(1).values.map((v, i) => Math.round(0.3 * v + 0.7 * other.values[i]!));
+    const poor = { ...other, values: faint };
+    expect(likeness(poor, LOOK)).toBeLessThan(0.5);
+    const wrist = createWrist([LOOK]);
+    let at = 0;
+    const next = (patch: Patch) => wrist((at += FRAME), patch);
+    times(40, () => next(seen(1)));
+    const near = { ...other, values: seen(1).values.map((v, i) => Math.round((v + other.values[i]!) / 2)) };
+    const steps = times(30, (i) => ({
+      ...other,
+      values: seen(1).values.map((v, k) => Math.round(v + ((near.values[k]! - v) * i) / 30)),
+    }));
+    expect(steps.every((patch) => next(patch).resting)).toBe(true);
+    times(30, () => next(seen(1)));
+    at += 900;
+    expect(times(20, () => next(seen(1))).every((w) => w.resting)).toBe(true);
+    at += 900;
+    expect(times(20, () => next(seen(4))).at(-1)).toMatchObject({ resting: false, faded: true });
+  });
+
   it("does not rest on a still zone without a wrist, or lift because of one odd frame", () => {
     expect(watch(times(60, () => ({ seed: 4 }))).some((w) => w.resting)).toBe(false);
     const odd = watch([

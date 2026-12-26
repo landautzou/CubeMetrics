@@ -7,7 +7,16 @@ const FRAME = 1000 / 60;
 const REST_Y = 600;
 
 type CubeNow =
-  "still" | "sliding" | "turning" | "held still" | "carried" | "unseen" | "solved" | "solved in the air" | "nudged";
+  | "still"
+  | "sliding"
+  | "turning"
+  | "held still"
+  | "carried"
+  | "unseen"
+  | "misread"
+  | "solved"
+  | "solved in the air"
+  | "nudged";
 
 function scene(cubeLateBy = 0) {
   const hands = createHandsFree();
@@ -25,6 +34,7 @@ function scene(cubeLateBy = 0) {
     const wobble = frame % 2 ? 25 : 0;
     if (now === "still" || now === "solved") y = REST_Y;
     if (now === "sliding" || now === "nudged") y = REST_Y + wobble;
+    if (now === "misread") y = REST_Y - 60;
     if (now === "carried") y = 420 + 3 * (frame % 20);
     if (now === "turning") y = 380 + wobble;
     if (now === "held still" || now === "solved in the air") y = 380;
@@ -54,6 +64,10 @@ function scene(cubeLateBy = 0) {
           said.push(...hands.see({ type: "cube", ...sight }));
         late = late.filter((s) => s.at > at - cubeLateBy);
       }
+      return self;
+    },
+    gap(ms: number) {
+      at += ms;
       return self;
     },
     escape() {
@@ -131,6 +145,19 @@ describe("a wrist that is no longer recognised but has not moved", () => {
     expect(see(hands, 1_000, 1_200, FADED)).toEqual(["unready"]);
   });
 
+  it("starts nothing when it fades just after hands that were away came back, before the cube is read", () => {
+    const hands = createHandsFree();
+    see(hands, 0, 1_000, RESTING);
+    const wrists = (at: number, wrist: Wrist) => hands.see({ type: "wrists", at, left: wrist, right: wrist });
+    expect(wrists(1_010, { resting: false, since: 1_010 })).toEqual([{ did: "lifted", at: 1_010 }]);
+    expect(wrists(1_700, { resting: true, since: 1_610 })).toEqual([]);
+    expect(wrists(2_300, { resting: false, since: 2_300, faded: true })).toEqual([]);
+    const cube = { x: 700, y: REST_Y };
+    const late = Array.from({ length: 80 }, (_, i) => 1_000 + i * FRAME);
+    const said = late.flatMap((at) => hands.see({ type: "cube", at, cube, turning: 0.1, plain: 0.4 }));
+    expect(said.map((s) => s.did)).toEqual(["unready"]);
+  });
+
   it("does not count as having left after Escape", () => {
     const hands = createHandsFree();
     see(hands, 0, 1_000, RESTING);
@@ -141,6 +168,12 @@ describe("a wrist that is no longer recognised but has not moved", () => {
 });
 
 describe("getting ready", () => {
+  it("works when the reader is so far behind that it reads only every tenth frame", () => {
+    const slow = scene().during(300, "still").during(FRAME, "still", BOTH);
+    for (let i = 0; i < 6; i++) slow.gap(150).during(FRAME, "still");
+    expect(slow.did()).toEqual(["ready"]);
+  });
+
   it("takes both wrists and the cube still for half a second", () => {
     expect(scene().during(300, "still").during(480, "still", BOTH).did()).toEqual([]);
     const { said } = readied();
@@ -180,14 +213,39 @@ describe("getting ready", () => {
 });
 
 describe("losing ready", () => {
-  it("happens at once when the cube moves under still wrists, and no clock follows", () => {
-    expect(readied().during(60, "sliding").did()).toEqual(["ready", "unready"]);
-    expect(readied().during(60, "sliding").during(3_000, "turning", NONE).did()).toEqual(["ready", "unready"]);
+  it("happens within a third of a second when the cube moves under still wrists, and no clock follows", () => {
+    expect(readied().during(300, "sliding").did()).toEqual(["ready", "unready"]);
+    expect(readied().during(300, "sliding").during(3_000, "turning", NONE).did()).toEqual(["ready", "unready"]);
   });
 
-  it("happens at once when the cube is out of view for longer than 100 ms, but not for a shorter flicker", () => {
-    expect(readied().during(60, "unseen").during(300, "still").did()).toEqual(["ready"]);
-    expect(readied().during(140, "unseen").did()).toEqual(["ready", "unready"]);
+  it("happens when the cube is out of view for longer than half a second, but not for a shorter flicker", () => {
+    expect(readied().during(400, "unseen").during(300, "still").did()).toEqual(["ready"]);
+    expect(readied().during(600, "unseen").did()).toEqual(["ready", "unready"]);
+  });
+
+  it("does not come from the camera skipping, or from one frame that puts the cube elsewhere", () => {
+    expect(readied().gap(300).during(500, "still").did()).toEqual(["ready"]);
+    expect(readied().during(FRAME, "misread").during(500, "still").did()).toEqual(["ready"]);
+    const started = readied().gap(300).during(200, "still").during(300, "still", NONE).during(500, "turning");
+    expect(started.did()).toEqual(["ready", "lifted", "started"]);
+  });
+
+  it.each([0, 300])("does not come from a wrist that twitches and rests again, with the cube %i ms late", (late) => {
+    const twitched = scene(late).during(300, "still").during(1_200, "still", BOTH);
+    twitched.during(150, "still", { right: false }).during(late + 100, "still", BOTH);
+    expect(twitched.did()).toEqual(["ready", "lifted", "returned"]);
+    twitched
+      .during(500, "still")
+      .during(300, "still", NONE)
+      .during(late + 500, "turning");
+    expect(twitched.did()).toEqual(["ready", "lifted", "returned", "lifted", "started"]);
+    expect(twitched.said.at(-1)!.at).toBeCloseTo(1_750 + late + 500, -2);
+  });
+
+  it("does come from hands that were away for longer, and takes the half second again", () => {
+    const back = readied().during(700, "still", NONE).during(300, "still", BOTH);
+    expect(back.did()).toEqual(["ready", "lifted", "unready"]);
+    expect(back.during(400, "still").did().at(-1)).toBe("ready");
   });
 
   it("happens when the cube's pictures stop coming", () => {
@@ -206,6 +264,53 @@ describe("losing ready", () => {
 });
 
 describe("starting", () => {
+  it.each([0, 300])("is not lost to a look at the cube before the first turn, with the cube %i ms late", (late) => {
+    const { said, did } = scene(late)
+      .during(300, "still")
+      .during(1_200, "still", BOTH)
+      .during(300, "still", NONE)
+      .during(100, "carried")
+      .during(700, "held still")
+      .during(late + 500, "turning");
+    expect(did()).toEqual(["ready", "lifted", "started"]);
+    expect(said.at(-1)!.at).toBeCloseTo(1_500, -2);
+  });
+
+  it("is not lost when both wrists seem to rest for a moment after the pick-up", () => {
+    const run = readied().during(300, "still", NONE).during(100, "carried").during(300, "turning", BOTH);
+    expect(run.during(500, "turning", NONE).did()).toEqual(["ready", "lifted", "started"]);
+  });
+
+  it.each([130, 600])(
+    "is not lost when hands held still in the air pass for resting, %i ms before the cube is read",
+    (late) => {
+      const run = scene(late).during(300, "still").during(1_200, "still", BOTH).during(200, "still", NONE);
+      run
+        .during(180, "held still")
+        .during(250, "held still", BOTH)
+        .during(late + 700, "turning", NONE);
+      expect(run.did()).toEqual(["ready", "lifted", "started"]);
+      expect(run.said.at(-1)!.at).toBeCloseTo(1_500, -2);
+    },
+  );
+
+  it("is not lost when the hands hide the cube while they pass for resting", () => {
+    const run = readied().during(200, "still", NONE).during(200, "unseen", BOTH).during(600, "turning", NONE);
+    expect(run.did()).toEqual(["ready", "lifted", "started"]);
+  });
+
+  it("counts from the last lift when a twitch came just before it and the cube is read late", () => {
+    const run = scene(600).during(300, "still").during(1_200, "still", BOTH).during(100, "still", NONE);
+    run.during(250, "still", BOTH).during(300, "still", NONE).during(1_600, "turning");
+    expect(run.did()).toEqual(["ready", "lifted", "started"]);
+    expect(run.said.at(-1)!.at).toBeCloseTo(1_850, -2);
+  });
+
+  it("does not come from a scrambled cube put down again before it was turned", () => {
+    const put = readied().during(300, "still", NONE).during(700, "held still").during(400, "still", BOTH);
+    expect(put.did()).toEqual(["ready", "lifted", "unready"]);
+  });
+
   it("waits for the lift, the pick-up and the first turns, then counts from the lift", () => {
     const { said, during } = readied().during(300, "still", NONE);
     during(100, "carried");

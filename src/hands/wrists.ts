@@ -25,6 +25,8 @@ export const SEARCH = 10;
 const SEARCH_STEP = 2;
 const SETTLE_MS = 80;
 const LOOK_AGAIN_MS = 100;
+const STAYS_ALIKE = 0.8;
+const POOR_LOOKS = 3;
 const BLIND_MS = 500;
 const LANDING_MS = 1000;
 const NEAR = 0.75;
@@ -106,11 +108,13 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
   let movedAt: number | null = null;
   let lookedAt = -Infinity;
   let alike = false;
+  let poorLooks = 0;
   let bestLike = 0;
   let restLike = 1;
 
   const forgetLook = () => {
     alike = false;
+    poorLooks = 0;
     lookedAt = -Infinity;
   };
 
@@ -133,9 +137,10 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
 
     calmSince = moved < rules.calm ? (calmSince ?? at) : null;
     const settled = calmSince !== null && at - calmSince >= SETTLE_MS;
-    if ((wrist.resting || settled) && at - lookedAt >= LOOK_AGAIN_MS) {
+    if ((wrist.resting || settled) && (blind || at - lookedAt >= LOOK_AGAIN_MS)) {
       const like = likeLooks(patch);
-      alike = like >= rules.alike;
+      alike = like >= rules.alike * (wrist.resting ? STAYS_ALIKE : 1);
+      poorLooks = alike ? 0 : poorLooks + 1;
       bestLike = wrist.resting ? Math.max(bestLike, like) : like;
       if (wrist.resting && !landing && at - wrist.since >= PROPER_REST_MS) restLike = bestLike;
       lookedAt = at;
@@ -149,8 +154,9 @@ export function createWrist(looks: readonly Patch[], rules: WristRules = WRIST_R
       if (wrist.faded && moved >= rules.moving) wrist = { resting: false, since: at };
       return wrist;
     }
-    if (blind || (!alike && calmSince !== null)) wrist = { resting: false, since: at, faded: true };
-    else if (!alike) wrist = { resting: false, since: movedAt ?? at };
+    const poor = !alike && (calmSince === null || poorLooks >= POOR_LOOKS);
+    if (!alike && (blind || (poor && calmSince !== null))) wrist = { resting: false, since: at, faded: true };
+    else if (poor) wrist = { resting: false, since: movedAt ?? at };
     else if (moved < rules.moving * dullness) movedAt = null;
     else if (movedAt === null) movedAt = at;
     else wrist = { resting: false, since: movedAt };

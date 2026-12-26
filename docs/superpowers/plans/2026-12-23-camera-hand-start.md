@@ -174,11 +174,11 @@ The picture had to favour an ending by 1.5 a frame. Real +2s favour theirs by on
 
 ## What was built
 
-**The owner's rules.** Ready needs both wrists inside their boxes and still for 0.5 s, with the cube lying still in view. Not ready is the default. The cube moving, a wrist leaving, or either out of view drops ready at once and restarts the 0.5 s. Escape undoes ready until both hands have left and come back.
+**The owner's rules.** Ready needs both wrists inside their boxes and still for 0.5 s, with the cube lying still in view. Not ready is the default. The cube moving, a wrist leaving, or either out of view drops ready and restarts the 0.5 s, with a little patience since 2026-12-26 (see "Ready that lets go too easily"). Escape undoes ready until both hands have left and come back.
 
 - **Start:** both wrists lift, then the cube is picked up and turned. The clock shows only once that is certain, counted from the lift. If it is not certain, nothing is shown or saved. Certain means at least 0.5 s after the lift, the cube 15 pixels up, and three readings in a row that say it is being turned, or 2 s in the air.
 - **Stop:** the cube lies still and both wrists are back. The time is the wrists' landing. If the wrists are not seen within 1 s, it is the cube's landing plus 64 ms, and a notice says the time may be 0.05 s off. A cube picked up again straight away still ends the solve (2026-12-24): the timer remembers that both wrists rested or that the cube was low and looked solved, and waits for the camera's readings to catch up before it lets the clock run on. In the eight recorded solves the cube was never low before the last 0.11 s. With a pick-up spliced in 0.1 to 0.8 s after each landing, the clock used to run on in nearly every pick-up under 0.4 s; now all stop, within 48 ms of the true time.
-- **Gaps:** the cube may be missing from the readings for up to 100 ms without dropping ready.
+- **Gaps:** the cube may be missing from the readings for up to 0.5 s without dropping ready, as long as it is in the same place afterwards.
 - **A wrist that stops being recognised without moving is not a lift.** Ready drops and no clock starts. Without this, one lesson started a solve 208 ms early.
 - **A solved-looking cube never gets ready.**
 - **The scramble check does not stop it.** A cube with a wrong scramble gets ready and starts, as with the spacebar, and the solve is saved and marked the same way. A cube put down halfway through a scramble can get ready too.
@@ -269,6 +269,39 @@ Seven solves of the two recordings, replayed with the app's own queue and a made
 In the real app, beside a page that keeps the graphics card full, one filmed solve never started before. It now starts, the clock holds as the hands land, and the time settles 0.6 s later.
 
 If only one wrist is recognised, the clock still holds only once the reader has seen the cube come down, so it is as late as the reader.
+
+### Ready that lets go too easily (measured, 2026-12-26)
+
+The owner reported that ready was sometimes cancelled with the hands still in place, and that the timer sometimes stopped right after a solve began.
+
+**Ready.** One bad reading was enough to cancel it, and real rests come close to every limit: the cube's box moved up to 13.6 pixels with the hands still (limit 14), a wrist's picture changed by 4.8 (limit 4.5, twice in a row), and a match fell to 0.62 (limit 0.5). A gap of more than 0.1 s between readings of the cube also cancelled it. In the app beside a page that keeps the graphics card full, gaps reached 0.077 s. Now:
+
+- The cube may go unseen for 0.5 s, if it is in the same place afterwards, and may look unsteady for 0.25 s.
+- A resting wrist has to match badly (below 0.4) three times in a row before it counts as gone. After a frozen camera it still counts as resting if it still matches.
+- Hands that lift for less than 0.5 s and come back, with the cube still on the desk, are ready again at once. The green goes off meanwhile, and the screen stays clear.
+
+**The start.** After the lift, a cube that lay still for 0.19 s before the first sure turns counted as put down again, even high in the air, and the start was thrown away. In the filmed solves the cube is held that still every second or two. It now counts as put down only within 130 pixels of where it lay, and after 0.3 s; in the eight solves it is never nearer than 155 pixels until the end. Hands held still in the air can also pass for resting, so they count as back only once the cube was seen on the desk at that moment.
+
+Seven filmed solves, frozen just after the pick-up as if the solver took a look. A frozen picture is stiller than a real hand, so this is the worst case:
+
+| Look  | Timed right before | After  |
+| ----- | ------------------ | ------ |
+| None  | 7 of 7             | 7 of 7 |
+| 0.3 s | 1 of 7             | 7 of 7 |
+| 0.6 s | 1 of 7             | 7 of 7 |
+| 1.2 s | 1 of 7             | 7 of 7 |
+
+With the 1.2 s look, three of the seven started 1.6 to 1.8 s late and then stopped 4.6 to 16.7 s early, because the timer had got ready with the cube in the air.
+
+Both recordings, replayed three times each with the picture made worse at random:
+
+| Made worse by                      | Ready cancelled, before and after | Solves started, before and after |
+| ---------------------------------- | --------------------------------- | -------------------------------- |
+| Camera gaps of 0.11 to 0.23 s      | 21, 0                             | 12, 21 of 21                     |
+| Light jumping by up to a quarter   | 25, 0                             | 20, 20 of 21                     |
+| Gaps, light, grain and a busy card | 18, 0                             | 9, 21 of 21                      |
+
+No replay started a clock without a solve or stopped one early. As filmed, start and stop times did not change. With a card so slow that it reads 18 to 30 frames a second, ready still often comes too late to see (9 of 15 rests).
 
 **Not tested:** the real webcam, inspection on film, typing or using the mouse with the cube in view, really changed light, and a bumped camera. In the solves filmed with the keyboard the cube is never put down, so this timer cannot time them.
 

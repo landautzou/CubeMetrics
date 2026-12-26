@@ -20,8 +20,7 @@ const FALLING = 0.84;
 const FALL_MS = 1500;
 const LOOK_MS = 200;
 const SOLVED = 0.75;
-const PAUSE_MS = 400;
-export const BRIDGE_MS = 100;
+const UNSEEN_MS = 500;
 
 const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
 const span = (values: readonly number[]) => Math.max(...values) - Math.min(...values);
@@ -46,14 +45,14 @@ export function createCubeRest() {
   };
 
   return ({ at, cube, plain }: CubeSight): CubeRest => {
-    if (at - toldAt > PAUSE_MS) {
+    if (at - toldAt > UNSEEN_MS) {
       seen = [];
       still = null;
       movedAt = null;
     }
     toldAt = at;
     const last = seen.at(-1);
-    if (last ? at - last.at > BRIDGE_MS : cube === null) {
+    if (last ? at - last.at > UNSEEN_MS : cube === null) {
       seen = [];
       disturbed(at);
     }
