@@ -23,8 +23,14 @@ function solveReadings(scramble: string, solution: string, until?: number): Read
   return simulateReadings({ ...options, end: until ?? (turns.at(-1)?.at ?? 0) + 1000 }).map((r) => ({ ...r, pose }));
 }
 
-function analyse(readings: readonly Reading[], start: number, scramble = SCRAMBLE, ending: Ending = "solved") {
-  const analysis = startAnalysis(scramble, KIT);
+function analyse(
+  readings: readonly Reading[],
+  start: number,
+  scramble = SCRAMBLE,
+  ending: Ending = "solved",
+  kit = KIT,
+) {
+  const analysis = startAnalysis(scramble, kit);
   for (const reading of readings) analysis.push(reading);
   return analysis.finish(start, ending);
 }
@@ -74,6 +80,21 @@ describe("startAnalysis", () => {
     expect(result.found.moves.map((m) => m.move).join(" ")).toBe(SOLUTION);
     expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
   });
+
+  it.each(["solved", "+2"] as const)(
+    "ends the list at the last turn when the cube is put down turned about: %s",
+    (ending) => {
+      const made = ending === "+2" ? SOLUTION.slice(0, SOLUTION.lastIndexOf(" ")) : SOLUTION;
+      const readings = solveReadings(SCRAMBLE, made, 1000 + 21 * 250 + 3000);
+      const lastTurn = 1000 + (made.split(" ").length - 1) * 250;
+      const putDown = heldPose(CAMERA, applyMoves(scrambleToFacelets(""), ["z2"]));
+      const turned = readings.map((r) => (r.at > lastTurn + 600 ? { ...r, pose: putDown } : r));
+      const result = analyse(turned, 800, SCRAMBLE, ending, { ...KIT, algorithms: [] });
+      if (!result.ok) throw new Error(result.reason);
+      expect(result.found.moves.map((m) => m.move).join(" ")).toBe(made);
+      expect(result.found.steps.at(-1)!.case).toBe("PLL T");
+    },
+  );
 
   it("leaves out a turn misread while the cube was turned about before the timer started, and keeps the faces right", () => {
     const [, readings] = simulateMoves("F y L' R U R' U'", { pauseMs: 700, fps: 60 });
