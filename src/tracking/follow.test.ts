@@ -99,6 +99,23 @@ describe("followScramble", () => {
     });
   });
 
+  it.each([4, 5, 8])("follows a long scramble typed in by hand, %i times the usual test one", (times) => {
+    const scramble = Array(times).fill(SCRAMBLE).join(" ");
+    expect(follow(scramble, { scramble })).toMatchObject({
+      last: { kind: "following", done: times * 10, total: times * 10 },
+      warned: false,
+    });
+  });
+
+  it.each([4, 5])("keeps up with ten wrong moves in a row in a long scramble, %i times the usual one", (times) => {
+    const scramble = Array(times).fill(SCRAMBLE).join(" ");
+    const made = `${SCRAMBLE} R U2 B D' R2 F U' L F2 D R' B2`;
+    expect(follow(made, { scramble, present: THREE_FACES }).last).toMatchObject({
+      kind: "wrong",
+      slip: { number: 13, next: 12, made: made.split(" ") },
+    });
+  });
+
   it("keeps the moves really made through a second slip further on", () => {
     const made = "R U2 F L D2 B R U L2 F";
     expect(follow(made).last).toMatchObject({ kind: "wrong", slip: { number: 3, made: made.split(" ") } });
