@@ -15,7 +15,7 @@ Steps 1 to 6 are built. Step 7 is next. Before you build a step, add its task li
 | 3    | Appearance tab                           | Built in PR 44                                                                 |
 | 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
 | 5    | Trainer                                  | Built in PR 49, changed after use in PR 52                                     |
-| 6    | Recap                                    | Built in the PR for the branch `recap`                                         |
+| 6    | Recap                                    | Built in PR 55                                                                 |
 | 7    | Phone camera by QR code                  | Needs a video quality test, a clickable draft and the owner's Supabase project |
 | 8    | Accounts and sync                        | Needs the owner's Supabase project                                             |
 | 9    | "How does this work"                     | Needs steps 5 to 8, so that it shows the final screens                         |
@@ -126,6 +126,6 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 ### Step 6: recap
 
 - The design, the owner's decisions and the rules are in [the recap note](../specs/2026-12-26-recap-design.md).
-- `src/training/recap.ts` holds the rules: `inPeriod`, `stepsSeen`, `unnecessaryTurns` and `recapOf`. It returns figures and kinds, never sentences.
+- `src/training/recap.ts` holds the rules: `inPeriod`, `stepsSeen` and `recapOf`. The time lost in a step comes from `src/analysis/stepCost.ts`. It returns figures and kinds, never sentences.
 - `src/app/useRecap.ts` reads the saved analyses while the page is open. `src/viz/Recap.tsx` writes the sentences and draws the page.
 - Tests: the rules in `recap.test.ts`, and the page, its links, the drill and the keys in `App.test.tsx`.

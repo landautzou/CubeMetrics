@@ -1,4 +1,4 @@
-import { PAUSE_MS, costliest, pace, pauses, stepCosts, undoneTurns } from "./stepCost";
+import { PAUSE_MS, costliest, pace, pauses, stepCosts, undoneTurns, unnecessaryTurns } from "./stepCost";
 import type { CaseKey, MoveEvent, StepRecord } from "../storage/solveStore";
 
 function solve(parts: { name: StepRecord["name"]; look: number; moves: string; gap: number; case?: CaseKey }[]) {
@@ -53,10 +53,39 @@ describe("undoneTurns", () => {
   });
 });
 
+const T = "R U R' U' R' F R2 U' R' U' R U R' F'";
+
+describe("unnecessary turns", () => {
+  it("allows the turns that line up the top layer before and after the algorithm", () => {
+    expect(unnecessaryTurns(["U", ...T.split(" "), "U2"], T)).toBe(0);
+    expect(unnecessaryTurns(["y", "U'", ...T.split(" ")], T)).toBe(0);
+  });
+
+  it("counts lining up that cancels, and turns beyond the algorithm", () => {
+    expect(unnecessaryTurns(["U", "U'", ...T.split(" ")], T)).toBe(2);
+    expect(unnecessaryTurns([...T.split(" "), "R", "R'"], T)).toBe(2);
+  });
+
+  it("counts only turns that cancel when no algorithm is known", () => {
+    expect(unnecessaryTurns(["R", "D", "D'", "F"], null)).toBe(2);
+  });
+
+  it("ignores the line-up turn a listed pair starts with", () => {
+    expect(unnecessaryTurns(["R", "U'", "R'"], "U R U' R'")).toBe(0);
+  });
+});
+
 describe("stepCosts", () => {
   it("charges looking beyond 0.3 s before the first turn", () => {
     const [cost] = stepCosts(solve([{ name: "cross", look: 1170, moves: "F R D", gap: 200 }]), null);
-    expect(cost).toMatchObject({ look: 1170, turn: 400, turns: 3, lookCost: 870, extraTurns: 0, cost: 870 });
+    expect(cost).toMatchObject({
+      look: 1170,
+      turn: 400,
+      turns: 3,
+      extraTurns: 0,
+      causes: { recognition: 870 },
+      cost: 870,
+    });
   });
 
   it("charges the turns beyond J Perm's algorithm at the step's own pace", () => {
@@ -65,8 +94,8 @@ describe("stepCosts", () => {
       { name: "pair 1", look: 300, moves: "U' U' U' R R' U R' U' R", gap: 390, case: "F2L 3" },
     ]);
     const [, pair] = stepCosts(record, ALGS);
-    expect(pair).toMatchObject({ turns: 9, alg: "F' U' F", extraTurns: 6, lookCost: 0 });
-    expect(pair!.cost).toBeCloseTo(390 * 8 * (6 / 9), 5);
+    expect(pair).toMatchObject({ turns: 9, alg: "F' U' F", extraTurns: 5, causes: { recognition: 0 } });
+    expect(pair!.cost).toBeCloseTo(390 * 8 * (5 / 9), 5);
     expect(pair!.undone).toEqual([
       { moves: ["U'", "U'", "U'"], net: "U", extra: 2 },
       { moves: ["R", "R'"], net: null, extra: 2 },
@@ -83,6 +112,17 @@ describe("stepCosts", () => {
     expect(pair!.cost).toBeCloseTo(390 * 8 * (4 / 9), 5);
   });
 
+  it("charges each pause inside the step beyond 0.3 s, and no turn for the same moment", () => {
+    const [pair] = stepCosts(solve([{ name: "pair 1", look: 200, moves: "R D D' F", gap: 600 }]), null);
+    expect(pair).toMatchObject({ longestPause: 600, causes: { recognition: 0, pauses: 900, turns: 450 }, cost: 1350 });
+  });
+
+  it("measures the turns against the user's own moves when given, and still shows the listed ones", () => {
+    const record = solve([{ name: "pair 1", look: 200, moves: "R U R' U' R U R'", gap: 100, case: "F2L 3" }]);
+    expect(stepCosts(record, ALGS)[0]).toMatchObject({ extraTurns: 4 });
+    expect(stepCosts(record, ALGS, () => "R U R' U' R U R'")[0]).toMatchObject({ extraTurns: 0, alg: "F' U' F" });
+  });
+
   it("counts a rotation as no turn, and charges nothing when J Perm's algorithm is longer", () => {
     const record = solve([{ name: "pair 1", look: 200, moves: "y' R' U' R", gap: 100, case: "F2L 3" }]);
     const [pair] = stepCosts(record, new Map([["F2L 3", "U R U' R' U' F' U F"]]));
@@ -91,7 +131,7 @@ describe("stepCosts", () => {
 
   it("counts tilting the cube before the first turn as looking, not turning", () => {
     const [cost] = stepCosts(solve([{ name: "pll", look: 200, moves: "x' x U R U' R'", gap: 250 }]), null);
-    expect(cost).toMatchObject({ look: 700, turn: 750, turns: 4, lookCost: 400 });
+    expect(cost).toMatchObject({ look: 700, turn: 750, turns: 4, causes: { recognition: 400 } });
   });
 
   it("gives a step's turns a second from its first turn to its last", () => {
@@ -124,7 +164,7 @@ describe("costliest", () => {
   it("picks the longest step when nothing has time to gain", () => {
     const record = solve([
       { name: "cross", look: 200, moves: "F R D", gap: 300 },
-      { name: "pair 1", look: 200, moves: "U R U' R'", gap: 500 },
+      { name: "pair 1", look: 200, moves: "U R U' R'", gap: 400 },
     ]);
     expect(costliest(stepCosts(record, null))).toBe(1);
   });

@@ -72,6 +72,7 @@ function show(
       penalty={current.penalty}
       video={null}
       algorithms={null}
+      movesFor={(key) => more.algorithms?.get(key) ?? null}
       showReplay={quietCube}
       tps={5}
       onTps={() => {}}

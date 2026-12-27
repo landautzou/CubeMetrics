@@ -1,7 +1,7 @@
 import { useMemo, useState, type CSSProperties } from "react";
 import type { AnalysisRecord, CaseKey, StepRecord } from "../storage/solveStore";
 import { averageTps } from "../analysis/speed";
-import { costliest, stepCosts } from "../analysis/stepCost";
+import { costliest, stepCosts, type MovesFor } from "../analysis/stepCost";
 import { STEPS, seconds } from "./Analysis";
 import { SpeedGraph } from "./SpeedGraph";
 
@@ -30,11 +30,12 @@ const time = (ms: number) => `${seconds(ms)}\u00a0s`;
 interface SplitsProps {
   record: AnalysisRecord;
   algorithms: ReadonlyMap<CaseKey, string> | null;
+  movesFor: MovesFor;
   onOpen: (step: number) => void;
 }
 
-function Strip({ record, algorithms, onOpen }: SplitsProps) {
-  const costs = useMemo(() => stepCosts(record, algorithms), [record, algorithms]);
+function Strip({ record, algorithms, movesFor, onOpen }: SplitsProps) {
+  const costs = useMemo(() => stepCosts(record, algorithms, movesFor), [record, algorithms, movesFor]);
   const [chosen, setChosen] = useState<number | null>(null);
   const picked = chosen ?? costliest(costs) ?? 0;
   const step = record.steps[picked]!;

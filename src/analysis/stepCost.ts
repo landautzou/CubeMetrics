@@ -11,6 +11,12 @@ export interface UndoneRun {
   extra: number;
 }
 
+export const CAUSES = ["recognition", "pauses", "turns"] as const;
+export type Cause = (typeof CAUSES)[number];
+export type Causes = Record<Cause, number>;
+
+export type MovesFor = (key: CaseKey) => string | null;
+
 export interface StepCost {
   index: number;
   look: number;
@@ -18,10 +24,11 @@ export interface StepCost {
   turns: number;
   perSecond: number | null;
   moves: string[];
-  lookCost: number;
   alg: string | null;
   extraTurns: number;
+  longestPause: number;
   undone: UndoneRun[];
+  causes: Causes;
   cost: number;
 }
 
@@ -84,9 +91,31 @@ export const firstTurns = (record: Timed): number[] =>
 
 const turnCount = (moves: readonly string[]) => moves.filter((move) => !isRotation(move)).length;
 
-export function stepCosts(record: Timed, algorithms: ReadonlyMap<CaseKey, string> | null): StepCost[] {
+const linesUp = (move: string) => /^[Uy]/.test(move);
+
+function betweenLineUps(moves: readonly string[]) {
+  const first = moves.findIndex((move) => !linesUp(move));
+  if (first < 0) return { ends: [moves], core: [] };
+  let last = moves.length;
+  while (linesUp(moves[last - 1]!)) last--;
+  return { ends: [moves.slice(0, first), moves.slice(last)], core: moves.slice(first, last) };
+}
+
+export function unnecessaryTurns(moves: readonly string[], needed: string | null): number {
+  if (needed === null) return undoneTurns(moves).count;
+  const { ends, core } = betweenLineUps(moves);
+  const more = turnCount(core) - turnCount(betweenLineUps(needed.split(" ")).core);
+  return Math.max(0, more) + ends.reduce((all, end) => all + undoneTurns(end).count, 0);
+}
+
+export function stepCosts(
+  record: Timed,
+  algorithms: ReadonlyMap<CaseKey, string> | null,
+  movesFor: MovesFor = (key) => algorithms?.get(key) ?? null,
+): StepCost[] {
   const byStep = eventsByStep(record);
   const firsts = firstTurns(record);
+  const held = pauses(record).filter((pause) => !pause.startsStep);
   return record.steps.map((step, index) => {
     const moves = byStep[index]!.map((event) => event.move);
     const look = firsts[index]! - step.start;
@@ -94,11 +123,15 @@ export function stepCosts(record: Timed, algorithms: ReadonlyMap<CaseKey, string
     const made = turnsIn(byStep[index]!).map((event) => event.at);
     const turns = made.length;
     const perSecond = turns < LEAST_TURNS ? null : turnRate(made, record.gaps) || null;
-    const lookCost = Math.max(0, look - LOOK_OK);
     const alg = step.case === null ? null : (algorithms?.get(step.case) ?? null);
-    const undone = undoneTurns(moves);
-    const extraTurns = alg === null ? undone.count : Math.max(0, turns - turnCount(alg.split(" ")));
-    const turnCost = turns > 0 ? (turn * extraTurns) / turns : 0;
+    const extraTurns = unnecessaryTurns(moves, step.case === null ? null : movesFor(step.case));
+    const stops = held.filter((pause) => pause.step === index).map(({ ms }) => ms);
+    const paused = stops.reduce((sum, ms) => sum + ms - LOOK_OK, 0);
+    const causes: Causes = {
+      recognition: Math.max(0, look - LOOK_OK),
+      pauses: paused,
+      turns: turns > 0 ? (Math.max(0, turn - paused) * extraTurns) / turns : 0,
+    };
     return {
       index,
       look,
@@ -106,11 +139,12 @@ export function stepCosts(record: Timed, algorithms: ReadonlyMap<CaseKey, string
       turns,
       perSecond,
       moves,
-      lookCost,
       alg,
       extraTurns,
-      undone: undone.runs,
-      cost: lookCost + turnCost,
+      longestPause: Math.max(0, ...stops),
+      undone: undoneTurns(moves).runs,
+      causes,
+      cost: CAUSES.reduce((sum, cause) => sum + causes[cause], 0),
     };
   });
 }

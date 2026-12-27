@@ -8,6 +8,7 @@ import {
   pace,
   pauses,
   stepCosts,
+  type MovesFor,
   type Pause,
   type StepCost,
   type UndoneRun,
@@ -31,6 +32,7 @@ export interface AnalysisProps {
   videoShown?: boolean;
   onVideoShown?: (shown: boolean) => void;
   algorithms: ReadonlyMap<CaseKey, string> | null;
+  movesFor: MovesFor;
   showReplay: ShowReplay;
   onReadings?: (() => void) | null;
   tps: number;
@@ -426,10 +428,10 @@ function useGraphHeight() {
 }
 
 function Replay(props: AnalysisProps & { record: AnalysisRecord }) {
-  const { record, history, algorithms, tps, video } = props;
+  const { record, history, algorithms, movesFor, tps, video } = props;
   const videoShown = video !== null && props.videoShown === true;
   const { steps, colour } = record;
-  const costs = useMemo(() => stepCosts(record, algorithms), [record, algorithms]);
+  const costs = useMemo(() => stepCosts(record, algorithms, movesFor), [record, algorithms, movesFor]);
   const held = useMemo(() => pauses(record), [record]);
   const sums = useMemo(() => averages(history, record.solveStart), [history, record]);
   const start = props.edited && !startUnseen(record) ? undefined : record.start;

@@ -16,7 +16,7 @@
 
 ## The rules
 
-They are in `src/training/recap.ts`.
+They are in `src/training/recap.ts`. The time lost in one step of one solve comes from `stepCosts` in `src/analysis/stepCost.ts`. "Fix first" in the solve window and the gain under the timer use the same figure, so a step shows the same loss everywhere (owner, 2026-12-26).
 
 **Lost time in a step**, averaged over the solves in which the camera saw the whole step:
 
@@ -27,7 +27,7 @@ They are in `src/training/recap.ts`.
 | Unnecessary turns | The step's turning time, without the pauses, times the share of its turns not needed |
 
 - Unnecessary turns are those beyond the algorithm for the case. If the user solves the case their own way, that way is the measure, as in the trainer.
-- Turns that line up the top layer before or after an algorithm are needed, unless they cancel. The "Fix first" figures in the solve window do count them, and leave pauses out, so the two can differ.
+- Turns that line up the top layer before or after an algorithm are needed, unless they cancel.
 - With no known algorithm, as in the cross, only turns that cancel are unnecessary.
 - The two looks of a two-look OLL or PLL are one step here.
 

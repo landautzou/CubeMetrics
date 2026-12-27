@@ -6,6 +6,7 @@ import {
   betterBecause,
   doneFor,
   firstWrong,
+  movesNeeded,
   ownWay,
   regrips,
   sameWay,
@@ -99,6 +100,18 @@ describe("the way a case is solved", () => {
     expect(wayFor(one, [V_PLAIN])).toEqual({ one, own: false, suggested: null });
     const long = `${T} ${T} ${T}`;
     expect(wayFor(caseFor("PLL T")!, [long, long]).suggested).toEqual({ moves: T, because: "28 turns fewer" });
+  });
+
+  it("is what a solve's turns are measured against, or else the listed moves", () => {
+    const listed = new Map([
+      ["PLL V", "R"],
+      ["EO line", "F R U R' U' F'"],
+    ]);
+    const twice = [1, 2].map((id) => ({ ...record(V_PLAIN), id }));
+    expect(movesNeeded(twice, {}, listed)("PLL V")).toBe(V_PLAIN);
+    expect(movesNeeded([], {}, listed)("PLL V")).toBe(caseFor("PLL V")!.moves);
+    expect(movesNeeded([], {}, listed)("EO line")).toBe("F R U R' U' F'");
+    expect(movesNeeded([], {}, null)("EO line")).toBeNull();
   });
 
   it("is shown in its shortest writing", () => {
