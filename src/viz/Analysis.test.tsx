@@ -723,16 +723,22 @@ describe("a solve with the cube covered part of the way", () => {
 });
 
 describe("a solve that was not finished", () => {
-  const unfinished: AnalysisRecord = { ...REPLAYED, outcome: "partial", penalty: "DNF" };
+  const followed: AnalysisRecord = { ...REPLAYED, outcome: "full", penalty: "DNF" };
+  const lost: AnalysisRecord = { ...REPLAYED, outcome: "partial" };
 
-  it("says which steps were left", () => {
-    show(unfinished);
+  it("says which steps were left when a DNF was followed to its end", () => {
+    show(followed);
     expect(screen.getByRole("note")).toHaveTextContent("DNF: PLL not done");
   });
 
-  it("says they were not worked out when the solve counted", () => {
-    show(unfinished, [unfinished], { penalty: "OK" });
-    expect(screen.getByRole("note")).toHaveTextContent("PLL not worked out");
+  it.each(["OK", "DNF"] as const)("says only that they were not worked out when the turns were lost: %s", (penalty) => {
+    show({ ...lost, penalty }, [lost], { penalty });
+    expect(screen.getByRole("note")).toHaveTextContent(/^PLL not worked out$/);
+  });
+
+  it("says nothing about steps when a followed solve counted", () => {
+    show({ ...followed, penalty: "OK" }, [followed], { penalty: "OK" });
+    expect(screen.queryByRole("note")).toBeNull();
   });
 });
 

@@ -154,9 +154,9 @@ export function stepAt(steps: readonly StepRecord[], at: number): number {
 const LAST_LAYER: readonly StepName[] = ["oll", "pll"];
 const FIRST_LAYERS: readonly StepName[] = ["cross", "pair 1", "pair 2", "pair 3", "pair 4"];
 
-export function stepsLeft({ outcome, steps }: Pick<AnalysisRecord, "outcome" | "steps">): StepName[] {
+export function stepsLeft({ steps }: Pick<AnalysisRecord, "steps">): StepName[] {
   const last = steps.at(-1)?.name;
-  if (outcome !== "partial" || last === undefined) return [];
+  if (last === undefined) return [];
   const partOf: Partial<Record<StepName, StepName[]>> = { edges: ["oll", "pll"], corners: ["pll"] };
   const order = [...FIRST_LAYERS, ...LAST_LAYER];
   return partOf[last] ?? order.slice(order.indexOf(last) + 1);

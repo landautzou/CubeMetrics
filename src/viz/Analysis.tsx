@@ -482,10 +482,10 @@ function Replay(props: AnalysisProps & { record: AnalysisRecord }) {
     .filter((cost) => tenths(cost.cost) !== "0.0")
     .sort((a, b) => b.cost - a.cost)
     .slice(0, 3);
-  const left = stepsLeft(record).map((name) => STEPS[name].title);
+  const lost = record.outcome === "partial";
+  const left = lost || props.penalty === "DNF" ? stepsLeft(record).map((name) => STEPS[name].title) : [];
   const notes = [
-    left.length > 0 &&
-      `${props.penalty === "DNF" ? "DNF: " : ""}${left.join(", ")} not ${props.penalty === "DNF" ? "done" : "worked out"}`,
+    left.length > 0 && (lost ? `${left.join(", ")} not worked out` : `DNF: ${left.join(", ")} not done`),
     record.gaps && record.gaps.length > 0 && `Not seen: ${record.gaps.map(stretch).join(", ")}`,
   ].filter((note) => typeof note === "string");
   const cube = (

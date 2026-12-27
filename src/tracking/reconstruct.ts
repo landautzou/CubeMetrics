@@ -1,6 +1,6 @@
 import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, recentre, type Move } from "../cube/moves";
-import type { Ending } from "./ending";
+import { oneTurnEnd, type Ending } from "./ending";
 import { nameMoves, type NamedMove } from "./naming";
 import type { Reading } from "./readings";
 import {
@@ -32,6 +32,7 @@ export interface TurnSearch {
   gaps?: Gap[];
   start?: string;
   seenFrom?: number;
+  oneTurnLeft?: true;
 }
 
 export const FIT_FLOOR = 2.94;
@@ -43,6 +44,8 @@ export const SEEN_AGAIN_FLOOR = 4.3;
 const STRETCH = 1000;
 const SEEN_AGAIN = 3000;
 const LONGEST_GAP = 4000;
+const LOST_FLOOR = 3.7;
+const LOST = 2000;
 const EDGE = 300;
 const WIDE = { beam: 8000, keepWithin: 30 };
 const WIDE_SEEDS = 800;
@@ -66,15 +69,17 @@ export function turnErrors(found: readonly FaceTurn[], truth: readonly FaceTurn[
 }
 
 interface Backward {
+  end: string;
   run: SearchRun;
   from: () => number;
   reach: (from: number) => void;
 }
 
-function searchBackward(readings: readonly Reading[], settings: SearchSettings): Backward {
-  const run = startSearch(SOLVED, settings);
+function searchBackward(readings: readonly Reading[], settings: SearchSettings, end = SOLVED): Backward {
+  const run = startSearch(end, settings);
   let from = readings.length;
   return {
+    end,
     run,
     from: () => from,
     reach: (to) => {
@@ -87,7 +92,7 @@ function joined(
   forward: SearchRun,
   readings: readonly Reading[],
   start: string,
-  { run: backward, from: reached }: Backward,
+  { end, run: backward, from: reached }: Backward,
   settings: SearchSettings,
 ): FaceTurn[] | null {
   const n = readings.length;
@@ -97,8 +102,8 @@ function joined(
     if (best === null || score > best.score) best = { score, join };
   };
 
-  const solved = forward.steps[n - 1]!.states.get(stateKey(SOLVED));
-  if (solved) consider(solved.score, () => forward.turnsTo(n - 1, solved.index));
+  const ended = forward.steps[n - 1]!.states.get(stateKey(end));
+  if (ended) consider(ended.score, () => forward.turnsTo(n - 1, ended.index));
   const begun = from === 0 ? backward.steps[n - 1]!.states.get(stateKey(start)) : undefined;
   if (begun) consider(begun.score, () => undo(backward.turnsTo(n - 1, begun.index), readings));
 
@@ -164,12 +169,7 @@ function joinedWide(
   const wide = searchFrom(
     seeds.map(({ score, turns }) => ({
       score,
-      state: recentre(
-        applyMoves(
-          start,
-          turns.map((turn) => `${turn.face}${SUFFIX[turn.quarters]}` as Move),
-        ),
-      ),
+      state: turned(start, turns),
     })),
     { ...settings, ...WIDE },
   );
@@ -294,10 +294,15 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
     sofar: () => forward.best(),
     finish: ({ ending }) => {
       const asSeen = () => settle(forward, readings, start, { ...options, expectSolved: false }, settings);
-      if (ending === "+2" || ending === "DNF") return asSeen();
-      const seen = ending === "unsure" ? asSeen() : null;
+      if (ending === "DNF") return asSeen();
+      const all = ending === "solved" ? null : asSeen();
+      if (ending === "+2" && all?.outcome.kind === "full") return all;
+      const left = all && leftOneTurn(forward, readings, start, { ...options, expectSolved: true }, settings);
+      if (left && (all.outcome.kind !== "full" || left.fit > all.fit)) return left;
+      if (ending === "+2") return all!;
+      const seen = all && untilLost(all, readings, start, settings);
       const looksSolved = seen === null || endsSolved(readings, start, forward.best(), settings);
-      if (seen?.outcome.kind === "full" && !looksSolved) return seen;
+      if (all?.outcome.kind === "full" && !looksSolved) return seen!;
       const solved = { ...options, expectSolved: true };
       const back = searchBackward(readings, settings);
       const joinedWithin = (span: number) => {
@@ -309,7 +314,7 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
       if (near.outcome.kind === "full") return near;
       const first = joinedWithin(TAIL);
       if (first.outcome.kind === "full") return first;
-      if (seen?.outcome.kind === "full") return seen;
+      if (all?.outcome.kind === "full") return seen!;
       const solvedFit = readings.length === 0 ? -Infinity : endFit(readings, SOLVED, [], settings);
       if (solvedFit < DIM_SOLVED_FLOOR) return seen ?? first;
       back.reach(0);
@@ -331,6 +336,53 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
   };
 }
 
+function leftOneTurn(
+  forward: SearchRun,
+  readings: readonly Reading[],
+  start: string,
+  options: TurnOptions,
+  settings: SearchSettings,
+): TurnSearch | null {
+  if (readings.length === 0) return null;
+  const last = readings.at(-1)!.at;
+  const tracked = turned(start, forward.best());
+  const end = oneTurnEnd(
+    readings.filter((r) => r.at >= last - EDGE),
+    tracked,
+  );
+  if (end === null) return null;
+  const back = searchBackward(readings, settings, end);
+  for (const span of [NEAR_TAIL, TAIL, Infinity]) {
+    back.reach(readings.findIndex((r) => r.at >= last - span));
+    const found = settle(forward, readings, start, options, settings, back);
+    if (found.outcome.kind === "full") return { ...found, oneTurnLeft: true };
+  }
+  const wide = settle(forward, readings, start, options, settings, back, joinedWide);
+  return wide.outcome.kind === "full" ? { ...wide, oneTurnLeft: true } : null;
+}
+
+function untilLost(
+  found: TurnSearch,
+  readings: readonly Reading[],
+  start: string,
+  settings: SearchSettings,
+): TurnSearch {
+  if (found.outcome.kind !== "full") return found;
+  const last = readings.at(-1)!.at;
+  const lost = { below: 0, at: Infinity };
+  let below = 0;
+  for (const { at, score, weight } of frameFits(readings, start, found.turns, settings).reverse()) {
+    below += LOST_FLOOR * weight - score;
+    if (last - at >= LOST && below > lost.below) Object.assign(lost, { below, at });
+  }
+  if (lost.at === Infinity) return found;
+  const turns = found.turns.filter((turn) => turn.at <= lost.at);
+  if (tidyTurns(turns).length === 0) return { turns: [], outcome: { kind: "noFit" }, fit: found.fit };
+  const gaps = found.gaps?.filter((gap) => gap.to <= lost.at) ?? [];
+  const named = gaps.length === 0 ? {} : { gaps };
+  return { turns, outcome: { kind: "partial", until: lost.at }, fit: found.fit, ...named };
+}
+
 function endsSolved(
   readings: readonly Reading[],
   start: string,
@@ -343,6 +395,14 @@ function endsSolved(
 }
 
 const SUFFIX = { 1: "", 2: "2", 3: "'" } as const;
+
+const turned = (start: string, turns: readonly FaceTurn[]) =>
+  recentre(
+    applyMoves(
+      start,
+      turns.map((turn) => `${turn.face}${SUFFIX[turn.quarters]}` as Move),
+    ),
+  );
 
 const written = (turns: readonly FaceTurn[]) =>
   tidyTurns(turns)

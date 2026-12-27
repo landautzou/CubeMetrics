@@ -344,6 +344,80 @@ describe("finishing a solve by how it ended", () => {
     expect(turnErrors(found.turns, turns)).toBe(0);
   });
 
+  describe("when the cube was hidden for 3 s and a narrow search lost the turns", () => {
+    const narrow = { ...SETTINGS, beam: 400 };
+    const lose = (short: number) => {
+      const turns = SOLVE_TURNS.slice(0, SOLVE_TURNS.length - short);
+      const end = turns.at(-1)!.at + 1000;
+      const start = recentre(scrambleToFacelets(SOLVE_SCRAMBLE));
+      const readings = simulateReadings({ start, turns, end, fps: 30, wrong: 0.05, hidden: 0.1, seed: 6 }).map((r) =>
+        r.at >= end - 4000 && r.at < end - 1000 ? { ...r, present: Float32Array.from([0, 0, 0, 1, 0, 0]) } : r,
+      );
+      const stream = streamTurns(SOLVE_SCRAMBLE, { settings: narrow });
+      for (const reading of readings) stream.push(reading);
+      return { turns, stream };
+    };
+
+    it("finds the turns of a +2 from the cube seen one turn short of solved at its end", () => {
+      const { turns, stream } = lose(1);
+      expect(turnErrors(stream.sofar(), turns)).toBeGreaterThan(0);
+      const found = stream.finish({ ending: "unsure" });
+      expect(found.outcome).toEqual({ kind: "full" });
+      expect(turnErrors(found.turns, turns)).toBe(0);
+      expect(found.oneTurnLeft).toBe(true);
+    }, 60_000);
+
+    it("does not call a DNF one turn short of solved", () => {
+      const { stream } = lose(5);
+      expect(stream.finish({ ending: "unsure" }).oneTurnLeft).toBeUndefined();
+    }, 60_000);
+  });
+
+  describe("when a DNF is filmed with many stickers misread", () => {
+    const quick = 9;
+    const first = SOLVE_TURNS.length - 5 - 4 - quick;
+    const hiddenFrom = SOLVE_TURNS[first]!.at;
+    const film = (burst: boolean, seed: number) => {
+      const turns = SOLVE_TURNS.slice(0, -5).map((turn, i) => {
+        const late = i - first;
+        return !burst || late < 0
+          ? turn
+          : { ...turn, at: hiddenFrom + 50 * Math.min(late, quick) + 500 * Math.max(0, late - quick + 1) };
+      });
+      const readings = simulateReadings({
+        start: recentre(scrambleToFacelets(SOLVE_SCRAMBLE)),
+        turns,
+        end: turns.at(-1)!.at + 1000,
+        fps: 30,
+        wrong: 0.3,
+        hidden: 0.2,
+        seed,
+      });
+      const stream = streamTurns(SOLVE_SCRAMBLE, { settings: { ...SETTINGS, beam: 1000 } });
+      const seen = burst ? covered(readings, hiddenFrom - 60, hiddenFrom + 50 * quick + 20) : readings;
+      for (const reading of seen) stream.push(reading);
+      return { turns, found: stream.finish({ ending: "unsure" }) };
+    };
+
+    it.each([4, 6, 8])("follows it only up to the turns that were lost, seed %i", (seed) => {
+      const { turns, found } = film(true, seed);
+      if (found.outcome.kind !== "partial") throw new Error(found.outcome.kind);
+      expect(Math.abs(found.outcome.until - hiddenFrom)).toBeLessThan(500);
+      expect(
+        turnErrors(
+          found.turns,
+          turns.filter((turn) => turn.at < hiddenFrom),
+        ),
+      ).toBe(0);
+    });
+
+    it.each([4, 6, 8])("follows it to its end when no turn was lost, seed %i", (seed) => {
+      const { turns, found } = film(false, seed);
+      expect(found.outcome).toEqual({ kind: "full" });
+      expect(turnErrors(found.turns, turns)).toBe(0);
+    });
+  });
+
   it("still recovers a hard solve from solved when the ending is unsure", () => {
     const clip = unpackClip(solve9);
     const stream = streamTurns(clip.scramble);

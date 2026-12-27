@@ -463,6 +463,29 @@ Each piece is compared with the same stretch of the whole solve's own reading. T
 - **Tries stopped too early are not called done.** In 43 pieces the readings were frozen 0.12 s before the last turn's time. In 5 of them the step had already been done once, so those count. Of the other 38, 2 last pairs counted as done, with an end 0.08 and 0.16 s early.
 - **A search that must end on the step** was tried and dropped. It found nothing the forward search missed, and it called tries done that were stopped a turn early.
 
+### A camera that stalls, and solves that do not end solved (measured, 2026-12-26)
+
+A busy computer can stop the camera for a moment. To see what that does, the 32 solves of 23 and 24 December were read with stretches of frames taken out: a mild version (0.15 s about every 2 s) and a harsh one (0.17 s about every 0.7 s, more than was seen beside a pretend game).
+
+Solves that end solved held up, because the search also works backwards from the solved cube. Solves that ended +2 or DNF were only searched forwards. When a stall lost the trail near the end, it was never found again, and 6 to 38 wrong turns were shown as a complete solve.
+
+- **+2.** When the last 0.3 s clearly show a cube one turn from solved, and that is not the cube being tracked, the search now also works back from that cube. "Clearly" is the rule already used to judge an ending: a fit of 6 or more, and 1.5 ahead of the next best. In the lost +2s the true cube fitted at 12 or more and the next best at about 10 or less.
+- **DNF.** There is no known cube to work back from, so the reader says where it lost the trail. If the fit from some point to the end, at least 2 s, stays under 3.7, the turns after the point where it fell furthest behind are dropped and the solve is marked partly followed. This is only checked when the ending is unsure. When the picture at the end agrees with the tracked cube, 95 of 96 readings had no wrong turn.
+
+There are only three filmed DNFs, so more were made by stopping 27 solves with an answer key at a pause before their end. Runs with an answer key, before and after:
+
+| Set                                     | Runs | No wrong turn before | After | Complete but wrong before | After |
+| --------------------------------------- | ---- | -------------------- | ----- | ------------------------- | ----- |
+| No stalls                               | 30   | 29                   | 29    | 1                         | 1     |
+| Mild stalls                             | 60   | 56                   | 56    | 3                         | 3     |
+| Harsh stalls                            | 60   | 49                   | 53    | 8                         | 2     |
+| Real DNFs and solves stopped at a pause | 184  | 159                  | 158   | 12                        | 7     |
+
+- One right reading of a stopped solve is now cut short: the hands cover the cube for its last seconds, and the fit there is 3.1. The lowest of the other 59 right ones is 4.0, and lost trails were at 3.5 or less, except three that had only 3 or 4 wrong turns.
+- In three runs of one stopped solve, the dimly seen cube looks solved although it is not. Only one turn is kept then, and the solve says its start was not seen.
+- The limit is measured on this camera. The simulated camera reads far more cleanly (a fit of 24, against about 6 for real solves), so its tests use many more misread stickers.
+- Still wrong: one +2 with a mild stall keeps only its first turns, because two poor stretches close together count as one that is too long.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.
