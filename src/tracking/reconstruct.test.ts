@@ -254,9 +254,34 @@ describe("a burst of turns behind the hands", { timeout: 60_000 }, () => {
     const { readings } = burst(9, 30);
     expect(findTurns(readings, scramble, { expectSolved: true }).outcome.kind).not.toBe("full");
   });
+
+  it.each([30, 60])("shows only the turns before the ones it lost, at %i frames a second", (fps) => {
+    const { turns, readings } = burst(9, fps);
+    const found = findTurns(readings, scramble, { expectSolved: true });
+    if (found.outcome.kind !== "partial") throw new Error(found.outcome.kind);
+    const { until } = found.outcome;
+    expect(until).toBeGreaterThan(1500);
+    expect(until).toBeLessThan(2400);
+    const seen = turns.filter((turn) => turn.at <= until);
+    expect(seen.length).toBeGreaterThan(0);
+    expect(turnErrors(found.turns, seen)).toBe(0);
+  });
 });
 
 describe("streamTurns", () => {
+  it("finds no turns in a single picture of a solved cube", () => {
+    const [reading] = simulateReadings({
+      start: recentre(scrambleToFacelets("")),
+      turns: [],
+      end: 10,
+      fps: 30,
+      wrong: 0,
+      hidden: 0,
+      seed: 1,
+    });
+    expect(findTurns([reading!], SOLVE_SCRAMBLE, { expectSolved: true }).turns).toEqual([]);
+  });
+
   it("takes a solve one reading at a time and finds the same turns as the whole clip", () => {
     const clip = unpackClip(solve3at60);
     const stream = streamTurns(clip.scramble);

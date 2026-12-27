@@ -138,8 +138,9 @@ const topScore = ({ states }: SearchStep) => {
   return top;
 };
 
-function lostStretch(forward: SearchRun, { run, from }: Backward, readings: readonly Reading[]): Run | null {
+function lostStretch(forward: SearchRun, { run, from }: Backward, readings: readonly Reading[]): Run {
   const n = readings.length;
+  if (n < 2) return { first: 0, last: 0 };
   const start = Math.max(from() - 1, 0);
   const both = forward.steps
     .slice(start, n - 1)
@@ -147,7 +148,7 @@ function lostStretch(forward: SearchRun, { run, from }: Backward, readings: read
   const top = both.reduce((most, score) => Math.max(most, score), -Infinity);
   const near = both.map((score) => score >= top - WIDE_NEAR);
   const [first, last] = [near.indexOf(true), near.lastIndexOf(true)].map((i) => start + i) as [number, number];
-  return both.length === 0 || readings[last]!.at - readings[first]!.at > WIDE_LONGEST ? null : { first, last };
+  return { first, last };
 }
 
 function joinedWide(
@@ -157,9 +158,9 @@ function joinedWide(
   back: Backward,
   settings: SearchSettings,
 ): FaceTurn[] | null {
-  const lost = lostStretch(forward, back, readings);
-  if (lost === null) return null;
   const n = readings.length;
+  const lost = lostStretch(forward, back, readings);
+  if (readings[lost.last]!.at - readings[lost.first]!.at > WIDE_LONGEST) return null;
   const from = readings.findIndex((r) => r.at >= readings[lost.first]!.at - WIDE_MARGIN);
   const until = readings[lost.last]!.at + WIDE_MARGIN;
   const seeds = [...forward.steps[from]!.states.values()]
@@ -331,7 +332,7 @@ export function streamTurns(scramble: string, options: StreamOptions = {}): Turn
       const wide = settle(forward, readings, start, solved, settings, back, joinedWide);
       if (wide.outcome.kind === "full") return wide;
       const later = anyStart && first.turns.length === 0 ? fromFirstStepSeen(readings, solved, settings, back) : null;
-      return later ?? seen ?? first;
+      return later ?? seen ?? upTo(first, readings[lostStretch(forward, back, readings).first]!.at);
     },
   };
 }
@@ -376,11 +377,16 @@ function untilLost(
     if (last - at >= LOST && below > lost.below) Object.assign(lost, { below, at });
   }
   if (lost.at === Infinity) return found;
-  const turns = found.turns.filter((turn) => turn.at <= lost.at);
+  return upTo(found, lost.at);
+}
+
+function upTo(found: TurnSearch, at: number): TurnSearch {
+  if (found.outcome.kind === "noFit" || (found.outcome.kind === "partial" && found.outcome.until <= at)) return found;
+  const turns = found.turns.filter((turn) => turn.at <= at);
   if (tidyTurns(turns).length === 0) return { turns: [], outcome: { kind: "noFit" }, fit: found.fit };
-  const gaps = found.gaps?.filter((gap) => gap.to <= lost.at) ?? [];
+  const gaps = found.gaps?.filter((gap) => gap.to <= at) ?? [];
   const named = gaps.length === 0 ? {} : { gaps };
-  return { turns, outcome: { kind: "partial", until: lost.at }, fit: found.fit, ...named };
+  return { turns, outcome: { kind: "partial", until: at }, fit: found.fit, ...named };
 }
 
 function endsSolved(
