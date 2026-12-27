@@ -7,6 +7,7 @@ import {
   SETTINGS,
   between,
   frameFits,
+  search,
   searchFrom,
   startSearch,
   stateKey,
@@ -16,6 +17,7 @@ import {
   type SearchSettings,
   type SearchStep,
 } from "./search";
+import { slippedScramble } from "./slips";
 import { cfopSteps } from "./steps";
 
 export type Outcome = { kind: "full" } | { kind: "partial"; until: number } | { kind: "noFit" };
@@ -47,6 +49,7 @@ const LONGEST_GAP = 4000;
 const LOST_FLOOR = 3.7;
 const LOST = 2000;
 const EDGE = 300;
+const STILL_AT_FIRST = 500;
 const WIDE = { beam: 8000, keepWithin: 30 };
 const WIDE_SEEDS = 800;
 const WIDE_NEAR = 30;
@@ -273,6 +276,7 @@ interface TurnOptions extends StreamOptions {
 export interface TurnStream {
   push: (reading: Reading) => void;
   sofar: () => FaceTurn[];
+  scramble: () => string;
   finish: (how: { ending: Ending }) => TurnSearch;
 }
 
@@ -284,55 +288,74 @@ export function findTurns(readings: readonly Reading[], scramble: string, option
 
 export function streamTurns(scramble: string, options: StreamOptions = {}): TurnStream {
   const settings = options.settings ?? SETTINGS;
-  const start = recentre(scrambleToFacelets(scramble));
-  const forward = startSearch(start, settings);
   const readings: Reading[] = [];
+  let made = scramble;
+  let start = recentre(scrambleToFacelets(made));
+  let forward = startSearch(start, settings);
+  let checked = !options.anyStart;
+
+  const checkScramble = () => {
+    checked = true;
+    const slipped = slippedScramble(scramble, readings);
+    if (slipped === null) return;
+    made = slipped;
+    start = recentre(scrambleToFacelets(made));
+    forward = search(readings, start, settings);
+  };
+
+  const finished = (ending: Ending): TurnSearch => {
+    const asSeen = () => settle(forward, readings, start, { ...options, expectSolved: false }, settings);
+    if (ending === "DNF") return asSeen();
+    const all = ending === "solved" ? null : asSeen();
+    if (ending === "+2" && all?.outcome.kind === "full") return all;
+    const left = all && leftOneTurn(forward, readings, start, { ...options, expectSolved: true }, settings);
+    if (left && (all.outcome.kind !== "full" || left.fit > all.fit)) return left;
+    if (ending === "+2") return all!;
+    const seen = all && untilLost(all, readings, start, settings);
+    const looksSolved = seen === null || endsSolved(readings, start, forward.best(), settings);
+    if (all?.outcome.kind === "full" && !looksSolved) return seen!;
+    const solved = { ...options, expectSolved: true };
+    const back = searchBackward(readings, settings);
+    const joinedWithin = (span: number) => {
+      const from = readings.findIndex((r) => r.at >= readings.at(-1)!.at - span);
+      back.reach(Math.max(0, from));
+      return settle(forward, readings, start, solved, settings, back);
+    };
+    const near = joinedWithin(NEAR_TAIL);
+    if (near.outcome.kind === "full") return near;
+    const first = joinedWithin(TAIL);
+    if (first.outcome.kind === "full") return first;
+    if (all?.outcome.kind === "full") return seen!;
+    const solvedFit = readings.length === 0 ? -Infinity : endFit(readings, SOLVED, [], settings);
+    if (solvedFit < DIM_SOLVED_FLOOR) return seen ?? first;
+    back.reach(0);
+    const anyStart = options.anyStart && solvedFit >= SOLVED_FLOOR;
+    const other = anyStart ? fromSolved(readings, start, solved, settings, back) : null;
+    const whole = settle(forward, readings, start, solved, settings, back);
+    if (first.outcome.kind === "noFit") {
+      if (whole.outcome.kind === "full") return whole;
+      if (other) return other;
+    }
+    if (seen !== null && !looksSolved) return seen;
+    if (whole.outcome.kind === "full") return whole;
+    if (other && other.fit > whole.fit) return other;
+    const wide = settle(forward, readings, start, solved, settings, back, joinedWide);
+    if (wide.outcome.kind === "full") return wide;
+    const later = anyStart && first.turns.length === 0 ? fromFirstStepSeen(readings, solved, settings, back) : null;
+    return later ?? seen ?? upTo(first, readings[lostStretch(forward, back, readings).first]!.at);
+  };
+
   return {
     push: (reading) => {
+      if (!checked && readings.length > 0 && reading.at - readings[0]!.at >= STILL_AT_FIRST) checkScramble();
       readings.push(reading);
       forward.push(reading);
     },
     sofar: () => forward.best(),
+    scramble: () => made,
     finish: ({ ending }) => {
-      const asSeen = () => settle(forward, readings, start, { ...options, expectSolved: false }, settings);
-      if (ending === "DNF") return asSeen();
-      const all = ending === "solved" ? null : asSeen();
-      if (ending === "+2" && all?.outcome.kind === "full") return all;
-      const left = all && leftOneTurn(forward, readings, start, { ...options, expectSolved: true }, settings);
-      if (left && (all.outcome.kind !== "full" || left.fit > all.fit)) return left;
-      if (ending === "+2") return all!;
-      const seen = all && untilLost(all, readings, start, settings);
-      const looksSolved = seen === null || endsSolved(readings, start, forward.best(), settings);
-      if (all?.outcome.kind === "full" && !looksSolved) return seen!;
-      const solved = { ...options, expectSolved: true };
-      const back = searchBackward(readings, settings);
-      const joinedWithin = (span: number) => {
-        const from = readings.findIndex((r) => r.at >= readings.at(-1)!.at - span);
-        back.reach(Math.max(0, from));
-        return settle(forward, readings, start, solved, settings, back);
-      };
-      const near = joinedWithin(NEAR_TAIL);
-      if (near.outcome.kind === "full") return near;
-      const first = joinedWithin(TAIL);
-      if (first.outcome.kind === "full") return first;
-      if (all?.outcome.kind === "full") return seen!;
-      const solvedFit = readings.length === 0 ? -Infinity : endFit(readings, SOLVED, [], settings);
-      if (solvedFit < DIM_SOLVED_FLOOR) return seen ?? first;
-      back.reach(0);
-      const anyStart = options.anyStart && solvedFit >= SOLVED_FLOOR;
-      const other = anyStart ? fromSolved(readings, start, solved, settings, back) : null;
-      const whole = settle(forward, readings, start, solved, settings, back);
-      if (first.outcome.kind === "noFit") {
-        if (whole.outcome.kind === "full") return whole;
-        if (other) return other;
-      }
-      if (seen !== null && !looksSolved) return seen;
-      if (whole.outcome.kind === "full") return whole;
-      if (other && other.fit > whole.fit) return other;
-      const wide = settle(forward, readings, start, solved, settings, back, joinedWide);
-      if (wide.outcome.kind === "full") return wide;
-      const later = anyStart && first.turns.length === 0 ? fromFirstStepSeen(readings, solved, settings, back) : null;
-      return later ?? seen ?? upTo(first, readings[lostStretch(forward, back, readings).first]!.at);
+      const found = finished(ending);
+      return made === scramble || found.outcome.kind === "noFit" ? found : { start: made, ...found };
     },
   };
 }

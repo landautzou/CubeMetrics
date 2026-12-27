@@ -550,6 +550,32 @@ Tried and dropped:
 - **Two turns between frames.** A step without a frame in every long gap gained one reading of 12. Opposite turns taken as one step gained none of the 5 it was tried on.
 - **Joining across missing turns.** When both searches hold the right turns but 1 to 3 turns apart, they can be joined by trying every turn in between. It completed 5 of 8 lost solves, but 3 of those had 5 to 12 wrong turns.
 
+### One slip in the scramble (measured, 2026-12-26)
+
+In solve 71 the cube lies still and well in view before the first turn, but fits the listed scramble badly. Trying every single slip shows why: the first move was made as L instead of L'. The search backwards from the solved end, which knows nothing of this, ends in exactly that cube. Until now such a solve was lost from the start. The app could only work backwards from the solved cube, which takes long and cannot work for a +2 or a DNF.
+
+Now the first 0.5 s of pictures are compared with the scramble and with every cube one slip away: a move skipped, made differently, or one extra. That is about 700 cubes for 20 moves, and took up to 40 ms. The search starts again from the slipped cube when all of these hold:
+
+- It fits at least 4 better than the scramble. The fit here is the summed log chance of all stickers in view, with a guess at 0.
+- It reaches at least 75% of the best fit any cube could have.
+- It leads the next slip by at least 1.
+- It is not one turn past the scramble. That could just as well be the first turn of the solve, made right after the timer was armed.
+
+These limits, without the last rule, were tried on 24 solves with a 20-move scramble, in several half seconds before the first turn. No right scramble was changed. Of 4,120 made-up slips, 2,905 were repaired and none to a wrong cube. Lower limits gave false alarms, for example a share of 60%.
+
+Then whole solves, old code against new, for 25 solves with an answer key and one random scramble move skipped or turned the wrong way:
+
+| Frames a second | Ends          | Every turn right before | After | No result before | After |
+| --------------- | ------------- | ----------------------- | ----- | ---------------- | ----- |
+| 60              | solved        | 11 of 25                | 19    | 8                | 0     |
+| 30              | solved        | 10 of 25                | 19    | 8                | 0     |
+| 20              | solved        | 10 of 25                | 19    | 8                | 1     |
+| 30              | stopped early | 0 of 24                 | 16    | 22               | 5     |
+
+- No solve came out worse. Working out the solves that ended solved took 1 to 3 s in the middle case, down from 8 to 21 s, with 14 running at once. Solve 71 went from 11 s to 2 s.
+- With the right scramble, 75 readings that start 0.12 to 0.6 s before the first turn are the same as before.
+- Not repaired: two or more slips (`mat-3`, `mat-5` and `mat-7`, with scrambles of about 70 to 100 moves, probably have several), a slip in the last move that leaves the cube one turn away, and cubes seen poorly before the first turn. Those are still worked out backwards from the end.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.
