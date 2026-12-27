@@ -1,6 +1,21 @@
+import { scrambleToFacelets } from "../cube/cube";
+import { applyMoves, parseMoves, recentre } from "../cube/moves";
 import type { AnalysisRecord } from "../storage/solveStore";
 import { CASES, caseFor } from "./cases";
-import { betterBecause, firstWrong, ownWay, regrips, sameWay, solves, tidy, wayOf, waysIn } from "./ways";
+import {
+  betterBecause,
+  doneFor,
+  firstWrong,
+  ownWay,
+  regrips,
+  sameWay,
+  slipIn,
+  solves,
+  tidy,
+  wayFor,
+  wayOf,
+  waysIn,
+} from "./ways";
 
 const T = "R U R' U' R' F R2 U' R' U' R U R' F'";
 const V_ROTATING = "R' U R' U' y R' F' R2 U' R' U R' F R F";
@@ -69,6 +84,23 @@ describe("the way a case is solved", () => {
     expect(ownWay(one, [V_PLAIN, V_PLAIN, one.moves, one.moves])).toBeNull();
   });
 
+  it("is taken from solves and tries in the order they were done", () => {
+    const history = [1, 3].map((id) => ({ ...record(V_PLAIN), id }));
+    const tries = { "PLL V": [{ moves: V_ROTATING, after: 1 }] };
+    expect(doneFor("PLL V", history, tries)).toEqual([V_PLAIN, V_ROTATING, V_PLAIN]);
+    expect(doneFor("PLL T", history, tries)).toEqual([]);
+  });
+
+  it("comes with the case seen from where it starts, and with the listed moves only if they are better", () => {
+    const one = caseFor("PLL V")!;
+    const way = wayFor(one, [V_PLAIN, V_PLAIN]);
+    expect(way).toMatchObject({ own: true, one: { key: "PLL V", moves: V_PLAIN }, suggested: null });
+    expect(recentre(applyMoves(way.one.facelets, parseMoves(V_PLAIN)))).toBe(scrambleToFacelets(""));
+    expect(wayFor(one, [V_PLAIN])).toEqual({ one, own: false, suggested: null });
+    const long = `${T} ${T} ${T}`;
+    expect(wayFor(caseFor("PLL T")!, [long, long]).suggested).toEqual({ moves: T, because: "28 turns fewer" });
+  });
+
   it("is shown in its shortest writing", () => {
     const longer = V_PLAIN.replace("f'", "z' B'");
     expect(sameWay(V_PLAIN, longer)).toBe(true);
@@ -98,6 +130,12 @@ describe("the first wrong turn", () => {
   it("is found whatever side the try starts from", () => {
     expect(firstWrong("U R U R' U' R' F R U'".split(" "), T)).toBe(7);
     expect(firstWrong("F U F' U' F' L F2 U F'".split(" "), T)).toBe(7);
+  });
+
+  it("is judged by the moves the try followed longest", () => {
+    const made = "R' U R U' R' f' U' R U R'".split(" ");
+    expect(slipIn(made, [V_ROTATING, V_PLAIN])).toBe(8);
+    expect(slipIn(V_PLAIN.split(" ").slice(0, 5), [V_ROTATING, V_PLAIN])).toBeNull();
   });
 
   it("is none when the try only stopped early", () => {

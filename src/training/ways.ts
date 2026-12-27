@@ -3,7 +3,8 @@ import { applyMoves, parseMoves, type Face, type Move } from "../cube/moves";
 import type { AnalysisRecord, CaseKey } from "../storage/solveStore";
 import { turnsOfMove } from "../tracking/naming";
 import { stepReached } from "../tracking/steps";
-import { STEP, caseFor, type TrainingCase } from "./cases";
+import { STEP, caseFor, solvedBy, type TrainingCase } from "./cases";
+import type { Ways } from "./progress";
 
 const SOLVED = scrambleToFacelets("");
 const OPPOSITE: Record<Face, Face> = { U: "D", D: "U", R: "L", L: "R", F: "B", B: "F" };
@@ -94,11 +95,11 @@ export interface Done {
   moves: string;
 }
 
-export function waysIn(record: AnalysisRecord): Done[] {
+export function waysIn(record: AnalysisRecord, only: CaseKey | null = null): Done[] {
   if (record.colour === null) return [];
   const top = OPPOSITE[record.colour];
   return record.steps.flatMap((step, i) => {
-    const one = step.case === null ? null : caseFor(step.case);
+    const one = step.case === null || (only !== null && step.case !== only) ? null : caseFor(step.case);
     if (!one || record.gaps?.some((gap) => gap.from < step.end && gap.to > step.start)) return [];
     const from = i === 0 ? -1 : record.steps[i - 1]!.end;
     const before = record.moves.filter(({ at }) => at <= from).map(({ move }) => move);
@@ -114,6 +115,31 @@ export function ownWay(one: TrainingCase, done: readonly string[]): string | nul
   const settled = alike.find((ways) => ways.length >= ENOUGH);
   if (settled === undefined || sameWay(settled[0]!, one.moves)) return null;
   return settled.reduce((best, way) => (way.split(" ").length < best.split(" ").length ? way : best));
+}
+
+const LATEST = 12;
+
+export function doneFor(key: CaseKey, history: readonly AnalysisRecord[], tries: Ways): string[] {
+  const inTries = tries[key] ?? [];
+  const inSolves: { moves: string; after: number }[] = [];
+  for (let i = history.length - 1; i >= 0 && inSolves.length < LATEST; i--) {
+    const record = history[i]!;
+    inSolves.unshift(...waysIn(record, key).map(({ moves }) => ({ moves, after: record.id })));
+  }
+  return [...inSolves, ...inTries].sort((a, b) => a.after - b.after).map(({ moves }) => moves);
+}
+
+export interface Way {
+  one: TrainingCase;
+  own: boolean;
+  suggested: { moves: string; because: string } | null;
+}
+
+export function wayFor(one: TrainingCase, done: readonly string[]): Way {
+  const own = ownWay(one, done);
+  if (own === null) return { one, own: false, suggested: null };
+  const because = betterBecause(one.moves, own);
+  return { one: solvedBy(one, own), own: true, suggested: because === null ? null : { moves: one.moves, because } };
 }
 
 const WRIST: Record<string, ["left" | "right", 1 | -1]> = {
@@ -163,6 +189,12 @@ export function betterBecause(listed: string, own: string): string | null {
   ]
     .filter(Boolean)
     .join(", ");
+}
+
+export function slipIn(made: readonly string[], expected: readonly string[]): number | null {
+  const slips = expected.map((moves) => firstWrong(made, moves) ?? Infinity);
+  const latest = Math.max(...slips);
+  return latest === Infinity ? null : latest;
 }
 
 export function firstWrong(made: readonly string[], expected: string): number | null {

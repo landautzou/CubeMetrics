@@ -4,17 +4,31 @@ Step 5 of [the public app plan](../plans/2026-12-25-public-app.md). The owner pi
 
 **Why:** analysis shows which cases are slow. The trainer lets the user practise exactly those, and shows whether the practice is faster than in solves.
 
+The owner used it the same day and asked for changes. This note describes the page after them. They picked the layout and the tab icons from drafts.
+
 ## What the user sees
 
-- ☰ → Practice → Train changes the page: a case list on the left, the timer in the middle, the case on the right. "Back to the timer" returns to the solves.
-- The lists are Slowest for you, PLL (21), OLL (57), F2L last pair (41) and Cross (5 to 8 turns or fewer). Any number of cases can be picked. Each can be marked Learning or Known, and the list can be filtered by the mark.
-- The scramble leads to a random picked case, seen from a random side. Every picked case comes once before one comes again.
-- The case and its moves stay hidden until the user asks for them or finishes the try. The right side then shows the case, the listed moves, the moves the camera saw and the comparison.
+- ☰ → Practice → Train changes the page: tabs on the far left, a case list beside them, the timer in the middle, the case on the right above the camera. The Timer tab returns to the solves.
+- The other tabs are Slowest for you, PLL (21), OLL (57), F2L last pair (41) and Cross (5 to 8 turns or fewer).
+- **Owner:** any number of cases can be picked, from one to all, and a picked case moves to the top. One button selects everything shown, and clears it when everything is picked. With solves to go by, the slowest cases are picked at first. Those go away when the user picks a case in another list.
+- **Owner:** each row has two small marks, Learning and Known, and the list can be filtered by them. The double arrow opens the list full screen, sorted into Learning, Not marked and Known.
+- The scramble leads to a random picked case, seen from a random side. Every picked case comes once before one comes again. Arrows beside the scramble skip to the next one or go back, here and on the normal timer.
+- **Owner:** the Show moves switch stays as it was left. On, the case coming up and its moves are shown before the try. Off, they show after it.
+- **Owner:** this is not a learning app. A link opens J Perm's page for the set, and he is in the credits.
 - The timer starts and stops as in solves, with the spacebar or hands-free.
 - **Owner:** training is done with yellow on top and green in front, both for the scramble and for the case. The pictures use those colours, and the cross is white. Solves are still scrambled with white on top.
 - **Owner:** a try is compared with the same case in solves by turning time, from the first turn to the last. The recognition before the first turn is left out on both sides.
 - **Owner:** the camera reads the tries too. Without a camera the timer's whole time is compared, and the page says so.
-- Training times are not solves. They are not in the list, the averages, the analysis history or the backup, and no video of them is kept. The marks are in the backup.
+- Training times are not solves. They are not in the list, the averages, the analysis history or the backup, and no video of them is kept. The marks and the user's own moves are in the backup.
+
+## Whose moves are shown
+
+- **Owner:** the listed moves are shown until the user has solved the case the same way twice, in solves or in tries. After that their own moves are shown, as "Your moves". Doing the listed moves twice brings those back.
+- Two ways are the same if they turn the same layers of the cube in the same order. The names of the turns, the side the user starts from and the turns that line up the top do not matter. A way counts only if the camera saw the step in full and the moves really solve the case.
+- Turns that undo each other are left out of the moves shown, and the shortest writing of the same way is used.
+- **Owner:** the listed moves come back as "Suggested", with the reason, when they have fewer rotations, fewer regrips or at least three turns fewer, and are not worse in rotations or regrips. Regrips are estimated from the moves, because the camera does not follow the fingers. ZBLL is left out for now.
+- **Owner:** when a try is not solved, the moves made are shown with the first wrong turn in red. It is judged against the user's own way and the listed one, whichever the try followed longer.
+- Checked on recorded solves: 25 last-layer steps were recognised and 20 matched the listed moves. The owner's own V perm was found in two solves.
 
 ## How a try is read
 
@@ -38,5 +52,6 @@ Step 5 of [the public app plan](../plans/2026-12-25-public-app.md). The owner pi
 
 ## Not in this step
 
+- Stages, reviews or lessons for learning a case. The owner wants a link only.
 - An animated cube for the moves. It would use the graphics card while the reader needs it.
 - Other holds than yellow on top.

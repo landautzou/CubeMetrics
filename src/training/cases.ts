@@ -41,6 +41,9 @@ export const CASES: readonly TrainingCase[] = (["PLL", "OLL", "F2L"] as const).f
 
 const BY_KEY = new Map(CASES.map((one) => [one.key, one]));
 
+export const solvedBy = ({ key, set }: TrainingCase, moves: string): TrainingCase =>
+  caseOf(set, [key.slice(set.length + 1), moves]);
+
 export const caseFor = (key: CaseKey): TrainingCase | null => BY_KEY.get(key) ?? null;
 
 const pick = <T>(from: readonly T[], random: () => number): T => from[Math.floor(random() * from.length)]!;
