@@ -300,7 +300,7 @@ describe("streamTurns", () => {
       r.at >= end - 4000 && r.at < end - 1000 ? { ...r, present: Float32Array.from([0, 0, 0, 1, 0, 0]) } : r,
     );
     const solved = stateKey(recentre(scrambleToFacelets("")));
-    const narrow = { ...SETTINGS, beam: 400 };
+    const narrow = { ...SETTINGS, beam: 100 };
     for (const beam of [narrow.beam, narrow.beam * 2]) {
       expect(
         search(onlyBottom, start, { ...narrow, beam })
@@ -370,7 +370,7 @@ describe("finishing a solve by how it ended", () => {
   });
 
   describe("when the cube was hidden for 3 s and a narrow search lost the turns", () => {
-    const narrow = { ...SETTINGS, beam: 400 };
+    const narrow = { ...SETTINGS, beam: 100 };
     const lose = (short: number) => {
       const turns = SOLVE_TURNS.slice(0, SOLVE_TURNS.length - short);
       const end = turns.at(-1)!.at + 1000;

@@ -57,6 +57,9 @@ const STILL = 0.1;
 const MOVED = 0.05;
 const QUICK_FRAME = 1000 / 60;
 const MOST_BETWEEN = 5;
+const PACE_OVER = 9;
+const LESS_PER_DOUBLING = 2;
+const LOWEST_PRICE = 3;
 
 function zobrist(seed: number): Uint32Array {
   const out = new Uint32Array(54 * 6);
@@ -182,6 +185,20 @@ function stillness(): (reading: Reading) => number {
     const weight = Math.min(1, STILL + ((1 - STILL) * change) / MOVED);
     if (weight >= 1) reference = reading;
     return weight;
+  };
+}
+
+export function turnPrice(settings: SearchSettings): (at: number) => number {
+  const gaps: number[] = [];
+  let before: number | null = null;
+  return (at) => {
+    if (before !== null) gaps.push(Math.abs(at - before));
+    if (gaps.length > PACE_OVER) gaps.shift();
+    before = at;
+    const usual = [...gaps].sort((a, b) => a - b)[gaps.length >> 1] ?? QUICK_FRAME;
+    if (usual <= QUICK_FRAME) return settings.turnCost;
+    const price = settings.turnCost - LESS_PER_DOUBLING * Math.log2(usual / QUICK_FRAME);
+    return Math.max(Math.min(LOWEST_PRICE, settings.turnCost), price);
   };
 }
 
@@ -318,7 +335,13 @@ export function searchFrom(seeds: readonly Seed[], settings: SearchSettings): Se
   const moves: Int8Array[] = [];
   const still = stillness();
 
-  const push = (reading: Reading) => step(reading.at, frameScore(reading, settings, still(reading)));
+  const priceAt = turnPrice(settings);
+  let price = settings.turnCost;
+
+  const push = (reading: Reading) => {
+    price = priceAt(reading.at);
+    step(reading.at, frameScore(reading, settings, still(reading)));
+  };
   const pass = (at: number) => step(at, null);
   const step = (at: number, frame: FrameScore | null) => {
     slots.fill(-1);
@@ -332,7 +355,7 @@ export function searchFrom(seeds: readonly Seed[], settings: SearchSettings): Se
         const turn = m < 0 ? null : TURNS[m]!;
         if (turn) {
           const last = keptLast[j]!;
-          score -= settings.turnCost + (last >= 0 && TURNS[last]!.f === turn.f ? settings.sameFaceCost : 0);
+          score -= price + (last >= 0 && TURNS[last]!.f === turn.f ? settings.sameFaceCost : 0);
           for (let n = 0; n < turn.moved.length; n++) {
             const i = turn.moved[n]!;
             hi ^= HASH_HI[i * 6 + kept[from + i]!]! ^ HASH_HI[i * 6 + kept[from + turn.sources[i]!]!]!;
