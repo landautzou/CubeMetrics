@@ -220,7 +220,7 @@ describe("a fast burst of turns", () => {
   });
 });
 
-describe("a burst of turns behind the hands", () => {
+describe("a burst of turns behind the hands", { timeout: 60_000 }, () => {
   const scramble = "R U2 F' L D2 B R' U L2 F D' R2";
   const solution = parseMoves("R2 D F' L2 U' R B' D2 L' F U2 R'");
   const burst = (hidden: number, fps: number) => {

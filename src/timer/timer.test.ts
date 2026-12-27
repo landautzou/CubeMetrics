@@ -218,6 +218,7 @@ describe("hands on camera", () => {
     expect(show(lifted, 2_400)).toEqual({ text: "0.00", cue: "none" });
     expect(show(run([hands("started", 2_000)], false, lifted).state, 2_700)).toEqual({ text: "0.7", cue: "none" });
     expect(run([hands("unready", 2_500)], false, lifted)).toEqual({ state: initialTimer, effects: [] });
+    expect(show(run([hands("returned", 2_100)], false, lifted).state, 2_100)).toEqual({ text: "0.00", cue: "ready" });
   });
 
   it("lets space take over a ready timer at once, with its own hold and its own times", () => {
