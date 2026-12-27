@@ -68,11 +68,15 @@ export type CrossLength = (typeof CROSS_LENGTHS)[number];
 export const LISTS = ["slowest", "PLL", "OLL", "F2L", "cross"] as const;
 export type ListName = (typeof LISTS)[number];
 
+export type Ways = Readonly<Record<CaseKey, readonly { moves: string; after: number }[]>>;
+
 export interface Training {
   list: ListName;
   picked: readonly CaseKey[];
   crossLength: CrossLength;
   marks: Marks;
+  showMoves: boolean;
+  ways: Ways;
 }
 
 const isFields = (value: unknown): value is Record<string, unknown> =>
@@ -87,13 +91,38 @@ export function marksFrom(raw: unknown): Marks {
   );
 }
 
+const TURNS = /^([URFDLBMESurfdlbxyz][2']?)( [URFDLBMESurfdlbxyz][2']?)*$/;
+const WAYS_KEPT = 12;
+
+export function waysFrom(raw: unknown): Ways {
+  if (!isFields(raw)) return {};
+  const readable = (value: unknown) =>
+    (Array.isArray(value) ? (value as unknown[]) : []).flatMap((one) =>
+      isFields(one) && typeof one.moves === "string" && TURNS.test(one.moves) && typeof one.after === "number"
+        ? [{ moves: one.moves, after: one.after }]
+        : [],
+    );
+  return Object.fromEntries(
+    Object.entries(raw)
+      .map(([key, value]) => [key, readable(value)] as const)
+      .filter(([key, ways]) => caseFor(key) !== null && ways.length > 0),
+  );
+}
+
+export const withWay = (ways: Ways, key: CaseKey, moves: string, after: number): Ways => ({
+  ...ways,
+  [key]: [...(ways[key] ?? []), { moves, after }].slice(-WAYS_KEPT),
+});
+
 export function trainingFrom(raw: unknown): Training {
-  const { list, picked, crossLength, marks } = isFields(raw) ? raw : {};
+  const { list, picked, crossLength, marks, showMoves, ways } = isFields(raw) ? raw : {};
   return {
     list: oneOf(LISTS, list, "slowest"),
     picked: Array.isArray(picked) ? CASES.map(({ key }) => key).filter((key) => picked.includes(key)) : [],
     crossLength: oneOf(CROSS_LENGTHS, crossLength, 6),
     marks: marksFrom(marks),
+    showMoves: showMoves === true,
+    ways: waysFrom(ways),
   };
 }
 

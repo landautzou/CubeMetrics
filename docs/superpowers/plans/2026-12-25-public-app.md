@@ -14,7 +14,7 @@ Steps 1 to 5 are built. Step 6 is next. Before you build a step, add its task li
 | 2    | Full backup, offline use and install     | Built in PR 43                                                                 |
 | 3    | Appearance tab                           | Built in PR 44                                                                 |
 | 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
-| 5    | Trainer                                  | Built in PR 49                                                                 |
+| 5    | Trainer                                  | Built in PR 49, changed after use in the PR for the branch `trainer-learn`     |
 | 6    | Recap                                    | Needs a clickable draft                                                        |
 | 7    | Phone camera by QR code                  | Needs a video quality test, a clickable draft and the owner's Supabase project |
 | 8    | Accounts and sync                        | Needs the owner's Supabase project                                             |
@@ -124,7 +124,7 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 
 - The design and the owner's decisions are in [the trainer note](../specs/2026-12-26-trainer-design.md).
 - `src/training/` holds the cases, the scramble for each case, the times in solves and the marks. `tools/algorithms/trainer-list.mjs` writes its `algorithms.ts` from the J Perm list: names and moves only.
-- `src/app/useTraining.ts` deals out the cases and keeps the tries. `src/viz/Trainer.tsx` draws the list and the panel.
+- `src/app/useTraining.ts` deals out the cases and keeps the tries. `src/viz/CaseList.tsx` draws the tabs, the list and the full-screen list, and `src/viz/Trainer.tsx` the panel. `src/training/ways.ts` compares the moves the user makes with the listed ones.
 - `src/tracking/drill.ts` says which step ends a try. The session, the reader and the search are those of the solves.
 - The list, the picked cases and the marks are in local storage, `cubemetrics.training`. The marks are also in the full backup.
 - Step 6 can open a drill by picking its case in `useTraining`.

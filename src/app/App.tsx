@@ -32,6 +32,7 @@ import { loadSettings, saveSettings } from "./savedData";
 import { useOwnLook, usePaint, useScene } from "./useLook";
 import { useTransfer } from "./useTransfer";
 import { useLibrary, useSolves } from "./useSolves";
+import { useScrambles } from "./useScrambles";
 import { useNotices } from "./useNotices";
 import { useSavedVideo } from "./useSavedVideo";
 import { loadReadings, type Library } from "../storage/library";
@@ -55,7 +56,8 @@ import { penaltyFor } from "./endingPenalty";
 import { startedRight } from "../analysis/scrambleMatch";
 import { withScramble, withScrambleMark } from "./solveScramble";
 import { ScrambleNote, renamed } from "../viz/ScrambleNote";
-import { TrainList, TrainPanel } from "../viz/Trainer";
+import { CaseBoard, CaseList, PracticeRail } from "../viz/CaseList";
+import { TrainPanel } from "../viz/Trainer";
 import { turnedOver } from "../training/cases";
 import { meanMs } from "../training/attempt";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
@@ -64,7 +66,6 @@ import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
 
 const neverChanges = () => () => {};
-const TRAINING_HOLD = "Yellow on top, green in front";
 const TEACH_HANDS =
   "Hands-free timer: show it where your wrists rest first. Open ☰, then Camera, then Hands-free setup.";
 
@@ -142,6 +143,7 @@ type Dialog =
   | { type: "guide" }
   | { type: "hands" }
   | { type: "credits" }
+  | { type: "cases" }
   | null;
 
 export function App({ deps }: { deps: Platform }) {
@@ -179,8 +181,8 @@ function Timer({
     remove: removeSolve,
     find: findSolve,
   } = useSolves(store, library.solves, notify);
-  const [scramble, setScramble] = useState<string | null>(null);
-  const [nextUp, setNextUp] = useState<string | null>(null);
+  const scrambles = useScrambles(deps);
+  const { scramble, nextUp, fresh: newScramble } = scrambles;
   const [dialog, setDialog] = useState<Dialog>(null);
   const [menu, setMenu] = useState(false);
   const [menuGroup, setMenuGroup] = useState<string | null>("camera");
@@ -201,30 +203,6 @@ function Timer({
   useLayoutEffect(() => {
     document.documentElement.style.fontSize = `${2 * Number(settings.zoom)}vh`;
   }, [settings.zoom]);
-
-  const scrambleRequest = useRef(0);
-  const upcoming = useRef<Promise<string> | null>(null);
-  const fetchScramble = useCallback(() => {
-    const request = ++scrambleRequest.current;
-    const wanted = upcoming.current ?? deps.nextScramble();
-    upcoming.current = null;
-    void wanted.then((next) => {
-      if (request === scrambleRequest.current) setScramble(next);
-      upcoming.current ??= deps.nextScramble();
-      void upcoming.current.then(setNextUp);
-    });
-  }, [deps]);
-  const newScramble = useCallback(() => {
-    setScramble(null);
-    fetchScramble();
-  }, [fetchScramble]);
-  const retryScramble = (old: string) => {
-    if (!old) return newScramble();
-    scrambleRequest.current++;
-    setScramble(old);
-  };
-
-  useEffect(fetchScramble, [fetchScramble]);
 
   const format: TimeFormat = useMemo(
     () => ({ milli: settings.useMilli, format: settings.timeFormat }),
@@ -442,8 +420,8 @@ function Timer({
     store,
     solves,
     settings,
-    marks: training.marks,
-    onMarks: training.addMarks,
+    kept: training.kept,
+    onKept: training.addKept,
     addAll: addSolves,
     onSettings: setSettings,
     onAdding: () => setDialog(null),
@@ -501,10 +479,14 @@ function Timer({
   const ownScramble = landed ? (nextUp ?? scramble) : scramble;
   const shownScramble = !training.open
     ? ownScramble
-    : training.waiting
+    : training.wanted
       ? (training.task?.scramble ?? null)
       : "Pick a case to train";
   const facelets = useMemo(() => (isTraining ? null : netFacelets(shownScramble)), [isTraining, shownScramble]);
+
+  const arrows = training.open ? training : scrambles;
+  const whenIdle = (go: (() => void) | null) => go && (() => void (claimTimer() && go()));
+  const allCases = training.open && dialog?.type === "cases";
 
   const openTrainer = () => {
     if (!claimTimer()) return;
@@ -573,6 +555,7 @@ function Timer({
       style={vars}
       data-testid="app"
       data-training={training.open || undefined}
+      data-all-cases={allCases || undefined}
       data-glass={look.glass || undefined}
       onClick={() => setMenu(false)}
     >
@@ -584,14 +567,11 @@ function Timer({
         style={hide}
         menuOpen={menu}
         onMenu={() => (menu ? setMenu(false) : claimTimer() && setMenu(true))}
-        {...(training.open && {
-          hint: TRAINING_HOLD,
-          action: (
-            <button type="button" className="cm-back" onClick={() => claimTimer() && training.stop()}>
-              Back to the timer
-            </button>
-          ),
-        })}
+        arrows={
+          training.open && !training.wanted
+            ? null
+            : { previous: whenIdle(arrows.previous), next: whenIdle(arrows.next) }
+        }
       />
       {scrambleNote && <ScrambleNote note={scrambleNote} />}
       {menu && (
@@ -603,7 +583,25 @@ function Timer({
           onSettings={() => setDialog({ type: "option" })}
         />
       )}
-      {training.open && <TrainList {...training.list} style={hide} />}
+      {training.open && (
+        <PracticeRail
+          list={training.list.training.list}
+          style={hide}
+          onTimer={() => {
+            if (!claimTimer()) return;
+            closeDialog();
+            training.stop();
+          }}
+          onList={(list) => {
+            if (list === "cross") closeDialog();
+            training.list.onList(list);
+          }}
+        />
+      )}
+      {training.open && !allCases && (
+        <CaseList {...training.list} style={hide} onExpand={() => claimTimer() && setDialog({ type: "cases" })} />
+      )}
+      {allCases && <CaseBoard {...training.list} onShrink={closeDialog} />}
       {!training.open && (
         <aside className="cm-stats cm-board" aria-label="Statistics" style={hide}>
           {settings.statSum && <StatsPanel stats={stats} format={format} onOpen={openStats} />}
@@ -627,16 +625,7 @@ function Timer({
           />
         </aside>
       )}
-      {training.open && (
-        <TrainPanel
-          {...training.panel}
-          task={training.task}
-          times={training.list.times}
-          marks={training.marks}
-          onMark={training.list.onMark}
-          style={hide}
-        />
-      )}
+      {training.open && !allCases && <TrainPanel {...training.panel} task={training.task} style={hide} />}
       <input
         ref={upload}
         type="file"
@@ -736,7 +725,7 @@ function Timer({
       </div>
 
       <Notices notices={notices.shown} style={hide} onDismiss={notices.dismiss} />
-      {dialog && <div className="cm-gray" data-testid="overlay" onClick={closeDialog} />}
+      {dialog && !allCases && <div className="cm-gray" data-testid="overlay" onClick={closeDialog} />}
       {dialog?.type === "solve" && solves[dialog.index] && review && (
         <SolvePopup
           number={dialog.index + 1}
@@ -761,7 +750,7 @@ function Timer({
           onCopy={copy}
           onOpenUrl={deps.openUrl}
           onRetry={() => {
-            retryScramble(solves[dialog.index]!.scramble);
+            scrambles.again(solves[dialog.index]!.scramble);
             setDialog(null);
           }}
           onClose={() => setDialog(null)}

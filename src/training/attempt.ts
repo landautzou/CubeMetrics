@@ -6,7 +6,7 @@ export type Seen =
   | { kind: "none" }
   | { kind: "reading" }
   | { kind: "read"; look: number; turn: number; moves: readonly string[] }
-  | { kind: "unread"; reason: string };
+  | { kind: "unread"; reason: string; moves?: readonly string[] };
 
 export interface Attempt {
   id: number;
@@ -23,7 +23,7 @@ export function seenIn(record: AnalysisRecord): Seen {
   if (record.outcome === "failed") return { kind: "unread", reason: record.reason ?? NOT_REACHED };
   if (record.start !== undefined) return { kind: "unread", reason: WRONG_START };
   const step = record.steps[0];
-  if (!step) return { kind: "unread", reason: NOT_REACHED };
+  if (!step) return { kind: "unread", reason: NOT_REACHED, moves: record.moves.map(({ move }) => move) };
   const first = firstTurns(record)[0]!;
   const moves = record.moves.filter(({ at }) => at <= step.end).map(({ move }) => move);
   return { kind: "read", look: first - step.start, turn: step.end - first, moves };

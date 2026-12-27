@@ -41,6 +41,9 @@ export const CASES: readonly TrainingCase[] = (["PLL", "OLL", "F2L"] as const).f
 
 const BY_KEY = new Map(CASES.map((one) => [one.key, one]));
 
+export const solvedBy = ({ key, set }: TrainingCase, moves: string): TrainingCase =>
+  caseOf(set, [key.slice(set.length + 1), moves]);
+
 export const caseFor = (key: CaseKey): TrainingCase | null => BY_KEY.get(key) ?? null;
 
 const pick = <T>(from: readonly T[], random: () => number): T => from[Math.floor(random() * from.length)]!;
@@ -54,7 +57,7 @@ export function setupFor({ set, moves }: TrainingCase, random: () => number): st
 
 export const CROSS = "Cross";
 
-const STEP: Record<CaseSet, Drill["step"]> = { PLL: "pll", OLL: "oll", F2L: "pair 4" };
+export const STEP: Record<CaseSet, Drill["step"]> = { PLL: "pll", OLL: "oll", F2L: "pair 4" };
 
 const BOTTOM = "U";
 

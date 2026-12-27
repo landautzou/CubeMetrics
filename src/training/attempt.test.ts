@@ -39,7 +39,11 @@ describe("a try", () => {
       reason: "No turn was seen.",
     });
     expect(seenIn({ ...read, start: "R U" })).toMatchObject({ reason: WRONG_START });
-    expect(seenIn({ ...read, steps: [] })).toMatchObject({ reason: NOT_REACHED });
+    expect(seenIn({ ...read, steps: [] })).toEqual({
+      kind: "unread",
+      reason: NOT_REACHED,
+      moves: ["y", "R", "U", "U"],
+    });
   });
 
   it("leaves a try that did not reach the step out of the mean", () => {

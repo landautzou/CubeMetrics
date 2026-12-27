@@ -69,18 +69,33 @@ describe("case times in solves", () => {
 
 describe("what is kept", () => {
   it("reads back only what it knows", () => {
-    expect(trainingFrom(null)).toEqual({ list: "slowest", picked: [], crossLength: 6, marks: {} });
+    expect(trainingFrom(null)).toEqual({
+      list: "slowest",
+      picked: [],
+      crossLength: 6,
+      marks: {},
+      showMoves: false,
+      ways: {},
+    });
     const saved = {
       list: "OLL",
       picked: ["OLL 27", "OLL 99"],
       crossLength: 8,
       marks: { "PLL Na": "learning", "PLL T": "loved", "PLL Q": "known" },
+      showMoves: true,
+      ways: {
+        "PLL T": [{ moves: "R U2 y R'", after: 3 }, { moves: "R up", after: 4 }, { moves: 5, after: 5 }, null],
+        "PLL E": "R",
+        "PLL Q": [{ moves: "R", after: 1 }],
+      },
     };
     expect(trainingFrom(saved)).toEqual({
       list: "OLL",
       picked: ["OLL 27"],
       crossLength: 8,
       marks: { "PLL Na": "learning" },
+      showMoves: true,
+      ways: { "PLL T": [{ moves: "R U2 y R'", after: 3 }] },
     });
   });
 

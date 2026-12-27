@@ -65,7 +65,7 @@ const WORKS: { name: string; url: string; licence: string; what: string }[] = [
     name: "J Perm",
     url: "https://jperm.net/algs",
     licence: "Moves only",
-    what: "The OLL and PLL moves the trainer shows.",
+    what: "The OLL and PLL moves the trainer shows, and the pages it links to for learning them and F2L.",
   },
   {
     name: "SpeedCubeDB",

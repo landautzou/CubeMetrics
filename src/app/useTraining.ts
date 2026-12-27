@@ -10,16 +10,19 @@ import {
   createTurns,
   slowestCases,
   withMark,
+  withWay,
   type CaseTimes,
   type Mark,
   type Training,
 } from "../training/progress";
+import { doneFor, wayFor, waysIn, type Way } from "../training/ways";
 import { loadTraining, saveTraining } from "./savedData";
+import { goOn, here, startTrail, step, type Trail } from "./trail";
 
 const FIRST_PICKS = 6;
 const CROSS_TRIES = 40;
 const NO_TIMES: CaseTimes = new Map();
-const HIDDEN = { case: false, moves: false };
+const NO_HISTORY: readonly AnalysisRecord[] = [];
 
 export interface Task {
   key: CaseKey;
@@ -58,25 +61,36 @@ export function useTraining(options: {
   const [training, setTraining] = useState<Training>(() => loadTraining(deps.storage));
   const [open, setOpen] = useState(false);
   const [times, setTimes] = useState(NO_TIMES);
-  const [task, setTask] = useState<Task | null>(null);
+  const [history, setHistory] = useState(NO_HISTORY);
+  const [trail, setTrail] = useState<Trail<Task>>(startTrail);
+  const [waiting, setWaiting] = useState(true);
+  const task = waiting ? null : here(trail);
   const [attempts, setAttempts] = useState<Attempt[]>([]);
-  const [shown, setShown] = useState(HIDDEN);
   const [nextTurn] = useState(() => createTurns(Math.random));
   const current = useRef<Task | null>(null);
   const upcoming = useRef<Promise<Task> | null>(null);
   const request = useRef(0);
   const attemptId = useRef(0);
   const newest = useRef(training);
-  useEffect(() => saveTraining(deps.storage, training), [deps, training]);
+  const lastSolve = useRef(0);
+  const offered = useRef<readonly CaseKey[]>([]);
+  useEffect(() => {
+    const own = training.picked === offered.current ? [] : training.picked;
+    saveTraining(deps.storage, { ...training, picked: own });
+  }, [deps, training]);
 
   const put = useCallback((next: Training) => {
     newest.current = next;
     setTraining(next);
   }, []);
-  const give = useCallback((next: Task | null) => {
-    current.current = next;
-    setTask(next);
-    setShown(HIDDEN);
+  const hold = useCallback(() => {
+    current.current = null;
+    setWaiting(true);
+  }, []);
+  const show = useCallback((change: Trail<Task> | ((was: Trail<Task>) => Trail<Task>), now: Task) => {
+    current.current = now;
+    setTrail(change);
+    setWaiting(false);
   }, []);
   const prepare = useCallback(
     (plan: Plan) => {
@@ -88,11 +102,11 @@ export function useTraining(options: {
   const wait = useCallback(
     (wanted: Promise<Task> | null, plan: Plan) => {
       const mine = ++request.current;
-      give(null);
+      hold();
       wanted?.then(
         (next) => {
           if (mine !== request.current) return;
-          give(next);
+          show((was) => goOn(was, next), next);
           upcoming.current ??= prepare(plan);
           upcoming.current?.catch(() => (upcoming.current = null));
         },
@@ -101,7 +115,7 @@ export function useTraining(options: {
         },
       );
     },
-    [give, prepare, notify],
+    [hold, show, prepare, notify],
   );
   const advance = useCallback(
     (plan: Plan) => {
@@ -121,8 +135,13 @@ export function useTraining(options: {
     upcoming.current = null;
     const now = current.current;
     const stays = now !== null && now.key !== CROSS && keysOf(next).includes(now.key);
-    if (stays) upcoming.current = prepare(next);
-    else advance(next);
+    if (stays) {
+      setTrail(startTrail(now));
+      upcoming.current = prepare(next);
+      return;
+    }
+    setTrail(startTrail());
+    advance(next);
   };
 
   const start = () => {
@@ -132,15 +151,18 @@ export function useTraining(options: {
       if (request.current === opened) advance(newest.current);
     };
     store.analyses().then(
-      (history) => {
-        const known = caseTimes(history);
+      (found) => {
+        const known = caseTimes(found);
         const slowest = slowestCases(known).map(({ key }) => key);
         const now = newest.current;
         setTimes(known);
+        setHistory(found);
+        lastSolve.current = found.at(-1)?.id ?? 0;
+        if (now.picked.length === 0) offered.current = slowest.slice(0, FIRST_PICKS);
         put({
           ...now,
           list: now.list === "slowest" && slowest.length === 0 ? "PLL" : now.list,
-          picked: now.picked.length > 0 ? now.picked : slowest.slice(0, FIRST_PICKS),
+          picked: now.picked.length > 0 ? now.picked : offered.current,
         });
         begin();
       },
@@ -153,7 +175,13 @@ export function useTraining(options: {
   const stop = () => {
     request.current++;
     setOpen(false);
-    give(null);
+    hold();
+  };
+  const goTo = (there: Trail<Task> | null) => {
+    const now = there && here(there);
+    if (!now) return;
+    request.current++;
+    show(there, now);
   };
 
   const finish = useCallback(
@@ -168,13 +196,28 @@ export function useTraining(options: {
     [advance],
   );
   const onRead = useCallback(
-    (record: AnalysisRecord) =>
-      setAttempts((all) => all.map((one) => (one.id === record.id ? { ...one, seen: seenIn(record) } : one))),
-    [],
+    (record: AnalysisRecord) => {
+      const seen = seenIn(record);
+      setAttempts((all) => all.map((one) => (one.id === record.id ? { ...one, seen } : one)));
+      if (seen.kind !== "read") return;
+      for (const { key, moves } of waysIn(record))
+        put({ ...newest.current, ways: withWay(newest.current.ways, key, moves, lastSolve.current) });
+    },
+    [put],
   );
 
   const last = attempts.at(-1) ?? null;
   const slowest = useMemo(() => slowestCases(times), [times]);
+  const { ways, showMoves } = training;
+  const wayOf = useCallback(
+    (key: CaseKey): Way | null => {
+      const one = caseFor(key);
+      return one && wayFor(one, doneFor(key, history, ways));
+    },
+    [history, ways],
+  );
+  const earlier = waiting ? null : step(trail, -1);
+  const later = waiting ? null : step(trail, 1);
   return {
     open,
     start,
@@ -182,7 +225,9 @@ export function useTraining(options: {
     finish,
     onRead,
     task,
-    waiting: keysOf(training).length > 0,
+    wanted: keysOf(training).length > 0,
+    previous: earlier && (() => goTo(earlier)),
+    next: waiting ? null : later ? () => goTo(later) : () => advance(training),
     forCamera: useMemo(
       () => (task ? { scramble: turnedOver(task.scramble), drill: drillFor(task.key) } : null),
       [task],
@@ -193,19 +238,28 @@ export function useTraining(options: {
       times,
       slowest,
       onList: (list: Training["list"]) => change({ list }),
-      onPick: (picked: readonly CaseKey[]) => change({ picked }),
+      onPick: (picked: readonly CaseKey[]) => {
+        const now = newest.current;
+        const onlyOffered = now.picked === offered.current && now.list !== "slowest";
+        const elsewhere = (key: CaseKey) => offered.current.includes(key) && caseFor(key)?.set !== now.list;
+        change({ picked: onlyOffered ? picked.filter((key) => !elsewhere(key)) : picked });
+      },
       onCrossLength: (crossLength: Training["crossLength"]) => change({ crossLength }),
       onMark: (keys: readonly CaseKey[], mark: Mark) =>
         put({ ...newest.current, marks: withMark(newest.current.marks, keys, mark) }),
     },
     panel: {
       last,
-      shown,
-      onShowCase: () => setShown((was) => ({ ...was, case: true })),
-      onShowMoves: () => setShown({ case: true, moves: true }),
+      times,
+      wayOf,
+      showMoves,
+      onShowMoves: (wanted: boolean) => put({ ...newest.current, showMoves: wanted }),
       onAgain: () => last && wait(taskFor(deps, last.key, training.crossLength), training),
     },
-    marks: training.marks,
-    addMarks: (more: Training["marks"]) => put({ ...newest.current, marks: { ...more, ...newest.current.marks } }),
+    kept: { marks: training.marks, ways: training.ways },
+    addKept: ({ marks, ways: theirs }: Pick<Training, "marks" | "ways">) => {
+      const now = newest.current;
+      put({ ...now, marks: { ...marks, ...now.marks }, ways: { ...theirs, ...now.ways } });
+    },
   };
 }

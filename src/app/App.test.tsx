@@ -1110,125 +1110,250 @@ describe("solve popup", () => {
 describe("the trainer", () => {
   const list = () => screen.getByRole("complementary", { name: "What to train" });
   const thisCase = () => screen.getByRole("complementary", { name: "This case" });
-  const press = (name: string, within_ = list()) => fireEvent.click(within(within_).getByRole("button", { name }));
-  const pickOnly = (list_: string, key: RegExp) => {
-    press(list_);
-    press("None");
-    fireEvent.click(within(list()).getByRole("button", { name: key }));
+  const tab = (name: string) =>
+    fireEvent.click(within(screen.getByRole("navigation", { name: "Practice" })).getByRole("button", { name }));
+  const press = (name: string | RegExp, within_ = list()) =>
+    fireEvent.click(within(within_).getByRole("button", { name }));
+  const pickOnly = (tabName: string, key: RegExp) => {
+    tab(tabName);
+    press(key);
   };
-  const scrambled = () =>
-    waitFor(() => expect(screen.getByTestId("scramble")).toHaveTextContent(/^[URFDLB2' ]+Yellow/));
+  const scramble = () => screen.getByTestId("scramble").textContent;
+  const scrambled = () => waitFor(() => expect(scramble()).toMatch(/^[URFDLB2' ]+$/));
+  const rows = () =>
+    within(list())
+      .queryAllByRole("button", { name: /(solves yet|turn \d)/ })
+      .map((row) => row.querySelector("b")!.textContent);
 
-  it("takes the place of the solves, and gives them back untouched", async () => {
+  const T = "R U R' U' R' F R2 U' R' U' R U R' F'";
+  const solveOf = (id: number) => ({
+    id,
+    ms: 9_000,
+    penalty: "OK" as const,
+    scramble: "R",
+    date: 1_797_484_800 + id,
+  });
+  const analysed = (id: number, key: string, moves: string, turn: number): AnalysisRecord => {
+    const made = moves.split(" ");
+    return {
+      ...analysisFor(solveOf(id), 0, null),
+      outcome: "full",
+      colour: "D",
+      moves: made.map((move, i) => ({ move, at: 500 + (turn * i) / (made.length - 1) })),
+      steps: [{ name: "pll", start: 0, first: 500, end: 500 + turn, case: key, whole: null }],
+    };
+  };
+  const storeWith = async (...records: AnalysisRecord[]) => {
+    const solveStore = memorySolveStore();
+    for (const record of records) await solveStore.add(solveOf(record.id), record);
+    return solveStore;
+  };
+
+  it("takes the place of the solves, and the Timer tab gives them back untouched", async () => {
     const { solve, deps } = await setup({}, { [SOLVES_KEY]: savedSolves(12_000) });
     await screen.findByText("R U R' U'");
     fromMenu("Train");
     expect(screen.queryByRole("complementary", { name: "Statistics" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("cube-net")).not.toBeInTheDocument();
     expect(screen.getByTestId("scramble")).toHaveTextContent("Pick a case to train");
-    pickOnly("PLL 21", /^PLL T /);
+    expect(screen.queryByRole("button", { name: "Next scramble" })).not.toBeInTheDocument();
+    pickOnly("PLL", /^PLL T /);
     await scrambled();
-    expect(screen.getByTestId("scramble")).toHaveTextContent("Yellow on top, green in front");
     solve(1_000, 2_500);
     expect(screen.getByTestId("time")).toHaveTextContent("2.50");
     expect(screen.getByText("This training: 2.50 mean")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Back to the timer" }));
+    tab("Timer");
     expect(screen.getByTestId("scramble")).toHaveTextContent(/^R U R' U'$/);
     expect(screen.getByTestId("time")).toHaveTextContent("12.00");
     expect(listRows()).toHaveLength(1);
     expect(await deps.solveStore.load()).toHaveLength(1);
   });
 
-  it("hides the case and its moves until asked, or until the try is over", async () => {
-    const { solve } = await setup();
+  it("shows the case and its moves after the try, or before it while Show moves is on, which it remembers", async () => {
+    const { solve, store } = await setup();
     fromMenu("Train");
-    pickOnly("PLL 21", /^PLL T /);
+    pickOnly("PLL", /^PLL T /);
     await scrambled();
     expect(thisCase()).not.toHaveTextContent("PLL T");
-    press("Show the case", thisCase());
-    expect(within(thisCase()).getByRole("heading", { name: "PLL T" })).toBeInTheDocument();
-    expect(thisCase()).not.toHaveTextContent("R U R' U'");
-    press("Show the moves", thisCase());
-    expect(thisCase()).toHaveTextContent("R U R' U' R' F R2 U' R' U' R U R' F'");
     solve(1_000, 1_900);
     const last = await screen.findByRole("region", { name: "Last try" });
-    expect(last).toHaveTextContent("PLL T");
+    expect(within(last).getByRole("heading", { name: "PLL T" })).toBeInTheDocument();
+    expect(last).toHaveTextContent(`Moves${T}`);
     expect(last).toHaveTextContent("Whole time1.90");
     expect(last).toHaveTextContent("In solvesnot met yet");
-    expect(screen.getByRole("region", { name: "Next try" })).not.toHaveTextContent("PLL T");
+    expect(within(last).getByRole("link")).toHaveAttribute("href", "https://jperm.net/algs/pll");
+    const next = screen.getByRole("region", { name: "Next try" });
+    expect(next).not.toHaveTextContent("PLL T");
+    await scrambled();
+    fireEvent.click(within(thisCase()).getByRole("switch", { name: "Show moves" }));
+    expect(next).toHaveTextContent(`Moves${T}`);
+    expect(last).toHaveTextContent("Last try: PLL T");
+    expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({ showMoves: true });
   });
 
-  it("offers the slowest cases first, and starts with them picked", async () => {
-    const solveStore = memorySolveStore();
-    const at = (id: number, key: string, turn: number): AnalysisRecord => ({
-      ...analysisFor({ id, ms: 9_000, penalty: "OK" }, 0, null),
-      outcome: "full",
-      moves: [
-        { move: "R", at: 500 },
-        { move: "U", at: 500 + turn },
-      ],
-      steps: [{ name: "pll", start: 0, first: 500, end: 500 + turn, case: key, whole: null }],
-    });
-    const solve = (id: number) => ({ id, ms: 9_000, penalty: "OK" as const, scramble: "R", date: 1_797_484_800 + id });
-    await solveStore.add(solve(1), at(1, "PLL T", 1_200));
-    await solveStore.add(solve(2), at(2, "PLL E", 2_400));
-    await setup({ solveStore });
+  it("offers the slowest cases first and picks them, until the user picks cases of their own", async () => {
+    const solveStore = await storeWith(analysed(1, "PLL T", "R U", 1_200), analysed(2, "PLL E", "R U", 2_400));
+    const { store } = await setup({ solveStore });
     fromMenu("Train");
-    const rows = await within(list()).findAllByRole("button", { name: /^PLL . look/ });
-    expect(rows.map((row) => row.textContent.trim())).toEqual([
-      "PLL E look 0.5, turn 2.4 2.90",
-      "PLL T look 0.5, turn 1.2 1.70",
-    ]);
-    expect(rows.every((row) => row.getAttribute("aria-pressed") === "true")).toBe(true);
-    expect(list()).toHaveTextContent("2 cases picked");
+    await waitFor(() => expect(rows()).toEqual(["PLL E", "PLL T"]));
+    expect(list()).toHaveTextContent("PLL E look 0.5, turn 2.4 2.90");
+    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 2$/);
+    expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({ picked: [] });
+    tab("PLL");
+    press("Select all");
+    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 21$/);
+    press("Clear");
+    pickOnly("OLL", /^OLL 21 /);
+    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 1$/);
+    expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({ picked: ["OLL 21"] });
   });
 
-  it("marks cases one by one or all picked at once, filters by the mark, and remembers it all", async () => {
+  it("drops the cases it picked itself when the user picks one in another list", async () => {
+    await setup({ solveStore: await storeWith(analysed(1, "PLL T", "R U", 1_200)) });
+    fromMenu("Train");
+    await waitFor(() => expect(rows()).toEqual(["PLL T"]));
+    pickOnly("OLL", /^OLL 21 /);
+    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 1$/);
+    press(/^OLL 22 /);
+    tab("PLL");
+    press(/^PLL T /);
+    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 1, 2 elsewhere$/);
+  });
+
+  it("moves a picked case to the top, and has one button that selects all or clears", async () => {
+    await setup();
+    fromMenu("Train");
+    pickOnly("PLL", /^PLL T /);
+    expect(rows().slice(0, 2)).toEqual(["PLL T", "PLL Aa"]);
+    press("Select all");
+    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 21$/);
+    press("Clear");
+    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 0$/);
+    expect(rows().slice(0, 2)).toEqual(["PLL Aa", "PLL Ab"]);
+  });
+
+  it("marks a case on its row, filters by the mark, and selects all of what is shown", async () => {
     const { store } = await setup();
     fromMenu("Train");
-    press("PLL 21");
-    press("All", within(list()).getByRole("status").parentElement!);
-    press("Known", within(list()).getByRole("group", { name: "Mark the picked cases" }));
-    press("None");
-    fireEvent.click(within(list()).getByRole("button", { name: /^PLL Na / }));
-    press("Learning", within(list()).getByRole("group", { name: "Mark the picked cases" }));
+    tab("PLL");
+    press("Learning: PLL Na");
+    press("Learning: PLL Nb");
+    press("Known: PLL T");
     const show = within(list()).getByRole("group", { name: "Show" });
-    press("Learning", show);
-    expect(within(list()).getAllByRole("button", { name: /^PLL .* yet/ })).toHaveLength(1);
-    press("Not marked", show);
-    expect(list()).toHaveTextContent("No case here has this mark.");
+    press("Learning 2", show);
+    expect(rows()).toEqual(["PLL Na", "PLL Nb"]);
+    press("Select all");
+    press("Known 1", show);
+    expect(rows()).toEqual(["PLL Na", "PLL Nb", "PLL T"]);
     expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({
       list: "PLL",
-      picked: ["PLL Na"],
-      marks: { "PLL Na": "learning", "PLL T": "known" },
+      picked: ["PLL Na", "PLL Nb"],
+      marks: { "PLL Na": "learning", "PLL Nb": "learning", "PLL T": "known" },
     });
+  });
+
+  it("opens the list full screen, sorted by mark, and closes it with Escape", async () => {
+    await setup();
+    fromMenu("Train");
+    tab("PLL");
+    press("Known: PLL T");
+    press("Show the list full screen");
+    const board = screen.getByRole("dialog", { name: "All cases" });
+    const section = (name: string) => within(board).getByRole("region", { name });
+    expect(within(section("Known")).getAllByRole("listitem")).toHaveLength(1);
+    press("Learning", within(section("Not marked")).getByRole("group", { name: "Mark PLL E" }));
+    expect(section("Learning")).toHaveTextContent("PLL E");
+    press("Select all, Learning", board);
+    press("PLL T", board);
+    expect(within(board).getByRole("status")).toHaveTextContent("Picked 2");
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(screen.queryByRole("dialog", { name: "All cases" })).not.toBeInTheDocument();
+    expect(rows().slice(0, 2)).toEqual(["PLL E", "PLL T"]);
+  });
+
+  it("shows the user's own moves after two solves with them, and suggests the listed ones if those are better", async () => {
+    const long = `${T} ${T} ${T}`;
+    const solveStore = await storeWith(analysed(1, "PLL T", long, 9_000), analysed(2, "PLL T", long, 9_000));
+    await setup({ solveStore });
+    fromMenu("Train");
+    await waitFor(() => expect(rows()).toEqual(["PLL T"]));
+    await scrambled();
+    fireEvent.click(within(thisCase()).getByRole("switch", { name: "Show moves" }));
+    expect(thisCase()).toHaveTextContent(`Your moves${long}`);
+    expect(thisCase()).toHaveTextContent(`Suggested: 28 turns fewer${T}`);
   });
 
   it("trains the cross with a scramble that has a short one, shown after the try", async () => {
     const scrambles = ["U", "R2 F D' L2 B' R F2 U L' D2 R B D F' L", "F2 R", "D R2"];
     const { solve } = await setup({ nextScramble: async () => scrambles.shift() ?? "F2 R" });
     fromMenu("Train");
-    press("Cross");
+    tab("Cross");
     press("5", within(list()).getByRole("group", { name: "Longest cross" }));
     await scrambled();
-    expect(within(thisCase()).queryByRole("button", { name: "Show the case" })).not.toBeInTheDocument();
     solve(1_000, 3_000);
-    expect(await screen.findByRole("region", { name: "Last try" })).toHaveTextContent(/Shortest cross[URFDLB]/);
+    const last = await screen.findByRole("region", { name: "Last try" });
+    expect(last).toHaveTextContent(/Shortest cross[URFDLB]/);
+    expect(within(last).queryByRole("link")).not.toBeInTheDocument();
   });
 
-  it("gives the same case again when asked", async () => {
-    const { solve } = await setup();
+  it("gives the same case again when asked, and goes back to an earlier scramble", async () => {
+    let made = 0;
+    const { solve } = await setup({ scrambleTo: async () => `R U F${["", "2", "'"][made++ % 3]!}` });
     fromMenu("Train");
-    pickOnly("OLL 57", /^OLL 21 /);
-    fireEvent.click(within(list()).getByRole("button", { name: /^OLL 22 / }));
+    pickOnly("OLL", /^OLL 21 /);
+    press(/^OLL 22 /);
+    fireEvent.click(within(thisCase()).getByRole("switch", { name: "Show moves" }));
     await scrambled();
+    const next = screen.getByRole("region", { name: "Next try" });
+    const first = [scramble(), within(next).getByRole("heading", { level: 2 }).textContent];
     solve(1_000, 2_000);
-    const last = await screen.findByRole("region", { name: "Last try" });
-    const key = within(last).getByRole("heading").textContent!;
-    press("Same again", last);
     await scrambled();
-    press("Show the case", thisCase());
-    expect(within(thisCase()).getByRole("heading")).toHaveTextContent(key);
+    press("Same again", await screen.findByRole("region", { name: "Last try" }));
+    await waitFor(() => expect(within(next).getByRole("heading", { level: 2 })).toHaveTextContent(first[1]!));
+    fireEvent.click(screen.getByRole("button", { name: "Previous scramble" }));
+    fireEvent.click(screen.getByRole("button", { name: "Previous scramble" }));
+    expect([scramble(), within(next).getByRole("heading", { level: 2 }).textContent]).toEqual(first);
+    expect(screen.getByRole("button", { name: "Previous scramble" })).toBeDisabled();
+  });
+});
+
+describe("the arrows beside the scramble", () => {
+  const arrow = (name: string) => screen.getByRole("button", { name: `${name} scramble` });
+  const scramble = () => screen.getByTestId("scramble");
+
+  it("skip to a new scramble and go back to earlier ones", async () => {
+    await setup();
+    await screen.findByText("R U R' U'");
+    expect(arrow("Previous")).toBeDisabled();
+    fireEvent.click(arrow("Next"));
+    await screen.findByText("F2 D L'");
+    fireEvent.click(arrow("Previous"));
+    expect(scramble()).toHaveTextContent(/^R U R' U'$/);
+    fireEvent.click(arrow("Next"));
+    expect(scramble()).toHaveTextContent(/^F2 D L'$/);
+  });
+
+  it("lead to a solve with the scramble shown, and a new one after it", async () => {
+    const { solve, deps } = await setup();
+    await screen.findByText("R U R' U'");
+    fireEvent.click(arrow("Next"));
+    await screen.findByText("F2 D L'");
+    fireEvent.click(arrow("Previous"));
+    solve(1_000, 9_000);
+    await screen.findByText("B R2 U");
+    expect(await deps.solveStore.load()).toMatchObject([{ scramble: "R U R' U'" }]);
+  });
+
+  it("do nothing while the timer runs", async () => {
+    const { key } = await setup();
+    await screen.findByText("R U R' U'");
+    key("keyDown", 1_000);
+    key("keyUp", 1_600);
+    fireEvent.click(document.querySelector('[aria-label="Next scramble"]')!);
+    expect(scramble()).toHaveTextContent(/^R U R' U'$/);
+    key("keyDown", 5_000);
+    key("keyUp", 5_100);
+    expect(await screen.findByText("F2 D L'")).toBeInTheDocument();
   });
 });
 
@@ -1724,13 +1849,53 @@ describe("camera panel", () => {
         },
       }),
     );
-    await waitFor(() => expect(last).toHaveTextContent("YoursR U'"));
+    await waitFor(() => expect(last).toHaveTextContent("This tryR U'"));
     expect(last).toHaveTextContent("Turning1.25-0.25");
     expect(last).toHaveTextContent("In solves1.50 turning, average of 1");
     expect((await deps.solveStore.load()).map((s) => s.id)).toEqual([1]);
     expect((await deps.solveStore.analyses()).map((a) => a.id)).toEqual([1]);
     expect(deps.record).not.toHaveBeenCalled();
     expect(screen.queryByText(/DNF/)).not.toBeInTheDocument();
+  });
+
+  it("shows the first wrong turn of a failed try in red, and keeps the user's own way once done twice", async () => {
+    const own = "L' U' L U' L' U2 L";
+    const { analysis, heard, posted } = fakeAnalysis();
+    const { solve, store } = await setup(
+      { ...camera(fakeStream().stream), analysis },
+      { "cubemetrics.training": JSON.stringify({ list: "OLL", picked: ["OLL 26"] }) },
+    );
+    await within(panel()).findByText(/Measuring frame rate/);
+    for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
+    await waitFor(() => expect(posted).toContain("reader start"));
+    act(() => heard.reader({ type: "ready", adapter: "test" }));
+    fromMenu("Train");
+    const readTry = async (at: number, text: string, done: boolean) => {
+      await waitFor(() => expect(screen.getByTestId("scramble")).toHaveTextContent("R U F'"));
+      act(() => heard.reader({ type: "ready", adapter: "test" }));
+      solve(at, 2_600);
+      const moves = text.split(" ").map((move, i) => ({ move, at: 500 + 100 * i }));
+      const end = moves.at(-1)!.at;
+      act(() => heard.reader({ type: "finished" }));
+      act(() => heard.search({ type: "ending", ending: "DNF" }));
+      const steps = done ? [{ name: "oll" as const, start: 0, first: 500, end, case: "OLL 26", whole: null }] : [];
+      const found = { outcome: "full" as const, colour: "U" as const, hold: ["z2" as const], moves, steps };
+      act(() => heard.search({ type: "analysed", result: { ok: true, found } }));
+      await waitFor(() =>
+        expect(screen.getByRole("region", { name: "Last try" })).not.toHaveTextContent("Reading your turns"),
+      );
+    };
+    await readTry(1_000, "R U2 R' U R", false);
+    const last = screen.getByRole("region", { name: "Last try" });
+    expect(last).toHaveTextContent("The camera did not see it solved");
+    expect(last.querySelector("mark")).toHaveTextContent(/^U$/);
+    await readTry(10_000, own, true);
+    expect(last).not.toHaveTextContent("Your moves");
+    await readTry(20_000, own, true);
+    expect(last).toHaveTextContent(`Your moves${own}`);
+    expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({
+      ways: { "OLL 26": [{ moves: own }, { moves: own }] },
+    });
   });
 
   describe("scramble check", () => {
