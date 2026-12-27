@@ -162,6 +162,26 @@ describe("a solve that does not start from its scramble", () => {
     expect(fit(found.start!)).toBeGreaterThan(1.5 * fit(clip.scramble));
   }, 120_000);
 
+  it("is followed from the cube that was really there when one scramble turn went wrong, however it ends", () => {
+    const made = tidyTurns(truth);
+    const until = made.at(-12)!.at - 50;
+    const stream = streamTurns(slipped, { anyStart: true });
+    for (const reading of clip.readings.filter((r) => r.at < until)) stream.push(reading);
+    const shown = made.filter((turn) => turn.at < until);
+    expect(turnErrors(stream.sofar(), shown)).toBe(0);
+    expect(scrambleToFacelets(stream.scramble())).toBe(scrambleToFacelets(clip.scramble));
+    const found = stream.finish({ ending: "DNF" });
+    expect(found.outcome).toEqual({ kind: "full" });
+    expect(turnErrors(found.turns, shown)).toBe(0);
+    expect(scrambleToFacelets(found.start!)).toBe(scrambleToFacelets(clip.scramble));
+  }, 60_000);
+
+  it("is not looked for when the scramble has to be right", () => {
+    const stream = streamTurns(slipped);
+    for (const reading of clip.readings.slice(0, 60)) stream.push(reading);
+    expect(stream.scramble()).toBe(slipped);
+  });
+
   it("starts from the scramble when the cube is seen poorly until the first turn", () => {
     const clip = unpackClip(solvePoorStart);
     const found = find(clip.readings, clip.scramble);

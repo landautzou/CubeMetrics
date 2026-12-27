@@ -70,7 +70,7 @@ export function startAnalysis(scramble: string, kit: AnalysisKit, drill: Drill |
       turns.push(reading);
     },
     ending: (stop: number): Ending =>
-      drill === null || drill.step === "pll" ? judgeEnding(readings, stop, scramble, turns.sofar()) : "DNF",
+      drill === null || drill.step === "pll" ? judgeEnding(readings, stop, turns.scramble(), turns.sofar()) : "DNF",
     finish(start: number, ending: Ending): Analysed {
       if (readings.length === 0) return { ok: false, reason: NOT_SEEN, clip: null };
       const failed = (reason: string): Analysed => ({

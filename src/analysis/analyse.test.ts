@@ -112,6 +112,21 @@ describe("startAnalysis", () => {
     expect(result.found.steps.slice(-2).map((s) => s.case)).toEqual(["OLL 27", "PLL T"]);
   });
 
+  it("judges the ending from the cube that was really there when one scramble turn went wrong", () => {
+    const listed = SCRAMBLE.replace("U'", "U");
+    const made = parseMoves(SOLUTION).slice(0, -1).join(" ");
+    const readings = solveReadings(SCRAMBLE, made);
+    const analysis = startAnalysis(listed, KIT);
+    for (const reading of readings) analysis.push(reading);
+    const ending = analysis.ending(readings.at(-1)!.at - 600);
+    expect(ending).toBe("+2");
+    const result = analysis.finish(800, ending);
+    if (!result.ok) throw new Error(result.reason);
+    expect(scrambleToFacelets(result.found.start!)).toBe(scrambleToFacelets(SCRAMBLE));
+    expect(result.found.moves.map((m) => m.move).join(" ")).toBe(made);
+    expect(result.found.steps.at(-1)).toMatchObject({ name: "pll", case: "PLL T" });
+  });
+
   it("lists only the steps seen in full when the start of the solve was covered", () => {
     const clip = unpackClip(solve3at60);
     const readings = clip.readings.map((r) => (r.at < 12_000 ? { ...r, present: new Float32Array(6) } : r));
