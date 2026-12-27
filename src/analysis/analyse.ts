@@ -94,7 +94,7 @@ export function startAnalysis(scramble: string, kit: AnalysisKit, drill: Drill |
       if (lastTurn < 0) return failed(NO_TURN);
       const moves = inTime.slice(0, lastTurn + 1).map(({ move, at }) => ({ move, at: Math.round(at - start) }));
       const from = found.start ?? scramble;
-      const counted = ending === "+2" ? withLastTurn(from, hold, moves) : moves;
+      const counted = ending === "+2" || found.oneTurnLeft ? withLastTurn(from, hold, moves) : moves;
       const opened = Math.max(0, Math.round(seenFrom - start));
       const drilled = drill && drillStep(drill, from, hold, moves);
       const steps = drill ? null : cfopSteps(from, counted, { start: opened, startHold: hold });

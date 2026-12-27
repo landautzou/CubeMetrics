@@ -150,6 +150,26 @@ describe("startAnalysis", () => {
     });
   });
 
+  it("counts the PLL as done when a +2 was lost while the cube was hidden and found again from its end", () => {
+    const made = parseMoves(SOLUTION).slice(0, -1);
+    const quickly = (i: number) => 1000 + 250 * i - 200 * Math.min(Math.max(i - 2, 0), 6);
+    const turns = turnsByCentre(SCRAMBLE, made).map((turn, i) => ({ ...turn, at: quickly(i) }));
+    const last = turns.at(-1)!.at;
+    const pose = heldPose(CAMERA, scrambleToFacelets(""));
+    const start = recentre(scrambleToFacelets(SCRAMBLE));
+    const readings = simulateReadings({ start, turns, end: last + 1000, fps: 30, wrong: 0, hidden: 0, seed: 3 }).map(
+      (r) => ({ ...r, pose, ...(r.at > 1440 && r.at < 1820 ? { present: new Float32Array(6) } : {}) }),
+    );
+    const analysis = startAnalysis(SCRAMBLE, KIT);
+    for (const reading of readings) analysis.push(reading);
+    const ending = analysis.ending(last + 150);
+    expect(ending).toBe("unsure");
+    const result = analysis.finish(800, ending);
+    if (!result.ok) throw new Error(result.reason);
+    expect(result.found.moves.map((m) => m.move).join(" ")).toBe(made.join(" "));
+    expect(result.found.steps.at(-1)).toMatchObject({ name: "pll", case: "PLL T" });
+  }, 60_000);
+
   const trained = (moves: string, until: number) => {
     const analysis = startAnalysis(SCRAMBLE, KIT, { key: "OLL 27", step: "oll", colour: "D" });
     for (const reading of solveReadings(SCRAMBLE, moves, until)) analysis.push(reading);
