@@ -52,6 +52,7 @@ import { cameraView } from "./cameraView";
 import { useAnalysis, type FrameWatcher } from "./useAnalysis";
 import { useHandsFree } from "./useHandsFree";
 import { useTraining } from "./useTraining";
+import { useRecap } from "./useRecap";
 import { penaltyFor } from "./endingPenalty";
 import { startedRight } from "../analysis/scrambleMatch";
 import { withScramble, withScrambleMark } from "./solveScramble";
@@ -60,10 +61,12 @@ import { CaseBoard, CaseList, PracticeRail } from "../viz/CaseList";
 import { TrainPanel } from "../viz/Trainer";
 import { turnedOver } from "../training/cases";
 import { meanMs } from "../training/attempt";
+import type { Drill } from "../training/recap";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
 import { CameraGuide } from "../viz/CameraGuide";
 import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
+import { Recap } from "../viz/Recap";
 
 const neverChanges = () => () => {};
 const TEACH_HANDS =
@@ -303,6 +306,21 @@ function Timer({
     [addSolve, finishFootage, stopAnalysis, startedFrom, newScramble, deps, isTraining, finishTry],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
+  const statsOptions = useMemo(
+    () => ({ trimBetter: settings.trimBetter, trimWorse: settings.trimWorse, milli: settings.useMilli }),
+    [settings.trimBetter, settings.trimWorse, settings.useMilli],
+  );
+  const stats = useMemo(() => computeStats(solves, statsOptions), [solves, statsOptions]);
+  const recap = useRecap({
+    store,
+    solves,
+    stats,
+    saved: analysis.saved,
+    ways: training.kept.ways,
+    algorithms: analysis.algorithms,
+    today: deps.today,
+    notify,
+  });
   const hands = useHandsFree({
     watcherRef,
     smallPicture: deps.analysis?.smallPicture,
@@ -314,7 +332,7 @@ function Timer({
     stream: analysis.setup.canCheck ? stream : null,
     on: settings.handsFree,
     setupOpen: dialog?.type === "hands",
-    blocked: () => dialog !== null || menu || document.hidden || typingInTextBox(),
+    blocked: () => dialog !== null || recap.open || menu || document.hidden || typingInTextBox(),
     currentPhase,
     dispatch,
     notify,
@@ -375,8 +393,8 @@ function Timer({
   };
 
   useGlobalKeys({
-    open: { dialog: dialog !== null, menu },
-    closeOverlay: () => (dialog ? closeDialog() : setMenu(false)),
+    open: { dialog: dialog !== null || recap.open, menu },
+    closeOverlay: () => (dialog ? closeDialog() : menu ? setMenu(false) : recap.close()),
     clearSearch: () => setSearch(null),
     dispatch: byKey,
     currentPhase,
@@ -428,11 +446,6 @@ function Timer({
     notify,
   });
 
-  const statsOptions = useMemo(
-    () => ({ trimBetter: settings.trimBetter, trimWorse: settings.trimWorse, milli: settings.useMilli }),
-    [settings.trimBetter, settings.trimWorse, settings.useMilli],
-  );
-  const stats = useMemo(() => computeStats(solves, statsOptions), [solves, statsOptions]);
   const shown = view(timer, deps.now(), { update: settings.timeU, format });
   const order = useMemo(
     () => queryList(solves, stats.rows, search ?? "", sort, format),
@@ -488,16 +501,17 @@ function Timer({
   const whenIdle = (go: (() => void) | null) => go && (() => void (claimTimer() && go()));
   const allCases = training.open && dialog?.type === "cases";
 
-  const openTrainer = () => {
+  const openTrainer = (drill?: Drill) => {
     if (!claimTimer()) return;
-    training.start();
+    recap.close();
+    training.start(drill && { list: drill.set, ...(drill.set === "cross" ? {} : { picked: drill.keys }) });
   };
   const menuGroups: MenuGroup[] = [
     {
       id: "practice",
       name: "Practice",
       icon: "practice",
-      items: [{ icon: "train", name: "Train", onPick: openTrainer }],
+      items: [{ icon: "train", name: "Train", onPick: () => openTrainer() }],
     },
     {
       id: "camera",
@@ -556,6 +570,7 @@ function Timer({
       data-testid="app"
       data-training={training.open || undefined}
       data-all-cases={allCases || undefined}
+      data-recap={recap.open || undefined}
       data-glass={look.glass || undefined}
       onClick={() => setMenu(false)}
     >
@@ -610,6 +625,11 @@ function Timer({
               solve: {solves.filter((s) => s.penalty !== "DNF").length}/{solves.length}
             </div>
             <div>mean: {formatAverage(stats.mean, format)}</div>
+            {solves.length > 0 && (
+              <button type="button" className="cm-linkbtn" onClick={() => claimTimer() && recap.start()}>
+                Recap
+              </button>
+            )}
           </div>
           <SolveList
             solves={solves}
@@ -724,6 +744,16 @@ function Timer({
         {facelets && <CubeNet facelets={facelets} />}
       </div>
 
+      {recap.page && (
+        <Recap
+          {...recap.page}
+          format={format}
+          crossLength={training.list.training.crossLength}
+          onSolve={openSolve}
+          onDrill={openTrainer}
+          onClose={recap.close}
+        />
+      )}
       <Notices notices={notices.shown} style={hide} onDismiss={notices.dismiss} />
       {dialog && !allCases && <div className="cm-gray" data-testid="overlay" onClick={closeDialog} />}
       {dialog?.type === "solve" && solves[dialog.index] && review && (
@@ -751,6 +781,7 @@ function Timer({
           onOpenUrl={deps.openUrl}
           onRetry={() => {
             scrambles.again(solves[dialog.index]!.scramble);
+            recap.close();
             setDialog(null);
           }}
           onClose={() => setDialog(null)}

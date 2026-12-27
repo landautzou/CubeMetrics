@@ -144,7 +144,12 @@ export function useTraining(options: {
     advance(next);
   };
 
-  const start = () => {
+  const start = (wanted: Partial<Pick<Training, "list" | "picked">> = {}) => {
+    if (wanted.list) {
+      upcoming.current = null;
+      setTrail(startTrail());
+      put({ ...newest.current, ...wanted });
+    }
     setOpen(true);
     const opened = request.current;
     const begin = () => {

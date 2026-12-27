@@ -4,7 +4,7 @@
 
 The decisions come from the owner's interview on 2026-12-25. The drafts are on the "CubeMetrics menu and digits draft" canvas.
 
-Steps 1 to 5 are built. Step 6 is next. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
+Steps 1 to 6 are built. Step 7 is next. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
 
 ## Steps
 
@@ -14,8 +14,8 @@ Steps 1 to 5 are built. Step 6 is next. Before you build a step, add its task li
 | 2    | Full backup, offline use and install     | Built in PR 43                                                                 |
 | 3    | Appearance tab                           | Built in PR 44                                                                 |
 | 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
-| 5    | Trainer                                  | Built in PR 49, changed after use in the PR for the branch `trainer-learn`     |
-| 6    | Recap                                    | Needs a clickable draft                                                        |
+| 5    | Trainer                                  | Built in PR 49, changed after use in PR 52                                     |
+| 6    | Recap                                    | Built in the PR for the branch `recap`                                         |
 | 7    | Phone camera by QR code                  | Needs a video quality test, a clickable draft and the owner's Supabase project |
 | 8    | Accounts and sync                        | Needs the owner's Supabase project                                             |
 | 9    | "How does this work"                     | Needs steps 5 to 8, so that it shows the final screens                         |
@@ -35,7 +35,7 @@ The owner dropped WCA linking and Bluetooth cubes. Other languages are not plann
 - Nothing new uses the graphics card while the reader is reading the cube.
 - Credits lists every borrowed font, icon set, model, library and algorithm list.
 
-## Still to try on steps 1 to 5
+## Still to try on steps 1 to 6
 
 The tests do not cover these. The owner tries them at the desk.
 
@@ -46,15 +46,9 @@ The tests do not cover these. The owner tries them at the desk.
 - [ ] Use an Android phone as the camera, both ways. The owner has no Android phone, so this needs a tester.
 - [ ] Train a PLL, an OLL, a last pair and a cross with the camera on, scrambled with yellow on top and green in front. After each try the page shows the turns the camera saw.
 - [ ] Train with the hands-free timer.
+- [ ] Open the recap after a day of solves with the camera on, and check its losses against the solves it links to.
 
 ## Next steps
-
-### Step 6: recap
-
-- The Recap button shows up to 3 things that went well, the 2 biggest time losses and 1 drill.
-- The drill opens in the trainer.
-- Fixed rules choose what it says. It uses no AI.
-- Without a camera, it uses times only.
 
 ### Step 7: phone camera by QR code
 
@@ -88,7 +82,7 @@ Build a timer layout for small screens.
 
 Put letters on the cube net, and add cues that do not depend on red and green.
 
-## What steps 1 to 5 built
+## What steps 1 to 6 built
 
 ### Step 1: menu, digits, licence and Credits
 
@@ -127,4 +121,11 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 - `src/app/useTraining.ts` deals out the cases and keeps the tries. `src/viz/CaseList.tsx` draws the tabs, the list and the full-screen list, and `src/viz/Trainer.tsx` the panel. `src/training/ways.ts` compares the moves the user makes with the listed ones.
 - `src/tracking/drill.ts` says which step ends a try. The session, the reader and the search are those of the solves.
 - The list, the picked cases and the marks are in local storage, `cubemetrics.training`. The marks are also in the full backup.
-- Step 6 can open a drill by picking its case in `useTraining`.
+- The recap opens a drill by passing its list and cases to `start` in `useTraining`.
+
+### Step 6: recap
+
+- The design, the owner's decisions and the rules are in [the recap note](../specs/2026-12-26-recap-design.md).
+- `src/training/recap.ts` holds the rules: `inPeriod`, `stepsSeen`, `unnecessaryTurns` and `recapOf`. It returns figures and kinds, never sentences.
+- `src/app/useRecap.ts` reads the saved analyses while the page is open. `src/viz/Recap.tsx` writes the sentences and draws the page.
+- Tests: the rules in `recap.test.ts`, and the page, its links, the drill and the keys in `App.test.tsx`.
