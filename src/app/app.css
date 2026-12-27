@@ -2216,6 +2216,208 @@ body {
   outline-offset: 2px;
 }
 
+/* ---------- the recap: takes the page under the scramble, while the timer waits behind it ---------- */
+.cm[data-recap] > :is(.cm-stats, .cm-timer-area, .cm-net) {
+  visibility: hidden;
+}
+.cm-summary .cm-linkbtn {
+  display: block;
+  width: 100%;
+  margin-top: 0.3rem;
+  padding: 0.35rem 0 0.1rem;
+  font-size: 1rem;
+  font-weight: normal;
+  border-top: 1px solid var(--line);
+}
+.cm-recap {
+  grid-column: 1 / -1;
+  grid-row: 2 / 4;
+  z-index: 1;
+  min-height: 0;
+  padding: 1rem 2.4rem;
+  overflow-y: auto;
+  scrollbar-width: thin;
+  line-height: 1.4;
+  container-type: inline-size;
+}
+.cm-recap :is(h2, h3, p, ol, ul) {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.cm-recap p {
+  color: var(--muted);
+}
+.cm-recap button {
+  font-family: inherit;
+}
+.cm-recap button:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 2px;
+}
+.cm-recap > header {
+  display: flex;
+  align-items: baseline;
+  gap: 1.4rem;
+}
+.cm-recap h2 {
+  font-size: 1.5rem;
+}
+.cm-recap h3 {
+  font-size: 1.1rem;
+}
+.cm-recap > header > div {
+  display: flex;
+  gap: 1.1rem;
+}
+.cm-recap > header > div button {
+  padding: 0.3rem 0;
+  font-size: 0.95rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  cursor: pointer;
+}
+.cm-recap > header > div button:hover {
+  color: var(--font);
+}
+.cm-recap > header > div button[aria-pressed="true"] {
+  color: var(--font);
+  border-color: var(--link);
+}
+.cm-recap .cm-recap-close {
+  align-self: center;
+  width: 2.4rem;
+  height: 2.4rem;
+  margin-left: auto;
+  padding: 0.6rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.cm-recap .cm-recap-close:hover {
+  color: var(--font);
+}
+.cm-recap svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 2.4;
+}
+.cm-recap .cm-recap-headline {
+  margin: 0.8rem 0 1.1rem;
+  font-size: 1.35rem;
+  color: var(--font);
+}
+.cm-recap-columns {
+  display: grid;
+  gap: 1.6rem 3.2rem;
+  align-items: start;
+}
+@container (min-width: 52rem) {
+  .cm-recap-columns {
+    grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr);
+  }
+}
+.cm-recap-columns > div {
+  display: grid;
+  gap: 1.2rem;
+}
+.cm-recap-columns section {
+  display: grid;
+  gap: 0.7rem;
+}
+.cm-recap-columns section + section {
+  padding-top: 1rem;
+  border-top: 1px solid var(--line);
+}
+.cm-recap-steps {
+  display: grid;
+  gap: 0.45rem;
+  font-size: 1.05rem;
+}
+.cm-recap-steps li {
+  display: grid;
+  grid-template-columns: 4rem minmax(0, 1fr);
+  gap: 0.9rem;
+  align-items: center;
+}
+.cm-recap-row {
+  display: flex;
+  align-items: center;
+  gap: 0.7rem;
+  min-height: 1.5rem;
+  white-space: nowrap;
+}
+.cm-recap-row i {
+  flex: none;
+  height: 1.5rem;
+  background: color-mix(in srgb, var(--muted) 45%, var(--board));
+}
+.cm-recap-steps li[data-most] i {
+  background: var(--t1);
+}
+.cm-recap-row small {
+  font-size: inherit;
+  color: var(--muted);
+}
+.cm-recap-losses {
+  display: grid;
+  gap: 1rem;
+}
+.cm-recap-losses li {
+  display: grid;
+  grid-template-columns: 5.2rem minmax(0, 1fr);
+  gap: 1rem;
+  align-items: baseline;
+}
+.cm-recap-losses strong {
+  font-size: 1.6rem;
+  line-height: 1.1;
+  white-space: nowrap;
+  color: var(--t1);
+}
+.cm-recap-losses b,
+.cm-recap-drill b {
+  font-size: 1.1rem;
+}
+.cm-recap ul {
+  display: grid;
+  gap: 0.45rem;
+}
+.cm-recap ul li {
+  display: grid;
+  grid-template-columns: 0.95rem minmax(0, 1fr);
+  gap: 0.7rem;
+  align-items: baseline;
+}
+.cm-recap ul svg {
+  color: var(--t2);
+  stroke-width: 3;
+}
+.cm-recap-drill {
+  display: flex;
+  align-items: center;
+  gap: 1rem;
+}
+.cm-recap-drill > div {
+  flex: 1;
+  min-width: 0;
+}
+.cm-recap-drill > button {
+  min-height: 2.9rem;
+  padding: 0 1.5rem;
+  font-size: 1.05rem;
+  color: var(--board);
+  background: var(--font);
+  border: 0;
+  border-radius: calc(var(--round) / 2);
+  cursor: pointer;
+}
+
 /* ---------- Glass: the panels stand apart from the edges and from each other ---------- */
 .cm[data-glass] {
   --edge: 0.6rem;
@@ -2229,6 +2431,10 @@ body {
 }
 .cm[data-glass] .cm-top {
   margin: var(--edge) var(--edge) 0;
+}
+.cm[data-glass] .cm-recap {
+  margin: var(--edge);
+  border-radius: var(--round);
 }
 .cm[data-glass] .cm-stats {
   margin: var(--edge) 0 var(--edge) var(--edge);

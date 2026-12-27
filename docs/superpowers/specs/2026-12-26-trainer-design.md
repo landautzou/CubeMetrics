@@ -2,7 +2,7 @@
 
 Step 5 of [the public app plan](../plans/2026-12-25-public-app.md). The owner picked version B of the clickable draft on 2026-12-26 and decided the three points marked "owner".
 
-**Why:** analysis shows which cases are slow. The trainer lets the user practise exactly those, and shows whether the practice is faster than in solves.
+**Why:** analysis shows which cases are slow. The trainer lets the user practice exactly those, and shows whether the practice is faster than in solves.
 
 The owner used it the same day and asked for changes. This note describes the page after them. They picked the layout and the tab icons from drafts.
 

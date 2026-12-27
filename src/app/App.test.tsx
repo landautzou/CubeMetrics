@@ -1317,6 +1317,126 @@ describe("the trainer", () => {
   });
 });
 
+describe("the recap", () => {
+  const YESTERDAY = new Date(2026, 11, 16, 12).getTime() / 1000;
+  const NOW = new Date(2026, 11, 17, 12).getTime() / 1000;
+  const solvesOf = (yesterday: number[], today: number[]) =>
+    [...yesterday.map((ms) => ({ ms, date: YESTERDAY })), ...today.map((ms) => ({ ms, date: NOW }))].map((s, i) => ({
+      ...s,
+      id: i + 1,
+      date: s.date + i,
+      penalty: "OK" as const,
+      scramble: "R",
+    }));
+  const T = "R U R' U' R' F R2 U' R' U' R U R' F'".split(" ");
+  const lookedFor = (look: number): Partial<AnalysisRecord> => ({
+    outcome: "full",
+    colour: "D",
+    moves: T.map((move, i) => ({ move, at: look + i * 100 })),
+    steps: [{ name: "pll", start: 0, first: look, end: look + 1_300, case: "PLL T", whole: null }],
+  });
+  const storeWith = async (solves: ReturnType<typeof solvesOf>, looks: number[] = []) => {
+    const solveStore = memorySolveStore();
+    for (const [i, solve] of solves.entries()) {
+      const look = looks[i];
+      const found = look === undefined ? {} : lookedFor(look);
+      await solveStore.add(solve, { ...analysisFor(solve, 0, null), ...found });
+    }
+    return solveStore;
+  };
+  const openRecap = async () => {
+    fireEvent.click(screen.getByRole("button", { name: "Recap" }));
+    return screen.findByRole("region", { name: "Recap" });
+  };
+  const inRecap = () => within(screen.getByRole("region", { name: "Recap" }));
+
+  it("has no button until there is a solve", async () => {
+    const { solve } = await setup();
+    await screen.findByText("R U R' U'");
+    expect(screen.queryByRole("button", { name: "Recap" })).not.toBeInTheDocument();
+    solve(1_000, 12_000);
+    expect(screen.getByRole("button", { name: "Recap" })).toBeInTheDocument();
+  });
+
+  it("opens on today's solves every time, with the last 25 and 50 a click away", async () => {
+    await setup({ solveStore: await storeWith(solvesOf(Array<number>(30).fill(15_000), [14_000, 13_000])) });
+    await openRecap();
+    expect(await screen.findByText(/^2 solves today/)).toHaveTextContent(
+      "2 solves today, average 13.50, 1.50 faster than your usual 15.00.",
+    );
+    expect(inRecap().getByRole("button", { name: "Today, 2" })).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(inRecap().getByRole("button", { name: "Last 25" }));
+    expect(inRecap().getByText(/^Your last 25 solves/)).toBeInTheDocument();
+    fireEvent.click(inRecap().getByRole("button", { name: "Last 50" }));
+    expect(inRecap().getByText(/^Your last 32 solves/)).toHaveTextContent("Your last 32 solves, average 14.91.");
+    fireEvent.click(inRecap().getByRole("button", { name: "Close recap" }));
+    await openRecap();
+    expect(await screen.findByText(/^2 solves today/)).toBeInTheDocument();
+  });
+
+  it("shows where time was lost, and opens the solve where it was worst over the recap", async () => {
+    const { press } = await setup({ solveStore: await storeWith(solvesOf([], [9_000, 9_500, 9_000]), [900, 1_500]) });
+    await openRecap();
+    const graph = await screen.findByRole("region", { name: "Time lost in each step" });
+    expect(graph).toHaveTextContent("0.90 s per solve in all.");
+    expect(graph).toHaveTextContent("The camera read 2 of these 3 solves.");
+    const rows = within(graph).getAllByRole("listitem");
+    expect(rows.map((row) => row.textContent)).toEqual([
+      ...["Cross", "Pair 1", "Pair 2", "Pair 3", "Pair 4", "OLL"].map((name) => `${name}not seen`),
+      "PLL0.90\u00a0srecognition",
+    ]);
+    const loss = screen.getByRole("region", { name: "Biggest losses" });
+    expect(loss).toHaveTextContent("PLL: recognitionYou look for 1.20 s on average. A quick look takes 0.3 s.");
+    fireEvent.click(within(loss).getByRole("button", { name: "See solve 2, where it took 1.50\u00a0s" }));
+    expect(await screen.findByRole("dialog", { name: /Solve No\. 2/ })).toBeInTheDocument();
+    press("Escape", 100);
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+    expect(screen.getByRole("region", { name: "Recap" })).toBeInTheDocument();
+    press("Escape", 200);
+    expect(screen.queryByRole("region", { name: "Recap" })).not.toBeInTheDocument();
+  });
+
+  it("starts the drill in the trainer with only those cases picked", async () => {
+    const { store } = await setup(
+      { solveStore: await storeWith(solvesOf([], [9_000]), [900]) },
+      { "cubemetrics.training": JSON.stringify({ list: "OLL", picked: ["OLL 21"] }) },
+    );
+    await openRecap();
+    const drill = await screen.findByRole("region", { name: "Practice next" });
+    expect(drill).toHaveTextContent("PLL TThe PLL cases you were slowest to recognize");
+    fireEvent.click(within(drill).getByRole("button", { name: "Start" }));
+    expect(screen.queryByRole("region", { name: "Recap" })).not.toBeInTheDocument();
+    expect(screen.getByRole("complementary", { name: "What to train" })).toHaveTextContent("Picked 1");
+    await waitFor(() => expect(screen.getByTestId("scramble")).toHaveTextContent(/^[URFDLB2' ]+$/));
+    expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({ list: "PLL", picked: ["PLL T"] });
+  });
+
+  it("uses only times without the camera, and offers no drill", async () => {
+    const times = [14_000, 14_000, 14_000, 14_000, 14_000, 19_000];
+    await setup({ solveStore: await storeWith(solvesOf([], times)) });
+    await openRecap();
+    const cost = await screen.findByRole("region", { name: "What cost you time" });
+    expect(cost).toHaveTextContent("0.83 sOne slow solve");
+    expect(cost).toHaveTextContent("Solve 6 took much longer than the rest. Without it your average is 14.00.");
+    expect(inRecap().queryByRole("region", { name: "Practice next" })).not.toBeInTheDocument();
+    expect(inRecap().queryByRole("region", { name: "Time lost in each step" })).not.toBeInTheDocument();
+    expect(inRecap().getByText(/^With the camera on/)).toBeInTheDocument();
+  });
+
+  it("says so when there are no solves today", async () => {
+    await setup({ solveStore: await storeWith(solvesOf([15_000], [])) });
+    await openRecap();
+    expect(await screen.findByText("No solves today yet.")).toBeInTheDocument();
+  });
+
+  it("keeps the timer still while it is open", async () => {
+    const { solve } = await setup({ solveStore: await storeWith(solvesOf([], [9_000])) });
+    await openRecap();
+    solve(1_000, 5_000);
+    expect(listRows()).toHaveLength(1);
+  });
+});
+
 describe("the arrows beside the scramble", () => {
   const arrow = (name: string) => screen.getByRole("button", { name: `${name} scramble` });
   const scramble = () => screen.getByTestId("scramble");

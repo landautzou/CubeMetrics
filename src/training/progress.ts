@@ -12,7 +12,7 @@ export type CaseTimes = ReadonlyMap<CaseKey, CaseTime>;
 
 const ONE_LOOK: Partial<Record<StepRecord["name"], StepRecord["name"]>> = { edges: "oll", corners: "pll" };
 
-function trainedAs(step: StepRecord): CaseKey | null {
+export function trainedAs(step: StepRecord): CaseKey | null {
   if (step.name === "cross") return CROSS;
   const key = step.case?.replace(/^OCLL /, "OLL ").replace(/^EPLL /, "PLL ") ?? null;
   return key !== null && caseFor(key) ? key : null;
