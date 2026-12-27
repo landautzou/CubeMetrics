@@ -2325,7 +2325,7 @@ describe("camera panel", () => {
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     fireEvent.click(
       within(await screen.findByRole("region", { name: "Last solve" })).getByRole("button", {
-        name: /^gain 1\.20\ss$/,
+        name: /^gain 1\.40\ss$/,
       }),
     );
     const opened = await screen.findByRole("dialog", { name: "Solve No. 1" });
