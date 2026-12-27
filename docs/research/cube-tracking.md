@@ -476,15 +476,36 @@ There are only three filmed DNFs, so more were made by stopping 27 solves with a
 
 | Set                                     | Runs | No wrong turn before | After | Complete but wrong before | After |
 | --------------------------------------- | ---- | -------------------- | ----- | ------------------------- | ----- |
-| No stalls                               | 30   | 29                   | 29    | 1                         | 1     |
-| Mild stalls                             | 60   | 56                   | 56    | 3                         | 3     |
-| Harsh stalls                            | 60   | 49                   | 53    | 8                         | 2     |
+| No stalls                               | 30   | 29                   | 29    | 0                         | 0     |
+| Mild stalls                             | 60   | 56                   | 56    | 1                         | 1     |
+| Harsh stalls                            | 60   | 49                   | 53    | 6                         | 0     |
 | Real DNFs and solves stopped at a pause | 184  | 159                  | 158   | 12                        | 7     |
 
+- Two solves miss turns without showing a wrong one: `mat-5`, and `dec23-1` with harsh stalls. Their start could not be read, the app says so, and every turn it does show is right. An earlier version of this table counted them as complete but wrong.
+- The one mild stall still wrong hid several turns in 0.2 s (`dec24-82`, 5 wrong turns). The right turns score better, but the search drops them. Adding empty frames during the stall did not help.
 - One right reading of a stopped solve is now cut short: the hands cover the cube for its last seconds, and the fit there is 3.1. The lowest of the other 59 right ones is 4.0, and lost trails were at 3.5 or less, except three that had only 3 or 4 wrong turns.
 - In three runs of one stopped solve, the dimly seen cube looks solved although it is not. Only one turn is kept then, and the solve says its start was not seen.
 - The limit is measured on this camera. The simulated camera reads far more cleanly (a fit of 24, against about 6 for real solves), so its tests use many more misread stickers.
 - Still wrong: one +2 with a mild stall keeps only its first turns, because two poor stretches close together count as one that is too long.
+
+### Showing only the turns before the ones that were lost (measured, 2026-12-26)
+
+When a solve ends solved but the forward and backward searches cannot be joined, the app shows the solve as partly followed. It used to show the forward search's turns to the very end, also the made-up ones after it lost the cube.
+
+The two searches stop agreeing around the turns that were lost. The start of that stretch (every frame within 30 of the highest sum of both scores, as in the wider search) is now where the shown turns end. In all 7 readings below it came before the first wrong or missing turn, by 0.3 to 2.6 s.
+
+The 30 solves with an answer key, with every frame, every second and every third (two sets of frames each for the slower ones), counting only what the app says it saw:
+
+| Frames a second | Shows a wrong turn before | After |
+| --------------- | ------------------------- | ----- |
+| 60              | 0                         | 0     |
+| 30              | 0, 1                      | 0, 0  |
+| 20              | 3, 5                      | 1, 1  |
+
+- Those 7 readings went from 11 to 25 wrong turns to none.
+- The two left are DNFs, which have no solved cube to search back from.
+- With the cube covered for 1 to 5 s in the middle of a solve, 16 readings were shown in part. They lose up to 4 right turns, and the only one with a wrong turn no longer has it.
+- Tried and dropped: keeping everything after a long poor stretch when the picture at the end agrees with the tracked cube. It would have saved one +2 that keeps only its first turns, but 15 of 16 such readings were already kept in full, and the other one had 21 wrong turns.
 
 ## Not verified
 
