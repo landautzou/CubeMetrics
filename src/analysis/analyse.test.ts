@@ -157,7 +157,7 @@ describe("startAnalysis", () => {
     const last = turns.at(-1)!.at;
     const pose = heldPose(CAMERA, scrambleToFacelets(""));
     const start = recentre(scrambleToFacelets(SCRAMBLE));
-    const readings = simulateReadings({ start, turns, end: last + 1000, fps: 30, wrong: 0, hidden: 0, seed: 3 }).map(
+    const readings = simulateReadings({ start, turns, end: last + 1000, fps: 60, wrong: 0, hidden: 0, seed: 3 }).map(
       (r) => ({ ...r, pose, ...(r.at > 1440 && r.at < 1820 ? { present: new Float32Array(6) } : {}) }),
     );
     const analysis = startAnalysis(SCRAMBLE, KIT);

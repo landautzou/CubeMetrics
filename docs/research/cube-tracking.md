@@ -507,6 +507,49 @@ The 30 solves with an answer key, with every frame, every second and every third
 - With the cube covered for 1 to 5 s in the middle of a solve, 16 readings were shown in part. They lose up to 4 right turns, and the only one with a wrong turn no longer has it.
 - Tried and dropped: keeping everything after a long poor stretch when the picture at the end agrees with the tracked cube. It would have saved one +2 that keeps only its first turns, but 15 of 16 such readings were already kept in full, and the other one had 21 wrong turns.
 
+### Turns cost less with a slow camera (measured, 2026-12-26)
+
+Every turn the search adds costs a fixed amount, so that it does not explain a misread sticker with turns that were never made. That price was 6, chosen on three clips on 19 December.
+
+In 11 of 12 readings lost at 20 or 30 frames a second, the right turns ended far ahead of the ones the search kept. They had been dropped on the way, because a few quick turns cost more than the one or two blurred frames between them could earn back. In two solves with false joins (see below), the wrong answer led the right one by only 1 to 4 points, because it was 2 to 5 turns shorter.
+
+A price of 3 helps slow cameras and hurts quick ones (solves read without a mistake):
+
+| Frames a second | Price 6  | Price 3  |
+| --------------- | -------- | -------- |
+| 60              | 29 of 30 | 26 of 30 |
+| 30              | 56 of 60 | 58 of 60 |
+| 20              | 46 of 60 | 56 of 60 |
+| 15              | 11 of 30 | 27 of 30 |
+
+So the price now follows the camera: 6 at 60 frames a second, 2 less for each doubling of the time between frames, and never less than 3. The time is the median of the last 9 gaps, so one skipped frame or a stall changes nothing. With the price taken from each gap alone, `dec23-1` was lost at 60 frames a second.
+
+The 30 solves with an answer key:
+
+| Frames a second | Right before | Right after | Shows a wrong turn before | After |
+| --------------- | ------------ | ----------- | ------------------------- | ----- |
+| 60              | 29 of 30     | 29 of 30    | 0                         | 0     |
+| 30              | 56 of 60     | 58 of 60    | 0                         | 0     |
+| 20              | 46 of 60     | 56 of 60    | 2                         | 2     |
+| 15              | 11 of 30     | 27 of 30    | 4                         | 0     |
+
+Other checks, old price against new:
+
+- **Stalls at 60 frames a second:** all 128 readings are the same as before.
+- **Solves stopped at a pause (DNFs):** at 15 frames a second, 31 of 53 were right before and 46 after. At 20 it was 42 and 46, at 30 it was 44 and 46. Complete readings with a wrong turn went from 5 to 7 of 159.
+- **Cube covered in the middle, at 20 frames a second:** 12 of 76 right before and 17 after. 8 showed a wrong turn before and 6 after.
+- **One scramble turn changed, at 15 to 30 frames a second:** of 90 readings, 18 found the true start and every turn before, and 36 after. Those with more than 3 wrong turns went from 7 to 11, about the same share of the ones shown.
+
+What it does not fix:
+
+- `mat-5` was not scrambled as listed and its first seconds are read poorly. At 20 frames a second it used to give no result. Now it is shown complete from another start, with 28 wrong turns. A floor on the worst second of the fit does not separate such starts: true ones scored as low as 0.8 and wrong ones as high as 2.6.
+- Slower cameras were made by leaving frames out of 60 frames a second recordings. A real slow camera also blurs more, and none was tried.
+
+Tried and dropped:
+
+- **Two turns between frames.** A step without a frame in every long gap gained one reading of 12. Opposite turns taken as one step gained none of the 5 it was tried on.
+- **Joining across missing turns.** When both searches hold the right turns but 1 to 3 turns apart, they can be joined by trying every turn in between. It completed 5 of 8 lost solves, but 3 of those had 5 to 12 wrong turns.
+
 ## Not verified
 
 - Accuracy on a clip that was not used to choose the settings, or in other light.

@@ -1,4 +1,4 @@
-import { search, tidyTurns, topOf, type FaceTurn } from "./search";
+import { SETTINGS, search, tidyTurns, topOf, turnPrice, type FaceTurn } from "./search";
 import { simulateReadings, turnsByCentre } from "./simulate";
 import { unpackClip } from "./readings";
 import { scrambleToFacelets } from "../cube/cube";
@@ -92,6 +92,17 @@ describe("search", () => {
     expect(isExact({ ...SOLVE, wrong: 0.05, hidden: 0.1, seed: 3, gaps: [[4000, 4256]] })).toBe(true);
   });
 
+  it("follows quick turns filmed by a slow camera, where about one turn falls in every gap between pictures", () => {
+    const turns = turnsByCentre(clip.scramble, [...clip.startHold, ...clip.moves], 1000, 70);
+    const quick = { ...SOLVE, turns, end: turns.at(-1)!.at + 1000, fps: 15, wrong: 0.1, hidden: 0.2 };
+    const exact = Array.from({ length: 12 }, (_, seed) => seed).filter((seed) => {
+      const readings = simulateReadings({ ...quick, seed, present: [1, 1, 1, 0, 0, 0] });
+      const found = search(readings, SOLVE.start, { ...SETTINGS, beam: 200 }).best();
+      return faces(found).join(" ") === faces(turns).join(" ");
+    });
+    expect(exact.length).toBeGreaterThanOrEqual(9);
+  }, 60_000);
+
   it("gives each turn a time within 150 ms", () => {
     const found = search(simulateReadings(SOLVE), SOLVE.start).best();
     expect(found).toHaveLength(SOLVE.turns.length);
@@ -101,6 +112,39 @@ describe("search", () => {
 
   it("finds nothing in no frames", () => {
     expect(search([], SOLVED).best()).toEqual([]);
+  });
+});
+
+describe("turnPrice", () => {
+  const priceAfter = (gaps: number[]) => {
+    const price = turnPrice(SETTINGS);
+    let at = 0;
+    price(at);
+    return gaps.map((gap) => price((at += gap))).at(-1)!;
+  };
+  const steady = (gap: number) => Array.from({ length: 20 }, () => gap);
+
+  it("asks less for a turn the slower the camera, down to a floor", () => {
+    const prices = [1000 / 60, 1000 / 30, 1000 / 20, 1000 / 5].map((gap) => priceAfter(steady(gap)));
+    expect(prices[0]).toBeCloseTo(SETTINGS.turnCost);
+    expect(prices[1]).toBeLessThan(prices[0]!);
+    expect(prices[2]).toBeLessThan(prices[1]!);
+    expect(prices[2]).toBeGreaterThanOrEqual(3);
+    expect(prices[3]).toBe(3);
+  });
+
+  it("never asks more than the full price", () => {
+    expect(priceAfter(steady(1000 / 120))).toBe(SETTINGS.turnCost);
+    expect(turnPrice(SETTINGS)(0)).toBe(SETTINGS.turnCost);
+  });
+
+  it("stays the same when a quick camera skips a picture or stalls once", () => {
+    expect(priceAfter([...steady(16), 32])).toBe(SETTINGS.turnCost);
+    expect(priceAfter([...steady(16), 400, 16])).toBe(SETTINGS.turnCost);
+  });
+
+  it("is the same when the pictures are read backwards", () => {
+    expect(priceAfter(steady(-50))).toBe(priceAfter(steady(50)));
   });
 });
 
