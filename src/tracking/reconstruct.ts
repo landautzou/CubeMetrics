@@ -381,7 +381,8 @@ function untilLost(
 }
 
 function upTo(found: TurnSearch, at: number): TurnSearch {
-  if (found.outcome.kind === "noFit" || (found.outcome.kind === "partial" && found.outcome.until <= at)) return found;
+  if (tidyTurns(found.turns).length === 0) return found;
+  if (found.outcome.kind === "partial" && found.outcome.until <= at) return found;
   const turns = found.turns.filter((turn) => turn.at <= at);
   if (tidyTurns(turns).length === 0) return { turns: [], outcome: { kind: "noFit" }, fit: found.fit };
   const gaps = found.gaps?.filter((gap) => gap.to <= at) ?? [];
