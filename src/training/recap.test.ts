@@ -1,5 +1,5 @@
 import type { AnalysisRecord, CaseKey, MoveEvent, StepRecord } from "../storage/solveStore";
-import { inPeriod, recapOf, stepsSeen, unnecessaryTurns, type Period, type TimedSolve } from "./recap";
+import { inPeriod, recapOf, stepsSeen, type Period, type TimedSolve } from "./recap";
 
 const TODAY = new Date(2026, 11, 26, 20);
 const at = (day: number, minute = 0) => new Date(2026, 11, day, 10, minute).getTime() / 1000;
@@ -85,26 +85,6 @@ describe("which solves", () => {
       timeLosses: [],
       drill: null,
     });
-  });
-});
-
-describe("unnecessary turns", () => {
-  it("allows the turns that line up the top layer before and after the algorithm", () => {
-    expect(unnecessaryTurns(["U", ...T.split(" "), "U2"], T)).toBe(0);
-    expect(unnecessaryTurns(["y", "U'", ...T.split(" ")], T)).toBe(0);
-  });
-
-  it("counts lining up that cancels, and turns beyond the algorithm", () => {
-    expect(unnecessaryTurns(["U", "U'", ...T.split(" ")], T)).toBe(2);
-    expect(unnecessaryTurns([...T.split(" "), "R", "R'"], T)).toBe(2);
-  });
-
-  it("counts only turns that cancel when no algorithm is known", () => {
-    expect(unnecessaryTurns(["R", "D", "D'", "F"], null)).toBe(2);
-  });
-
-  it("ignores the line-up turn a listed pair starts with", () => {
-    expect(unnecessaryTurns(["R", "U'", "R'"], "U R U' R'")).toBe(0);
   });
 });
 

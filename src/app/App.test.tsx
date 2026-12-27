@@ -1396,6 +1396,29 @@ describe("the recap", () => {
     expect(screen.queryByRole("region", { name: "Recap" })).not.toBeInTheDocument();
   });
 
+  it("gives a step the same loss as the strip under the timer and Fix first in the solve", async () => {
+    const [solve] = solvesOf([], [9_000]);
+    const made = ["U", ...T, "U2"];
+    const moves = made.map((move, i) => ({ move, at: 900 + i * 100 + (i > 7 ? 700 : 0) }));
+    const end = moves.at(-1)!.at;
+    const solveStore = memorySolveStore();
+    await solveStore.add(solve!, {
+      ...analysisFor(solve!, 0, null),
+      ...lookedFor(900),
+      moves,
+      steps: [{ name: "pll", start: 0, first: 900, end, case: "PLL T", whole: null }],
+    });
+    await setup({ solveStore });
+    const strip = await screen.findByRole("region", { name: "Last solve" });
+    expect(strip).toHaveTextContent("gain 1.10 s");
+    fireEvent.click(within(strip).getByRole("button", { name: /^gain/ }));
+    const fix = await screen.findByRole("group", { name: "Fix first" });
+    expect(within(fix).getByRole("button")).toHaveTextContent("PLL \u22121.1 s");
+    fireEvent.click(screen.getByRole("button", { name: "OK" }));
+    await openRecap();
+    expect(await screen.findByRole("region", { name: "Biggest losses" })).toHaveTextContent("1.10 sPLL: recognition");
+  });
+
   it("starts the drill in the trainer with only those cases picked", async () => {
     const { store } = await setup(
       { solveStore: await storeWith(solvesOf([], [9_000]), [900]) },
@@ -2302,7 +2325,7 @@ describe("camera panel", () => {
     fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
     fireEvent.click(
       within(await screen.findByRole("region", { name: "Last solve" })).getByRole("button", {
-        name: /^gain 1\.20\ss$/,
+        name: /^gain 1\.40\ss$/,
       }),
     );
     const opened = await screen.findByRole("dialog", { name: "Solve No. 1" });

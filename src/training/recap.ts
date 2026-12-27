@@ -1,17 +1,14 @@
-import { LOOK_OK, pauses, stepCosts, undoneTurns, type StepCost } from "../analysis/stepCost";
+import { CAUSES, stepCosts, type Cause, type Causes, type MovesFor, type StepCost } from "../analysis/stepCost";
 import type { Penalty } from "../stats/stats";
 import type { AnalysisRecord, CaseKey, StepRecord } from "../storage/solveStore";
 import type { StepName } from "../tracking/steps";
 import { CROSS, caseFor, type CaseSet } from "./cases";
 import { trainedAs } from "./progress";
-import { isRotation } from "./ways";
 
 export const PERIODS = ["today", "25", "50"] as const;
 export type Period = (typeof PERIODS)[number];
 
-export const CAUSES = ["recognition", "pauses", "turns"] as const;
-export type Cause = (typeof CAUSES)[number];
-type Causes = Record<Cause, number>;
+export type { Cause };
 
 export const RECAP_STEPS = ["cross", "pair 1", "pair 2", "pair 3", "pair 4", "oll", "pll"] as const;
 export type RecapStep = (typeof RECAP_STEPS)[number];
@@ -115,24 +112,6 @@ export function inPeriod(solves: readonly TimedSolve[], period: Period, today: D
   return all.filter((i) => sameDay(new Date(solves[i]!.date * 1000), today));
 }
 
-const linesUp = (move: string) => /^[Uy]/.test(move);
-const turnCount = (moves: readonly string[]) => moves.filter((move) => !isRotation(move)).length;
-
-function betweenLineUps(moves: readonly string[]) {
-  const first = moves.findIndex((move) => !linesUp(move));
-  if (first < 0) return { ends: [moves], core: [] };
-  let last = moves.length;
-  while (linesUp(moves[last - 1]!)) last--;
-  return { ends: [moves.slice(0, first), moves.slice(last)], core: moves.slice(first, last) };
-}
-
-export function unnecessaryTurns(moves: readonly string[], needed: string | null): number {
-  if (needed === null) return undoneTurns(moves).count;
-  const { ends, core } = betweenLineUps(moves);
-  const more = turnCount(core) - turnCount(betweenLineUps(needed.split(" ")).core);
-  return Math.max(0, more) + sum(ends.map((end) => undoneTurns(end).count));
-}
-
 interface Part {
   part: number;
   key: CaseKey | null;
@@ -149,33 +128,24 @@ interface SeenStep extends Omit<Part, "part" | "key"> {
   parts: Part[];
 }
 
-type MovesFor = (key: CaseKey) => string | null;
-
 const seenInFull = (step: StepRecord, gaps: AnalysisRecord["gaps"] = []) =>
   !gaps.some((gap) => gap.from < step.end && gap.to > step.start);
 
-function partOf(step: StepRecord, cost: StepCost, held: readonly number[], movesFor: MovesFor): Part {
-  const extra = unnecessaryTurns(cost.moves, step.case === null ? null : movesFor(step.case));
-  const paused = sum(held.map((ms) => ms - LOOK_OK));
+function partOf(step: StepRecord, cost: StepCost): Part {
   return {
     part: cost.index,
     key: trainedAs(step) ?? (step.whole !== null && caseFor(step.whole) ? step.whole : null),
     time: step.end - step.start,
     look: cost.look,
     turns: cost.turns,
-    extra,
-    pause: Math.max(0, ...held),
-    causes: {
-      recognition: cost.lookCost,
-      pauses: paused,
-      turns: cost.turns === 0 ? 0 : (Math.max(0, cost.turn - paused) * extra) / cost.turns,
-    },
+    extra: cost.extraTurns,
+    pause: cost.longestPause,
+    causes: cost.causes,
   };
 }
 
 export function stepsSeen(record: AnalysisRecord, movesFor: MovesFor): SeenStep[] {
-  const costs = stepCosts(record, null);
-  const held = pauses(record).filter((pause) => !pause.startsStep);
+  const costs = stepCosts(record, null, movesFor);
   return RECAP_STEPS.flatMap((name) => {
     const mine = costs.filter(({ index }) => {
       const own = record.steps[index]!.name;
@@ -183,14 +153,7 @@ export function stepsSeen(record: AnalysisRecord, movesFor: MovesFor): SeenStep[
     });
     const finished = mine.some(({ index }) => record.steps[index]!.name === name);
     if (!finished || !mine.every(({ index }) => seenInFull(record.steps[index]!, record.gaps))) return [];
-    const parts = mine.map((cost) =>
-      partOf(
-        record.steps[cost.index]!,
-        cost,
-        held.filter(({ step }) => step === cost.index).map(({ ms }) => ms),
-        movesFor,
-      ),
-    );
+    const parts = mine.map((cost) => partOf(record.steps[cost.index]!, cost));
     const total = (of: (part: Part) => number) => sum(parts.map(of));
     return [
       {

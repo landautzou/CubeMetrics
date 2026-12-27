@@ -1,3 +1,4 @@
+import type { MovesFor } from "../analysis/stepCost";
 import { scrambleToFacelets } from "../cube/cube";
 import { applyMoves, parseMoves, type Face, type Move } from "../cube/moves";
 import type { AnalysisRecord, CaseKey } from "../storage/solveStore";
@@ -140,6 +141,21 @@ export function wayFor(one: TrainingCase, done: readonly string[]): Way {
   if (own === null) return { one, own: false, suggested: null };
   const because = betterBecause(one.moves, own);
   return { one: solvedBy(one, own), own: true, suggested: because === null ? null : { moves: one.moves, because } };
+}
+
+export function movesNeeded(
+  history: readonly AnalysisRecord[],
+  tries: Ways,
+  algorithms: ReadonlyMap<CaseKey, string> | null,
+): MovesFor {
+  const known = new Map<CaseKey, string | null>();
+  return (key) => {
+    if (!known.has(key)) {
+      const one = caseFor(key);
+      known.set(key, one ? wayFor(one, doneFor(key, history, tries)).one.moves : (algorithms?.get(key) ?? null));
+    }
+    return known.get(key)!;
+  };
 }
 
 const WRIST: Record<string, ["left" | "right", 1 | -1]> = {

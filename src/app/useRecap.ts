@@ -1,10 +1,9 @@
 import { useEffect, useMemo, useState } from "react";
 import type { Stats } from "../stats/stats";
 import type { AnalysisRecord, CaseKey, SavedSolve, SolveStore } from "../storage/solveStore";
-import { caseFor } from "../training/cases";
 import type { Ways } from "../training/progress";
 import { inPeriod, recapOf, type Period } from "../training/recap";
-import { doneFor, wayFor } from "../training/ways";
+import { movesNeeded } from "../training/ways";
 
 export function useRecap(options: {
   store: SolveStore;
@@ -42,14 +41,7 @@ export function useRecap(options: {
   );
   const recap = useMemo(() => {
     if (period === null || history === null) return null;
-    const known = new Map<CaseKey, string | null>();
-    const movesFor = (key: CaseKey) => {
-      if (!known.has(key)) {
-        const one = caseFor(key);
-        known.set(key, one ? wayFor(one, doneFor(key, history, ways)).one.moves : (algorithms?.get(key) ?? null));
-      }
-      return known.get(key)!;
-    };
+    const movesFor = movesNeeded(history, ways, algorithms);
     return recapOf({ solves: timed, period, today: today(), bests: stats, history, movesFor });
   }, [period, history, timed, stats, ways, algorithms, today]);
 

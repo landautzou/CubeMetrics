@@ -49,7 +49,13 @@ const cell = (name: string) => screen.getByRole("button", { name: new RegExp(`^$
 const note = () => screen.getByRole("status", { name: "Picked step" });
 const link = () => within(note()).getByRole("button");
 const strip = (solve: AnalysisRecord, more: Partial<Parameters<typeof Splits>[0]> = {}) => (
-  <Splits record={solve} algorithms={ALGS} onOpen={() => {}} {...more} />
+  <Splits
+    record={solve}
+    algorithms={ALGS}
+    movesFor={(key) => (more.algorithms === undefined ? ALGS : more.algorithms)?.get(key) ?? null}
+    onOpen={() => {}}
+    {...more}
+  />
 );
 
 describe("Splits", () => {
@@ -57,7 +63,7 @@ describe("Splits", () => {
     render(strip(SLOW_PAIR));
     expect(cell("Pair 2")).toHaveAttribute("aria-pressed", "true");
     expect(cell("Cross")).toHaveAttribute("aria-pressed", "false");
-    expect(note()).toHaveTextContent("Pair 2 (F2L 3): 3.72 s · 0.60 s recognition · gain 2.38 s");
+    expect(note()).toHaveTextContent("Pair 2 (F2L 3): 3.72 s · 0.60 s recognition · gain 2.03 s");
     expect(screen.getByText("2.8 TPS")).toBeInTheDocument();
   });
 

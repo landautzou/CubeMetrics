@@ -61,6 +61,7 @@ import { CaseBoard, CaseList, PracticeRail } from "../viz/CaseList";
 import { TrainPanel } from "../viz/Trainer";
 import { turnedOver } from "../training/cases";
 import { meanMs } from "../training/attempt";
+import { movesNeeded } from "../training/ways";
 import type { Drill } from "../training/recap";
 import { AnalysisSetup } from "../viz/AnalysisSetup";
 import { CameraGuide } from "../viz/CameraGuide";
@@ -122,20 +123,29 @@ function useReview(
   return review.videoId === videoId ? review : { ...review, video: null };
 }
 
-function useLatestAnalysis(store: SolveStore, id: number | undefined, saved: number): AnalysisRecord | null {
-  const [latest, setLatest] = useState<AnalysisRecord | null>(null);
+interface Latest {
+  record: AnalysisRecord;
+  history: readonly AnalysisRecord[];
+}
+
+function useLatestAnalysis(store: SolveStore, id: number | undefined, saved: number): Latest | null {
+  const [latest, setLatest] = useState<Latest | null>(null);
   useEffect(() => {
     if (id === undefined) return;
     let live = true;
-    store.loadAnalysis(id).then(
-      (record) => live && setLatest(record),
+    const load = async () => {
+      const record = await store.loadAnalysis(id);
+      return record && { record, history: record.steps.length > 0 ? await store.analyses() : [] };
+    };
+    load().then(
+      (found) => live && setLatest(found),
       () => live && setLatest(null),
     );
     return () => {
       live = false;
     };
   }, [store, id, saved]);
-  return latest !== null && latest.id === id ? latest : null;
+  return latest !== null && latest.record.id === id ? latest : null;
 }
 
 type Dialog =
@@ -461,6 +471,18 @@ function Timer({
   );
 
   const latest = useLatestAnalysis(store, solves.at(-1)?.id, analysis.saved);
+  const { ways } = training.kept;
+  const { algorithms } = analysis;
+  const reviewHistory = review?.history;
+  const latestHistory = latest?.history;
+  const movesInReview = useMemo(
+    () => movesNeeded(reviewHistory ?? [], ways, algorithms),
+    [reviewHistory, ways, algorithms],
+  );
+  const movesInLatest = useMemo(
+    () => movesNeeded(latestHistory ?? [], ways, algorithms),
+    [latestHistory, ways, algorithms],
+  );
 
   const openStats = (measure: Measure, which: "current" | "best") => {
     const round = findRound(stats, measure, which);
@@ -697,8 +719,9 @@ function Timer({
         )}
         {!training.open && latest && (timer.phase === "idle" || cleared) && (
           <Splits
-            record={latest}
-            algorithms={analysis.algorithms}
+            record={latest.record}
+            algorithms={algorithms}
+            movesFor={movesInLatest}
             style={hide}
             onOpen={(step) => openSolve(solves.length - 1, step)}
           />
@@ -763,7 +786,8 @@ function Timer({
           video={video.popup(solves[dialog.index]!, dialog.index + 1, () => setDialog(null))}
           review={{
             ...review,
-            algorithms: analysis.algorithms,
+            algorithms,
+            movesFor: movesInReview,
             showReplay: deps.showReplay,
             tps: settings.betterTps,
             onTps: (betterTps) => setSettings((s) => ({ ...s, betterTps })),
