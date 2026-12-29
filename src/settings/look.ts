@@ -48,6 +48,22 @@ const DARK: typeof LIGHT = {
   "--scrim": "rgb(0 0 0 / 0.55)",
 };
 
+const GLASS: typeof LIGHT = {
+  "--font": "#ffffff",
+  "--muted": "#dbe4ea",
+  "--bg": "#10191d",
+  "--board": "#1c272c",
+  "--button": "rgb(255 255 255 / 0.14)",
+  "--field": "rgb(255 255 255 / 0.16)",
+  "--line": "rgb(255 255 255 / 0.28)",
+  "--t1": "#ff6b6b",
+  "--t2": "#4ccb7a",
+  "--warn": "#ff7b6b",
+  "--on-warn": "#0d1420",
+  "--scrim": "rgb(4 10 14 / 0.4)",
+};
+export const BEHIND_GLASS = "#5c5c5c";
+
 const parts = (colour: string) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16));
 const hex = (values: number[]) => `#${values.map((v) => Math.round(v).toString(16).padStart(2, "0")).join("")}`;
 
@@ -83,58 +99,39 @@ export interface Scene {
 
 export interface Look {
   mode: "light" | "dark";
-  glass: { backdrop: string; ground: string; board: string; tint: number } | null;
+  glass: { frost: number; bend: number } | null;
   vars: Record<string, string>;
 }
 
-const mixed = (colour: string, into: string, share: number) => {
-  const ground = parts(into);
-  return hex(parts(colour).map((v, i) => v * share + ground[i]! * (1 - share)));
-};
+const NOT_ON_GLASS: readonly (keyof Settings)[] = ["mode", "dim"];
+const ONLY_ON_GLASS: readonly (keyof Settings)[] = ["frost", "bend"];
 
-const STICKERS = [0.26, 0.12, 0.19, 0.07, 0.23, 0.14, 0.17, 0.05, 0.21, 0.1, 0.24, 0.15];
-const [ACROSS, DOWN, STICKER, GAP] = [9, 8, 250, 26];
-
-function stickersBehind(accent: string, ground: string): string {
-  const tiles = Array.from({ length: ACROSS * DOWN }, (_, i) => {
-    const [column, row] = [i % ACROSS, Math.floor(i / ACROSS)];
-    const colour = mixed(accent, ground, STICKERS[(column * 5 + row * 7) % STICKERS.length]!);
-    const at = [column, row].map((n) => n * (STICKER + GAP));
-    return `<rect x="${at[0]}" y="${at[1]}" width="${STICKER}" height="${STICKER}" rx="22" fill="${colour}"/>`;
-  });
-  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="1920" height="1080" fill="${ground}"/><g transform="translate(-420 90) rotate(-17)">${tiles.join("")}</g></svg>`;
-  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
+export function hasEffect(key: keyof Settings, { surface, background }: Settings): boolean {
+  if (surface === "glass") return !NOT_ON_GLASS.includes(key);
+  return !ONLY_ON_GLASS.includes(key) && !(key === "dim" && background === "none");
 }
 
 const TEXT_CONTRAST = 4.5;
 const PICTURE_CONTRAST = 7;
-const GLASS_TINT = { light: 0.62, dark: 0.62 };
 
 export function lookOf(settings: Settings, scene: Scene): Look {
-  const mode = settings.mode === "system" ? (scene.dark ? "dark" : "light") : settings.mode;
-  const palette = mode === "dark" ? DARK : LIGHT;
   const glass = settings.surface === "glass";
-  const board = palette["--board"];
-  const seeThrough = (share: number) => (glass ? `rgb(${parts(board).join(" ")} / ${share})` : board);
-  const need = scene.picture || glass ? PICTURE_CONTRAST : TEXT_CONTRAST;
+  const chosen = settings.mode === "system" ? (scene.dark ? "dark" : "light") : settings.mode;
+  const mode = glass ? "dark" : chosen;
+  const palette = glass ? GLASS : mode === "dark" ? DARK : LIGHT;
+  const grounds = glass ? [BEHIND_GLASS] : [palette["--bg"], palette["--board"]];
+  const need = scene.picture && !glass ? PICTURE_CONTRAST : TEXT_CONTRAST;
   const text = TEXT_FONTS[settings.textFont];
+  const inks = ["--t1", "--t2", "--warn"] as const;
   return {
     mode,
-    glass: glass
-      ? {
-          backdrop: stickersBehind(settings.accent, palette["--bg"]),
-          ground: palette["--bg"],
-          board,
-          tint: GLASS_TINT[mode],
-        }
-      : null,
+    glass: glass ? { frost: settings.frost, bend: settings.bend } : null,
     vars: {
       ...palette,
-      "--link": readable(settings.accent, [palette["--bg"], board], need),
-      "--panel": seeThrough(0.9),
-      "--dialog": seeThrough(0.95),
-      "--frosted": seeThrough(0.72),
-      "--round": glass ? "1rem" : "0px",
+      ...(glass ? Object.fromEntries(inks.map((ink) => [ink, readable(palette[ink], grounds, TEXT_CONTRAST)])) : {}),
+      "--link": readable(settings.accent, grounds, need),
+      "--raised": glass ? palette["--button"] : palette["--board"],
+      "--round": glass ? "1.6rem" : "0px",
       "--dim": `${settings.dim}%`,
       "--text": text,
       "--digits": settings.timerFont === "text" ? text : `digits, ${text}`,

@@ -77,7 +77,25 @@ const WORKS: { name: string; url: string; licence: string; what: string }[] = [
     name: "Liquid Glass JS",
     url: "https://github.com/dashersw/liquid-glass-js",
     licence: "MIT",
-    what: "The model for the Glass style's bending and blur, by Armagan Amcalar.",
+    what: "The model for the Glass style, by Armagan Amcalar.",
+  },
+  {
+    name: "Island photo",
+    url: "https://commons.wikimedia.org/wiki/File:Lake_island_in_the_autumn_(Unsplash).jpg",
+    licence: "CC0",
+    what: "One of the background pictures, from Wikimedia Commons.",
+  },
+  {
+    name: "Sunset photo",
+    url: "https://commons.wikimedia.org/wiki/File:Beautiful_mountain_reflection_(Unsplash).jpg",
+    licence: "CC0",
+    what: "One of the background pictures, from Wikimedia Commons.",
+  },
+  {
+    name: "Misty lake photo",
+    url: "https://commons.wikimedia.org/wiki/File:Snowy_mountain_reflection_(Unsplash).jpg",
+    licence: "CC0",
+    what: "One of the background pictures, from Wikimedia Commons.",
   },
   { name: "React", url: "https://github.com/facebook/react", licence: "MIT", what: "Draws the page." },
 ];

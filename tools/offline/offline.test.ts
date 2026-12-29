@@ -204,9 +204,10 @@ describe("the build", () => {
       write("public/habits.json", "1");
       write("public/models/reader.onnx", "model");
       write("public/big.bin", new Uint8Array(5_000_001));
+      write("public/lake.jpg", "photo");
       const first = await site();
       expect(first.files).toEqual([expect.stringMatching(/^assets\/index-.*\.js$/), "habits.json", "index.html"]);
-      expect(first.large).toEqual(["big.bin"]);
+      expect(first.large).toEqual(["big.bin", "lake.jpg"]);
       expect((await site()).version).toBe(first.version);
       write("public/habits.json", "2");
       expect((await site()).version).not.toBe(first.version);

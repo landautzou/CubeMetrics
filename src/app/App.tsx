@@ -260,8 +260,7 @@ function Timer({
   const own = useOwnLook({ platform: deps.look, store, settings, onChange: patchSettings, notify });
   const { dark } = useScene(deps.look);
   const look = usePaint(settings, { dark, picture: own.url !== null });
-  const glass = useGlass(deps.look, look, own.url === null ? null : { url: own.url, dim: settings.dim });
-  const behind = own.url ?? look.glass?.backdrop;
+  const page = useGlass(deps.look, look, own.url);
   const watcherRef = useRef<FrameWatcher | null>(null);
   const analysis = useAnalysis({
     analysis: deps.analysis,
@@ -589,24 +588,17 @@ function Timer({
 
   return (
     <div
+      ref={page}
       className={cleared ? "cm cm-cleared" : "cm"}
       style={vars}
       data-testid="app"
       data-training={training.open || undefined}
       data-all-cases={allCases || undefined}
       data-recap={recap.open || undefined}
-      data-glass={look.glass ? (glass.painted ? "painted" : "plain") : undefined}
+      data-glass={look.glass !== null || undefined}
       onClick={() => setMenu(false)}
     >
-      {behind && (
-        <div
-          className="cm-picture"
-          data-own={own.url !== null || undefined}
-          data-testid="picture"
-          style={{ backgroundImage: `url("${behind}")` }}
-        />
-      )}
-      {look.glass && <canvas ref={glass.canvas} className="cm-glass" style={hide} aria-hidden="true" />}
+      {own.url && <div className="cm-picture" data-testid="picture" style={{ backgroundImage: `url("${own.url}")` }} />}
       <Topbar
         scramble={shownScramble}
         settings={settings}

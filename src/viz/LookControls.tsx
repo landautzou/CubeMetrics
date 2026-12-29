@@ -21,11 +21,13 @@ export function Choices({
   row,
   value,
   files,
+  disabled,
   onChange,
 }: {
   row: Row<"buttons">;
   value: string;
   files: OwnFiles;
+  disabled: boolean;
   onChange: (value: string) => void;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -43,6 +45,7 @@ export function Choices({
             key={choice}
             type="button"
             aria-pressed={choice === value}
+            disabled={disabled}
             style={row.key === "textFont" ? { fontFamily: TEXT_FONTS[choice as Settings["textFont"]] } : undefined}
             onClick={() => pick(choice)}
           >

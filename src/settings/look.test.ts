@@ -1,4 +1,4 @@
-import { ACCENTS, contrast, lookOf, readable, type Scene } from "./look";
+import { ACCENTS, BEHIND_GLASS, contrast, hasEffect, lookOf, readable, type Scene } from "./look";
 import { DEFAULTS, OPTION_TABS, settingsFrom } from "./settings";
 
 const PLAIN: Scene = { dark: false, picture: false };
@@ -12,8 +12,7 @@ describe("the look settings", () => {
       "--font": "#0c1b33",
       "--bg": "#f4f7fb",
       "--board": "#ffffff",
-      "--panel": "#ffffff",
-      "--dialog": "#ffffff",
+      "--raised": "#ffffff",
       "--link": "#1e5bc6",
       "--line": "#c9d4e3",
       "--round": "0px",
@@ -39,6 +38,9 @@ describe("the look settings", () => {
       textFont: "zilla",
       background: "own",
     });
+    for (const background of ["island", "sunset", "mist"])
+      expect(settingsFrom({ background }).background).toBe(background);
+    expect(settingsFrom({ background: "beach" }).background).toBe("none");
     for (const accent of ["red", "#12345", "#1234567", 7, "#12345g"])
       expect(settingsFrom({ accent }).accent).toBe(DEFAULTS.accent);
   });
@@ -53,6 +55,8 @@ describe("the look settings", () => {
       "background",
       "dim",
       "surface",
+      "frost",
+      "bend",
     ]);
   });
 });
@@ -89,13 +93,26 @@ describe("lookOf", () => {
     expect(readable("#1e5bc6", ["#ffffff"], 4.5)).toBe("#1e5bc6");
   });
 
-  it("makes Glass round, nearly solid where it can't be painted, with stickers in the accent colour to see through it", () => {
-    const { glass, vars } = look({ surface: "glass", accent: "#b3246f" });
-    expect(vars).toMatchObject({ "--panel": "rgb(255 255 255 / 0.9)", "--dialog": "rgb(255 255 255 / 0.95)" });
-    expect(vars["--round"]).not.toBe("0px");
-    expect(glass).toMatchObject({ ground: "#f4f7fb", board: "#ffffff" });
-    expect(glass!.backdrop).toMatch(/^data:image\/svg\+xml,/);
-    expect(glass!.backdrop).not.toBe(look({ surface: "glass" }).glass!.backdrop);
+  it("makes Glass round, with white text and every other colour readable over the brightest it lets through", () => {
+    for (const { colour } of ACCENTS) {
+      const { mode, glass, vars } = look({ surface: "glass", accent: colour, frost: 40, bend: 20 }, { picture: true });
+      expect({ mode, glass }).toEqual({ mode: "dark", glass: { frost: 40, bend: 20 } });
+      expect(vars).toMatchObject({ "--font": "#ffffff" });
+      expect(vars["--round"]).not.toBe("0px");
+      for (const ink of ["--font", "--muted", "--link", "--t1", "--t2", "--warn"])
+        expect(contrast(vars[ink]!, BEHIND_GLASS), `${ink} on Glass`).toBeGreaterThanOrEqual(4.5);
+      expect(contrast(vars["--on-warn"]!, vars["--warn"]!)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
+  it("knows which settings do nothing in the chosen style", () => {
+    const without = (patch: Partial<typeof DEFAULTS>) =>
+      OPTION_TABS.find((t) => t.tab === "appearance")!
+        .rows.map((row) => row.key)
+        .filter((key) => !hasEffect(key, { ...DEFAULTS, ...patch }));
+    expect(without({})).toEqual(["dim", "frost", "bend"]);
+    expect(without({ background: "sunset" })).toEqual(["frost", "bend"]);
+    expect(without({ surface: "glass", background: "own" })).toEqual(["mode", "dim"]);
   });
 
   it("uses the text font for the digits when asked, and the own font only through its own name", () => {

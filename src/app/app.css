@@ -89,11 +89,7 @@ body {
   font-style: normal;
 }
 .cm-board {
-  background: var(--panel);
-}
-.cm-menu,
-.cm-notice {
-  background: var(--dialog);
+  background: var(--board);
 }
 .cm-picture {
   position: absolute;
@@ -101,14 +97,7 @@ body {
   z-index: -1;
   background: center / cover no-repeat;
 }
-.cm-glass {
-  position: absolute;
-  inset: 0;
-  z-index: -1;
-  width: 100%;
-  height: 100%;
-}
-.cm-picture[data-own]::after {
+.cm-picture::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -120,36 +109,14 @@ body {
 }
 /* What the timer clears away while you hold and solve. It fades out, and is back at once. */
 .cm-cleared
-  :is(
-    .cm-glass,
-    .cm-top,
-    .cm-stats,
-    .cm-avg,
-    .cm-splits,
-    .cm-net,
-    .cm-notices,
-    .cm-rail,
-    .cm-train-list,
-    .cm-train-panel
-  ) {
+  :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices, .cm-rail, .cm-train-list, .cm-train-panel) {
   transition:
     opacity 140ms ease-out,
     visibility 140ms;
 }
 @media (prefers-reduced-motion: reduce) {
   .cm-cleared
-    :is(
-      .cm-glass,
-      .cm-top,
-      .cm-stats,
-      .cm-avg,
-      .cm-splits,
-      .cm-net,
-      .cm-notices,
-      .cm-rail,
-      .cm-train-list,
-      .cm-train-panel
-    ) {
+    :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices, .cm-rail, .cm-train-list, .cm-train-panel) {
     transition: none;
   }
   .cm-ready-bar {
@@ -197,6 +164,9 @@ body {
   padding: 0.5rem 13.5rem;
   border-bottom: 0.15rem solid var(--line);
   z-index: 2;
+}
+.cm-scramble-bar {
+  display: contents;
 }
 .cm-scramble {
   flex: 1;
@@ -1616,7 +1586,7 @@ body {
   flex-direction: column;
   padding: 0.55rem;
   text-align: center;
-  background: var(--dialog);
+  background: var(--board);
   border: 1px solid var(--line);
   border-radius: var(--round);
 }
@@ -1940,7 +1910,7 @@ body {
   padding: 0.25rem 0.75rem;
   font: inherit;
   color: var(--font);
-  background: var(--board);
+  background: var(--raised);
   border: 1px solid var(--line);
   border-radius: calc(var(--round) / 2);
   cursor: pointer;
@@ -2074,7 +2044,7 @@ body {
   line-height: 1.35;
   text-align: left;
   color: var(--font);
-  background: var(--board);
+  background: var(--raised);
   border: 1px solid var(--line);
   border-radius: calc(var(--round) / 2);
   resize: none;
@@ -2320,7 +2290,13 @@ body {
 .cm-choices button:last-child {
   border-radius: 0 calc(var(--round) / 2) calc(var(--round) / 2) 0;
 }
-.cm-choices button:hover {
+.cm-choices:has(:disabled) {
+  opacity: 0.45;
+}
+.cm-choices button:disabled {
+  cursor: default;
+}
+.cm-choices button:hover:enabled {
   background: var(--button);
 }
 .cm-choices button[aria-pressed="true"] {
@@ -2573,44 +2549,98 @@ body {
   cursor: pointer;
 }
 
-/* ---------- Glass: the panels stand apart. platform/glass.ts paints them on one canvas behind the page ("painted");
-   where it can't, they are nearly solid. Windows and the menu lie over other things, so they show a blurred still. ---------- */
+/* ---------- Glass: clear pieces over a photo. platform/glass.ts gives each piece --lens, which bends what lies behind it,
+   and --shade, how far the photo there must darken for white text. Before that, a piece is blurred and half dark. ---------- */
 .cm[data-glass] {
-  --edge: 0.6rem;
-  --frost: none;
+  --edge: 0.9rem;
+  --piece: 3.6rem;
   gap: var(--edge);
   padding: var(--edge);
 }
-.cm[data-glass] > .cm-board,
-.cm[data-glass] .cm-notice {
-  border: 1px solid color-mix(in srgb, var(--font) 14%, transparent);
+.cm[data-glass] .cm-picture::after {
+  background: radial-gradient(
+    60% 55% at var(--clock-x, 50%) 52%,
+    rgb(6 14 18 / var(--clock-shade, 0.3)) 35%,
+    transparent
+  );
+  opacity: 1;
+}
+.cm[data-glass] :is(.cm-board:not(.cm-top), .cm-scramble-bar, .cm-burger, .cm-splits, .cm-dialog) {
+  border: 0;
   border-radius: var(--round);
-  box-shadow: 0 0.4rem 1.6rem rgb(0 0 0 / 0.1);
-}
-.cm[data-glass="painted"] > .cm-board {
-  border-color: transparent;
-}
-.cm[data-glass="painted"] > .cm-board:not(.cm-menu) {
-  background: none;
-}
-.cm[data-glass="painted"] :is(.cm-menu, .cm-notice, .cm-dialog) {
   background:
-    linear-gradient(var(--frosted), var(--frosted)),
-    var(--frost) center / cover fixed;
+    linear-gradient(170deg, rgb(255 255 255 / 0.1), rgb(255 255 255 / 0.02) 45%, rgb(255 255 255 / 0.06)),
+    rgb(6 14 18 / var(--shade, 0.5));
+  backdrop-filter: var(--lens, blur(4px));
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 0.55),
-    inset 0 0 0.9rem rgb(255 255 255 / 0.18),
-    0 0.8rem 2.4rem rgb(0 0 0 / 0.18);
+    inset 0 0 0 1px rgb(255 255 255 / 0.2),
+    inset 1.5px 1.5px 1px -0.5px rgb(255 255 255 / 0.7),
+    inset -1.5px -1.5px 1px -0.5px rgb(255 255 255 / 0.45),
+    inset 3px 4px 7px -3px rgb(255 255 255 / 0.55),
+    inset -3px -4px 8px -3px rgb(255 255 255 / 0.35),
+    0 0.8rem 2.4rem rgb(0 0 0 / 0.28);
+}
+.cm[data-glass] :is(.cm-timer-area, .cm-scramble-note) {
+  text-shadow: 0 1px 0.6rem rgb(0 0 0 / 0.55);
+}
+.cm[data-glass] .cm-splits {
+  margin: 0 -1.2rem;
+  padding: 0.5rem 1.2rem 0.7rem;
+  text-shadow: none;
+}
+.cm[data-glass] .cm-pages button {
+  border-radius: 0;
+}
+.cm[data-glass] .cm-top {
+  justify-content: center;
+  min-height: var(--piece);
+  padding: 0 calc(var(--piece) + var(--edge));
+  background: none;
+  border: 0;
+}
+.cm[data-glass] .cm-scramble-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.25rem;
+  min-width: 0;
+  min-height: var(--piece);
+  padding: 0.3rem 0.6rem;
+}
+.cm[data-glass] .cm-scramble {
+  padding: 0 1rem;
+}
+.cm[data-glass] .cm-top .cm-burger {
+  left: 0;
+  top: 0;
+  transform: none;
+  width: var(--piece);
+  height: var(--piece);
+  padding: 0 1.05rem;
+  border-radius: 50%;
+}
+.cm[data-glass] .cm-burger[aria-expanded="true"] span {
+  background: var(--font);
+}
+.cm[data-glass] .cm-menu {
+  left: var(--edge);
+  top: calc(var(--piece) + 2 * var(--edge));
+  padding: 0.5rem;
+}
+.cm[data-glass] .cm-notice {
+  padding: 0.8rem 0.6rem 0.8rem 1rem;
+}
+.cm[data-glass] .cm-menu button {
+  border-radius: calc(var(--round) / 2);
+}
+.cm[data-glass] .cm-times thead th {
+  background: rgb(18 28 33 / 0.6);
+  backdrop-filter: blur(0.6rem);
 }
 .cm[data-glass] :is(.cm-stats, .cm-rail, .cm-train-list) {
   overflow: hidden;
 }
-.cm[data-glass] .cm-menu {
-  left: var(--edge);
-  top: 5.9rem;
-}
-.cm[data-glass] .cm-menu button {
-  border-radius: calc(var(--round) / 2);
+.cm[data-glass] select option {
+  background: var(--board);
 }
 
 /* ---------- 3D cube ---------- */

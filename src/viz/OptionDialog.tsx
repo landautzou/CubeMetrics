@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { Accent, Choices, Slider, type OwnFiles } from "./LookControls";
+import { hasEffect } from "../settings/look";
 import { OPTION_TABS, type OptionRow, type Settings, type Tab } from "../settings/settings";
 
 export interface StorageInfo {
@@ -96,7 +97,15 @@ export function OptionDialog(props: {
           </label>
         );
       case "buttons":
-        return <Choices row={row} value={value as string} files={props.files} onChange={(v) => set(row.key, v)} />;
+        return (
+          <Choices
+            row={row}
+            value={value as string}
+            files={props.files}
+            disabled={!hasEffect(row.key, settings)}
+            onChange={(v) => set(row.key, v)}
+          />
+        );
       case "colour":
         return <Accent row={row} value={value as string} onChange={(v) => set(row.key, v)} />;
       case "slider":
@@ -104,7 +113,7 @@ export function OptionDialog(props: {
           <Slider
             row={row}
             value={value as number}
-            disabled={row.key === "dim" && settings.background === "none"}
+            disabled={!hasEffect(row.key, settings)}
             onChange={(v) => set(row.key, v)}
           />
         );

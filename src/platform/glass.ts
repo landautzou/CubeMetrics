@@ -1,9 +1,7 @@
 export interface GlassScene {
   picture: string;
-  dim: number;
-  ground: string;
-  board: string;
-  tint: number;
+  frost: number;
+  bend: number;
 }
 
 export interface Glass {
@@ -11,243 +9,256 @@ export interface Glass {
   release: () => void;
 }
 
-const PANES = ":scope > .cm-board:not(.cm-menu)";
-const FINEST = 2;
-const FROST_SHARE = 0.25;
-const FROST_BLUR = 7;
-
-const CORNERS = `
-attribute vec2 a_corner;
-varying vec2 v_place;
-void main() {
-  gl_Position = vec4(a_corner * 2.0 - 1.0, 0, 1);
-  v_place = vec2(a_corner.x, 1.0 - a_corner.y);
-}`;
-
-const LIQUID = `
-precision highp float;
-uniform sampler2D u_picture;
-uniform vec2 u_page;
-uniform vec2 u_corner;
-uniform vec2 u_size;
-uniform float u_round;
-uniform float u_blur;
-uniform float u_tint;
-uniform vec3 u_board;
-varying vec2 v_place;
-
-float outside(vec2 at) {
-  vec2 past = abs(at - u_size * 0.5) - (u_size * 0.5 - u_round);
-  return length(max(past, 0.0)) + min(max(past.x, past.y), 0.0) - u_round;
+export interface Rgba {
+  width: number;
+  height: number;
+  data: Uint8ClampedArray<ArrayBuffer>;
 }
 
-void main() {
-  vec2 at = v_place * u_size;
-  float edge = outside(at);
-  float depth = max(-edge, 0.0);
-  vec2 away = vec2(
-    outside(at + vec2(1.0, 0.0)) - outside(at - vec2(1.0, 0.0)),
-    outside(at + vec2(0.0, 1.0)) - outside(at - vec2(0.0, 1.0))
-  );
-  away = length(away) > 0.0 ? normalize(away) : vec2(0.0);
+const PANES = ".cm-board:not(.cm-top), .cm-scramble-bar, .cm-burger, .cm-splits, .cm-dialog";
+const OVER_THE_PAGE = ".cm-menu, .cm-notice, .cm-dialog";
+const CLOCK = ".cm-timer-area";
+const SVG = "http://www.w3.org/2000/svg";
+const RIM = 30;
+const MOST_PIXELS = 160_000;
+const SPLIT_COLOURS_UNDER = 40_000;
+const COLOUR_SPLIT = [1, 0.96, 0.92];
+const MOST_BENT = 190;
+const OVER_BLUR = 7;
+const SAMPLE_WIDTH = 160;
+const BRIGHTEST = 0.34;
+const SHADES = { least: 0.08, most: 0.66 };
 
-  float rim = exp(-depth * 0.35);
-  float lens = exp(-depth * 0.075);
-  vec2 bent = away * (rim * 34.0 + lens * 46.0);
-  bent += vec2(-away.y, away.x) * sin(depth * 0.4) * rim * 6.0;
-  vec2 seen = (u_corner + at - bent) / u_page;
-
-  float spread = mix(u_blur, 1.2, lens);
-  vec4 sum = vec4(0.0);
-  float total = 0.0;
-  for (float x = -5.0; x <= 5.0; x += 1.0) {
-    for (float y = -5.0; y <= 5.0; y += 1.0) {
-      float far = length(vec2(x, y));
-      if (far > 5.0) continue;
-      float weight = exp(-far * far / 9.0);
-      sum += texture2D(u_picture, seen + vec2(x, y) * spread / u_page) * weight;
-      total += weight;
+export function bendMap(width: number, height: number, round: number, share = 1): Rgba {
+  const [w, h] = [width, height].map((side) => Math.max(1, Math.round(side * share))) as [number, number];
+  const r = Math.min(round, width / 2, height / 2);
+  const rim = Math.min(RIM, width / 2, height / 2);
+  const data = new Uint8ClampedArray(w * h * 4);
+  for (let y = 0, i = 0; y < h; y++) {
+    for (let x = 0; x < w; x++, i += 4) {
+      const cx = ((x + 0.5) / w - 0.5) * width;
+      const cy = ((y + 0.5) / h - 0.5) * height;
+      const [qx, qy] = [Math.abs(cx) - (width / 2 - r), Math.abs(cy) - (height / 2 - r)];
+      const [ox, oy] = [Math.max(qx, 0), Math.max(qy, 0)];
+      const far = Math.hypot(ox, oy);
+      const depth = Math.max(0, r - far - Math.min(Math.max(qx, qy), 0));
+      const away =
+        far > 0
+          ? [(ox / far) * Math.sign(cx), (oy / far) * Math.sign(cy)]
+          : qx > qy
+            ? [Math.sign(cx), 0]
+            : [0, Math.sign(cy)];
+      const near = 1 - Math.min(1, depth / rim);
+      const bent = 0.8 * (1 - Math.sqrt(1 - near * near)) + 0.2 * Math.exp(-depth * 0.15) * near;
+      data[i] = 127.5 - 127.5 * away[0]! * bent;
+      data[i + 1] = 127.5 - 127.5 * away[1]! * bent;
+      data[i + 2] = 128;
+      data[i + 3] = 255;
     }
   }
-  vec3 colour = sum.rgb / total;
+  return { width: w, height: h, data };
+}
 
-  colour = mix(colour, u_board, u_tint * (1.0 - 0.75 * lens));
-  float light = dot(away, normalize(vec2(-0.6, -1.0)));
-  float line = exp(-depth * depth * 0.55);
-  colour += line * (max(light, 0.0) * 0.55 + max(-light, 0.0) * 0.28);
-  colour -= exp(-depth * 0.16) * 0.05;
-  gl_FragColor = vec4(clamp(colour, 0.0, 1.0), 1.0 - smoothstep(-1.0, 0.5, edge));
-}`;
-
-const hidden = (element: Element) => getComputedStyle(element).visibility === "hidden";
-const channels = (colour: string) => [1, 3, 5].map((i) => parseInt(colour.slice(i, i + 2), 16) / 255);
-
-function linked(gl: WebGLRenderingContext): WebGLProgram | null {
-  const program = gl.createProgram();
-  const sources = [
-    [gl.VERTEX_SHADER, CORNERS],
-    [gl.FRAGMENT_SHADER, LIQUID],
-  ] as const;
-  for (const [kind, source] of sources) {
-    const shader = gl.createShader(kind);
-    if (!shader) return null;
-    gl.shaderSource(shader, source);
-    gl.compileShader(shader);
-    gl.attachShader(program, shader);
+export function shadeFor({ data }: Pick<Rgba, "data">): number {
+  const lights: number[] = [];
+  for (let i = 0; i < data.length; i += 4) {
+    const [r, g, b] = [data[i]!, data[i + 1]!, data[i + 2]!];
+    lights.push(Math.max(0.2126 * r + 0.7152 * g + 0.0722 * b, 0.8 * r, 0.85 * g) / 255);
   }
-  gl.linkProgram(program);
-  return gl.getProgramParameter(program, gl.LINK_STATUS) ? program : null;
+  lights.sort((a, b) => a - b);
+  const bright = lights[Math.floor(lights.length * 0.98)] ?? 1;
+  return Math.min(SHADES.most, Math.max(SHADES.least, 1 - BRIGHTEST / Math.max(bright, 0.01)));
 }
 
-async function loaded(url: string): Promise<HTMLImageElement> {
-  const image = new Image();
-  image.src = url;
-  await image.decode();
-  return image;
+function urlOf({ width, height, data }: Rgba): string {
+  const canvas = document.createElement("canvas");
+  canvas.width = width;
+  canvas.height = height;
+  canvas.getContext("2d")?.putImageData(new ImageData(data, width, height), 0, 0);
+  return canvas.toDataURL();
 }
 
-function pageOf(image: HTMLImageElement, { ground, dim }: GlassScene, width: number, height: number) {
-  const page = document.createElement("canvas");
-  page.width = Math.max(1, Math.round(width));
-  page.height = Math.max(1, Math.round(height));
-  const pen = page.getContext("2d");
-  if (!pen) return null;
-  pen.fillStyle = ground;
-  pen.fillRect(0, 0, page.width, page.height);
-  const scale = Math.max(page.width / image.naturalWidth, page.height / image.naturalHeight);
-  const [w, h] = [image.naturalWidth * scale, image.naturalHeight * scale];
-  pen.drawImage(image, (page.width - w) / 2, (page.height - h) / 2, w, h);
-  pen.globalAlpha = dim / 100;
-  pen.fillRect(0, 0, page.width, page.height);
-  return page;
+const onlyChannel = (kept: number) =>
+  [0, 1, 2].map((row) => [0, 1, 2, 3, 4].map((col) => Number(row === kept && col === kept)).join(" ")).join(" ") +
+  " 0 0 0 1 0";
+
+const bend = (share: number, result: string) =>
+  `<feDisplacementMap data-share="${share}" in="soft" in2="map" xChannelSelector="R" yChannelSelector="G" result="${result}"/>`;
+
+const splitBend = () =>
+  COLOUR_SPLIT.map(
+    (share, i) =>
+      `${bend(share, `bent${i}`)}<feColorMatrix in="bent${i}" values="${onlyChannel(i)}" result="colour${i}"/>`,
+  ).join("") +
+  `<feBlend in="colour0" in2="colour1" mode="screen" result="two"/><feBlend in="two" in2="colour2" mode="screen" result="bent"/>`;
+
+function lensOf(id: string, width: number, height: number, round: number): SVGFilterElement {
+  const lens = document.createElementNS(SVG, "filter");
+  const share = Math.min(1, Math.sqrt(MOST_PIXELS / (width * height)));
+  for (const [name, value] of Object.entries({
+    id,
+    filterUnits: "userSpaceOnUse",
+    primitiveUnits: "userSpaceOnUse",
+    x: 0,
+    y: 0,
+    width,
+    height,
+    "color-interpolation-filters": "sRGB",
+  }))
+    lens.setAttribute(name, String(value));
+  lens.innerHTML =
+    `<feGaussianBlur in="SourceGraphic" stdDeviation="1" result="soft"/>` +
+    `<feImage href="${urlOf(bendMap(width, height, round, share))}" x="0" y="0" width="${width}" height="${height}" preserveAspectRatio="none" result="map"/>` +
+    (width * height < SPLIT_COLOURS_UNDER ? splitBend() : bend(1, "bent")) +
+    `<feColorMatrix in="bent" type="saturate" values="1.25"/>`;
+  return lens;
 }
 
-function frostOf(page: HTMLCanvasElement): Promise<Blob | null> {
-  const small = document.createElement("canvas");
-  small.width = Math.max(1, Math.round(page.width * FROST_SHARE));
-  small.height = Math.max(1, Math.round(page.height * FROST_SHARE));
-  const pen = small.getContext("2d");
-  if (!pen) return Promise.resolve(null);
-  pen.filter = `blur(${FROST_BLUR}px)`;
-  const over = 2 * FROST_BLUR;
-  pen.drawImage(page, -over, -over, small.width + 2 * over, small.height + 2 * over);
-  return new Promise((resolve) => small.toBlob(resolve));
+const canBend = () => /Chrome\//.test(navigator.userAgent);
+
+interface Pane {
+  id: string;
+  lens: SVGFilterElement | null;
+  shape: string;
 }
 
-export function createGlass(canvas: HTMLCanvasElement, onReady: (ready: boolean) => void): Glass | null {
-  const root = canvas.parentElement;
-  const gl = canvas.getContext("webgl", { premultipliedAlpha: false, antialias: false, preserveDrawingBuffer: true });
-  const program = gl && linked(gl);
-  if (!root || !gl || !program) return null;
-  gl.useProgram(program);
-  gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
-  gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([0, 0, 1, 0, 0, 1, 1, 1]), gl.STATIC_DRAW);
-  const corner = gl.getAttribLocation(program, "a_corner");
-  gl.enableVertexAttribArray(corner);
-  gl.vertexAttribPointer(corner, 2, gl.FLOAT, false, 0, 0);
-  gl.bindTexture(gl.TEXTURE_2D, gl.createTexture());
-  for (const [name, value] of [
-    [gl.TEXTURE_MIN_FILTER, gl.LINEAR],
-    [gl.TEXTURE_MAG_FILTER, gl.LINEAR],
-    [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE],
-    [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE],
-  ] as const)
-    gl.texParameteri(gl.TEXTURE_2D, name, value);
-  const uniform = (name: string) => gl.getUniformLocation(program, name);
-  const [page, place, size, round] = ["u_page", "u_corner", "u_size", "u_round"].map(uniform);
-  const [blur, tint, board] = ["u_blur", "u_tint", "u_board"].map(uniform);
-
+export function createGlass(root: HTMLElement): Glass {
+  const bends = canBend();
+  const lenses = document.createElementNS(SVG, "svg");
+  lenses.setAttribute("aria-hidden", "true");
+  lenses.style.cssText = "position:absolute;width:0;height:0";
+  document.body.append(lenses);
+  const sample = document.createElement("canvas");
+  const pen = sample.getContext("2d", { willReadFrequently: true });
+  const panes = new Map<HTMLElement, Pane>();
   let scene: GlassScene | null = null;
-  let picture: { url: string; image: HTMLImageElement } | null = null;
-  let painted = "";
-  let frost: string | null = null;
+  let picture: HTMLImageElement | null = null;
+  let made = 0;
   let waiting = 0;
   let released = false;
 
-  const freeFrost = () => {
-    if (frost) URL.revokeObjectURL(frost);
-    frost = null;
+  const tune = (element: HTMLElement, { lens }: Pane) => {
+    if (!scene) return;
+    const blur = 0.35 + scene.frost * 0.07 + (element.matches(OVER_THE_PAGE) ? OVER_BLUR : 0);
+    if (!lens) return element.style.setProperty("--lens", `blur(${blur + 3}px) saturate(1.25)`);
+    lens.querySelector("feGaussianBlur")!.setAttribute("stdDeviation", String(blur));
+    for (const step of lens.querySelectorAll<SVGElement>("feDisplacementMap"))
+      step.setAttribute("scale", String((scene.bend / 100) * MOST_BENT * Number(step.dataset.share)));
+    element.style.setProperty("--lens", `url(#${lens.id})`);
   };
-  const layPicture = (area: DOMRect) => {
-    if (!scene || !picture) return;
-    const wanted = [scene.picture, scene.dim, scene.ground, area.width, area.height].join(" ");
-    if (wanted === painted) return;
-    const behind = pageOf(picture.image, scene, area.width, area.height);
-    if (!behind) return;
-    painted = wanted;
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, behind);
-    void frostOf(behind).then((blob) => {
-      if (!blob || released || painted !== wanted) return;
-      freeFrost();
-      frost = URL.createObjectURL(blob);
-      root.style.setProperty("--frost", `url("${frost}")`);
-    });
-  };
-  const draw = () => {
-    waiting = 0;
-    if (released || !scene || picture?.url !== scene.picture) return;
-    const area = root.getBoundingClientRect();
-    if (area.width === 0 || area.height === 0) return;
-    const fine = Math.min(FINEST, window.devicePixelRatio);
-    canvas.width = Math.round(area.width * fine);
-    canvas.height = Math.round(area.height * fine);
-    gl.clear(gl.COLOR_BUFFER_BIT);
-    layPicture(area);
-    gl.uniform2f(page!, area.width, area.height);
-    gl.uniform1f(blur!, 6);
-    gl.uniform1f(tint!, scene.tint);
-    gl.uniform3fv(board!, channels(scene.board));
-    const allCleared = hidden(canvas);
-    for (const pane of root.querySelectorAll(PANES)) {
-      if (hidden(pane) && !allCleared) continue;
-      const box = pane.getBoundingClientRect();
-      if (box.width === 0 || box.height === 0) continue;
-      const [x, y] = [box.left - area.left, box.top - area.top];
-      gl.viewport(x * fine, canvas.height - (y + box.height) * fine, box.width * fine, box.height * fine);
-      gl.uniform2f(place!, x, y);
-      gl.uniform2f(size!, box.width, box.height);
-      gl.uniform1f(round!, parseFloat(getComputedStyle(pane).borderTopLeftRadius) || 0);
-      gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
-    }
-    onReady(true);
-  };
-  const soon = () => {
-    if (waiting === 0) waiting = requestAnimationFrame(draw);
+  const shape = (element: HTMLElement, pane: Pane) => {
+    const [width, height] = [element.offsetWidth, element.offsetHeight];
+    if (width === 0 || height === 0) return;
+    const round = parseFloat(getComputedStyle(element).borderTopLeftRadius) || 0;
+    const wanted = [width, height, round].join(" ");
+    if (pane.shape === wanted) return;
+    pane.shape = wanted;
+    if (bends) {
+      const lens = lensOf(`${pane.id}-${++made}`, width, height, round);
+      lenses.append(lens);
+      const old = pane.lens;
+      pane.lens = lens;
+      tune(element, pane);
+      old?.remove();
+    } else tune(element, pane);
   };
 
-  const sizes = new ResizeObserver(soon);
-  const watchPanes = () => {
-    sizes.disconnect();
-    for (const pane of [root, ...root.querySelectorAll(PANES)]) sizes.observe(pane);
+  const layPicture = (area: DOMRect) => {
+    if (!picture || !pen || area.width === 0 || area.height === 0) return false;
+    sample.width = SAMPLE_WIDTH;
+    sample.height = Math.max(1, Math.round((SAMPLE_WIDTH * area.height) / area.width));
+    const scale = Math.max(sample.width / picture.naturalWidth, sample.height / picture.naturalHeight);
+    const [w, h] = [picture.naturalWidth * scale, picture.naturalHeight * scale];
+    pen.drawImage(picture, (sample.width - w) / 2, (sample.height - h) / 2, w, h);
+    return true;
   };
-  const panes = new MutationObserver(watchPanes);
-  panes.observe(root, { childList: true });
-  watchPanes();
-  const lost = () => onReady(false);
-  canvas.addEventListener("webglcontextlost", lost);
+  const shadeAt = (box: DOMRect, area: DOMRect) => {
+    const scale = SAMPLE_WIDTH / area.width;
+    const within = (at: number, most: number) => Math.min(most - 1, Math.max(0, Math.floor(at * scale)));
+    const x = within(box.left - area.left, sample.width);
+    const y = within(box.top - area.top, sample.height);
+    const width = Math.max(1, Math.min(sample.width - x, Math.ceil(box.width * scale)));
+    const height = Math.max(1, Math.min(sample.height - y, Math.ceil(box.height * scale)));
+    return shadeFor(pen!.getImageData(x, y, width, height)).toFixed(3);
+  };
+  const shade = () => {
+    const area = root.getBoundingClientRect();
+    if (!layPicture(area)) return;
+    for (const element of panes.keys()) {
+      const box = element.getBoundingClientRect();
+      if (box.width > 0) element.style.setProperty("--shade", shadeAt(box, area));
+    }
+    const clock = root.querySelector(CLOCK)?.getBoundingClientRect();
+    if (!clock) return;
+    const middle = new DOMRect(
+      clock.left + clock.width * 0.2,
+      clock.top + clock.height * 0.3,
+      clock.width * 0.6,
+      clock.height * 0.4,
+    );
+    root.style.setProperty("--clock-shade", shadeAt(middle, area));
+    root.style.setProperty("--clock-x", `${clock.left + clock.width / 2 - area.left}px`);
+  };
+
+  const update = () => {
+    waiting = 0;
+    if (released || !scene) return;
+    for (const [element, pane] of panes) shape(element, pane);
+    shade();
+  };
+  const soon = () => {
+    if (waiting === 0) waiting = requestAnimationFrame(update);
+  };
+  const sizes = new ResizeObserver(soon);
+  const find = () => {
+    const found = new Set(root.querySelectorAll<HTMLElement>(PANES));
+    for (const [element, pane] of panes) {
+      if (found.has(element)) continue;
+      sizes.unobserve(element);
+      pane.lens?.remove();
+      panes.delete(element);
+    }
+    for (const element of found) {
+      if (panes.has(element)) continue;
+      panes.set(element, { id: `lens-${++made}`, lens: null, shape: "" });
+      sizes.observe(element);
+    }
+  };
+  const changes = new MutationObserver(find);
+  changes.observe(root, { childList: true, subtree: true });
+  sizes.observe(root);
+  find();
 
   return {
     paint: (next) => {
+      const samePicture = scene?.picture === next.picture;
       scene = next;
-      if (picture?.url === next.picture) return soon();
-      loaded(next.picture).then(
-        (image) => {
+      for (const [element, pane] of panes) if (pane.shape) tune(element, pane);
+      soon();
+      if (samePicture) return;
+      const image = new Image();
+      image.src = next.picture;
+      image.decode().then(
+        () => {
           if (scene?.picture !== next.picture) return;
-          picture = { url: next.picture, image };
+          picture = image;
           soon();
         },
-        () => onReady(false),
+        () => {},
       );
     },
     release: () => {
       released = true;
       cancelAnimationFrame(waiting);
       sizes.disconnect();
-      panes.disconnect();
-      canvas.removeEventListener("webglcontextlost", lost);
-      root.style.removeProperty("--frost");
-      freeFrost();
-      gl.getExtension("WEBGL_lose_context")?.loseContext();
+      changes.disconnect();
+      lenses.remove();
+      for (const element of panes.keys()) {
+        element.style.removeProperty("--lens");
+        element.style.removeProperty("--shade");
+      }
+      root.style.removeProperty("--clock-shade");
+      root.style.removeProperty("--clock-x");
     },
   };
 }

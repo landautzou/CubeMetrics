@@ -76,30 +76,32 @@ export function Topbar(props: {
         <span />
         <span />
       </button>
-      {arrows && <Arrow label="Previous scramble" d="M15 5l-7 7 7 7" onClick={arrows.previous} />}
-      <div
-        ref={fit}
-        className="cm-scramble"
-        data-testid="scramble"
-        style={{
-          fontSize: `${settings.scrSize / 7}em`,
-          textAlign: ALIGN[settings.scrAlign],
-          textWrap: settings.scrWrap === "b" ? "balance" : "wrap",
-        }}
-      >
-        <span style={{ fontSize: `${settings.scrASize ? autoSize(text) : 1}em` }}>
-          {slip < moves.length ? (
-            <>
-              {moves.slice(0, slip).map((move) => `${move} `)}
-              <mark className="cm-slip">{moves[slip]}</mark>
-              {moves.slice(slip + 1).map((move) => ` ${move}`)}
-            </>
-          ) : (
-            text
-          )}
-        </span>
+      <div className="cm-scramble-bar">
+        {arrows && <Arrow label="Previous scramble" d="M15 5l-7 7 7 7" onClick={arrows.previous} />}
+        <div
+          ref={fit}
+          className="cm-scramble"
+          data-testid="scramble"
+          style={{
+            fontSize: `${settings.scrSize / 7}em`,
+            textAlign: ALIGN[settings.scrAlign],
+            textWrap: settings.scrWrap === "b" ? "balance" : "wrap",
+          }}
+        >
+          <span style={{ fontSize: `${settings.scrASize ? autoSize(text) : 1}em` }}>
+            {slip < moves.length ? (
+              <>
+                {moves.slice(0, slip).map((move) => `${move} `)}
+                <mark className="cm-slip">{moves[slip]}</mark>
+                {moves.slice(slip + 1).map((move) => ` ${move}`)}
+              </>
+            ) : (
+              text
+            )}
+          </span>
+        </div>
+        {arrows && <Arrow label="Next scramble" d="M9 5l7 7-7 7" onClick={arrows.next} />}
       </div>
-      {arrows && <Arrow label="Next scramble" d="M9 5l7 7-7 7" onClick={arrows.next} />}
     </header>
   );
 }

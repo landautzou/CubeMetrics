@@ -406,7 +406,7 @@ describe("appearance", () => {
       picture: vi.fn<LookPlatform["picture"]>(async (file) => file),
       font: vi.fn<LookPlatform["font"]>(async () => () => {}),
       show: vi.fn<LookPlatform["show"]>(() => ({ url: "blob:shown", release: () => {} })),
-      glass: vi.fn<LookPlatform["glass"]>(() => null),
+      glass: vi.fn<LookPlatform["glass"]>(() => ({ paint: () => {}, release: () => {} })),
       ...overrides,
     };
     const setDark = (dark: boolean) =>
@@ -443,24 +443,33 @@ describe("appearance", () => {
     expect(screen.getByTestId("app")).not.toHaveAttribute("data-glass");
   });
 
-  it("paints Glass over the stickers or the user's picture, camera on or off, and stays readable where it can't", async () => {
+  it("puts Glass over a photo of ours or the user's picture, and takes it off again", async () => {
     const paint = vi.fn<Glass["paint"]>();
     const release = vi.fn<() => void>();
-    const glass = vi.fn<LookPlatform["glass"]>((_, onReady) => (onReady(true), { paint, release }));
-    await setup({ look: fakeLook({ glass }).look }, { [SETTINGS_KEY]: JSON.stringify({ surface: "glass" }) });
-    expect(screen.getByTestId("app")).toHaveAttribute("data-glass", "painted");
-    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ dim: 0, board: "#ffffff" }));
-    expect(paint.mock.lastCall![0].picture).toMatch(/^data:image/);
+    const { look } = fakeLook({ glass: () => ({ paint, release }) });
+    await setup({ look }, { [SETTINGS_KEY]: JSON.stringify({ surface: "glass" }) });
+    expect(screen.getByTestId("app")).toHaveAttribute("data-glass");
+    expect(paint).toHaveBeenLastCalledWith({
+      picture: expect.stringContaining("island"),
+      frost: 12,
+      bend: 65,
+    });
+    expect(picture()!.style.backgroundImage).toContain("island");
     openSettings();
-    choose("Mode", "Dark");
-    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ ground: "#0d1420" }));
+    expect(within(screen.getByRole("group", { name: "Mode" })).getByRole("button", { name: "Dark" })).toBeDisabled();
+    choose("Background", "Sunset");
+    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ picture: expect.stringContaining("sunset") }));
+    fireEvent.change(screen.getByLabelText(/^Glass bend/), { target: { value: "30" } });
+    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ bend: 30 }));
     await give("Picture file", "beach.jpg");
-    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ picture: "blob:shown", dim: 60 }));
+    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ picture: "blob:shown" }));
+    choose("Background", "None");
+    expect(release).not.toHaveBeenCalled();
     choose("Style", "Flat");
     expect(release).toHaveBeenCalledTimes(1);
-    cleanup();
-    await setup({ look: fakeLook().look }, { [SETTINGS_KEY]: JSON.stringify({ surface: "glass" }) });
-    expect(screen.getByTestId("app")).toHaveAttribute("data-glass", "plain");
+    expect(picture()).toBeNull();
+    choose("Background", "Misty lake");
+    expect(picture()!.style.backgroundImage).toContain("mist");
   });
 
   it("changes with the computer when it matches the computer", async () => {

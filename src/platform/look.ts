@@ -7,7 +7,7 @@ export interface LookPlatform {
   picture: (file: Blob) => Promise<Blob>;
   font: (file: Blob) => Promise<() => void>;
   show: (picture: Blob) => { url: string; release: () => void };
-  glass: (canvas: HTMLCanvasElement, onReady: (ready: boolean) => void) => Glass | null;
+  glass: (root: HTMLElement) => Glass;
 }
 
 const WIDEST = 2560;

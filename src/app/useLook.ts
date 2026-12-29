@@ -1,19 +1,13 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type RefObject,
-} from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import type { Glass, LookPlatform } from "../platform/browser";
 import { lookOf, type Look, type Scene } from "../settings/look";
 import type { Settings } from "../settings/settings";
 import type { SolveStore } from "../storage/solveStore";
 import type { OwnFiles, OwnKind } from "../viz/LookControls";
 import type { Notify } from "./useNotices";
+import island from "./photos/island.jpg";
+import mist from "./photos/mist.jpg";
+import sunset from "./photos/sunset.jpg";
 
 const FILES: Record<OwnKind, string> = { picture: "appearance-picture.jpg", font: "appearance-font" };
 const USE: Record<OwnKind, Partial<Settings>> = { picture: { background: "own" }, font: { textFont: "own" } };
@@ -21,6 +15,7 @@ const BUILT_IN: Record<OwnKind, Partial<Settings>> = {
   picture: { background: "none" },
   font: { textFont: "schibsted" },
 };
+const PHOTOS = { island, sunset, mist };
 const KINDS: readonly OwnKind[] = ["picture", "font"];
 
 const reason = (error: unknown) => (error instanceof Error ? error.message : String(error));
@@ -42,32 +37,28 @@ export function usePaint(settings: Settings, { dark, picture }: Scene): Look {
   return look;
 }
 
-export function useGlass(
-  platform: LookPlatform | undefined,
-  look: Look,
-  picture: { url: string; dim: number } | null,
-): { canvas: RefObject<HTMLCanvasElement | null>; painted: boolean } {
-  const canvas = useRef<HTMLCanvasElement>(null);
+export function useGlass(platform: LookPlatform | undefined, look: Look, picture: string | null) {
+  const root = useRef<HTMLDivElement>(null);
   const glass = useRef<Glass | null>(null);
-  const [painted, setPainted] = useState(false);
   const on = look.glass !== null;
   useEffect(() => {
-    if (!on || !canvas.current) return;
-    glass.current = platform?.glass(canvas.current, setPainted) ?? null;
+    if (!on || !root.current) return;
+    glass.current = platform?.glass(root.current) ?? null;
     return () => {
       glass.current?.release();
       glass.current = null;
-      setPainted(false);
     };
   }, [on, platform]);
-  const url = picture?.url;
-  const dim = picture?.dim;
   useEffect(() => {
-    if (!look.glass) return;
-    const { backdrop, ...rest } = look.glass;
-    glass.current?.paint({ ...rest, picture: url ?? backdrop, dim: dim ?? 0 });
-  }, [look, url, dim, platform]);
-  return { canvas, painted };
+    if (look.glass && picture) glass.current?.paint({ ...look.glass, picture });
+  }, [look, picture, platform]);
+  return root;
+}
+
+function pictureFor({ background, surface }: Settings, own: string | undefined): string | null {
+  if (background === "own") return own ?? null;
+  if (background !== "none") return PHOTOS[background];
+  return surface === "glass" ? PHOTOS.island : null;
 }
 
 interface InUse {
@@ -153,7 +144,7 @@ export function useOwnLook(options: {
   };
 
   return {
-    url: settings.background === "own" ? (own.picture?.url ?? null) : null,
+    url: pictureFor(settings, own.picture?.url),
     files: {
       has: { picture: own.picture !== null, font: own.font !== null },
       onPick: (kind, file) => void pick(kind, file),

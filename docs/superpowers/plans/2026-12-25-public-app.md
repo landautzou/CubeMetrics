@@ -12,7 +12,7 @@ Steps 1 to 6 are built. Step 7 is next. Before you build a step, add its task li
 | ---- | ---------------------------------------- | ------------------------------------------------------------------------------ |
 | 1    | Menu, digits, licence and Credits        | Built in PR 42                                                                 |
 | 2    | Full backup, offline use and install     | Built in PR 43                                                                 |
-| 3    | Appearance tab                           | Built in PR 44. Glass was rebuilt on 2026-12-28                                |
+| 3    | Appearance tab                           | Built in PR 44. Glass was rebuilt twice on 2026-12-28                          |
 | 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
 | 5    | Trainer                                  | Built in PR 49, changed after use in PR 52 and on 2026-12-28                   |
 | 6    | Recap                                    | Built in PR 55                                                                 |
@@ -109,9 +109,12 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 - `src/settings/look.ts` turns the settings into the CSS variables that `src/app/app.css` uses.
 - Links and averages have a contrast of at least 4.5 to 1, or 7 to 1 over a picture. The app makes an accent colour lighter or darker until it reaches that.
 - `src/app/useLook.ts` keeps the user's own picture and font in the browser's private file storage. They are not in a backup. If one is missing, the app returns to the built-in look and says so.
-- Glass is painted by `src/platform/glass.ts`, with a shader modelled on [Liquid Glass JS](https://github.com/dashersw/liquid-glass-js), which the owner chose. The library takes a picture of the page and gives every panel its own canvas. Here one canvas behind the page holds all panels, and what lies behind them is known: the user's picture, or cube stickers in the accent colour.
-- It is painted only when a panel changes its size or place, so it stays on with the camera. Measured at 2560x1440 on an Intel Arc: nothing is painted while the page stands still or the clock runs, and one paint takes about 20 ms.
-- Windows, the menu and notices lie over other things, so they show a blurred still of the background instead. Without WebGL, Glass is round and nearly solid.
+- Glass was rebuilt again after the owner chose a prototype on 2026-12-28. The first two versions were too white, over a pale pattern, with panels from edge to edge.
+- `src/platform/glass.ts` gives each panel its own SVG filter, used as a `backdrop-filter`. The filter bends whatever is really behind the panel, so menus and windows bend the page under them. The look follows [Liquid Glass JS](https://github.com/dashersw/liquid-glass-js), which the owner chose.
+- Only Chrome, Edge and Brave can use such a filter. Other browsers blur instead.
+- Glass always has a photo behind it and white text. Each panel, and the place behind the time, is darkened only as far as white text needs there.
+- Pieces over 40,000 pixels bend all colours together. Splitting the colours there as well made dragging drop from 100 to about 33 frames a second.
+- Measured on 2026-12-28 with a test camera on Intel Arc graphics: waiting used 15% of the graphics chip with Glass and 12% without. While solving there was no difference, because the panels are hidden.
 
 ### Step 4: camera picker
 

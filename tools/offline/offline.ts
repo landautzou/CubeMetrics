@@ -5,6 +5,8 @@ import type { Plugin } from "vite";
 
 export const OFFLINE_FILE = "offline.js";
 const LARGE_BYTES = 5_000_000;
+// Background photos are kept once somebody picks one, like the large files.
+const PHOTO = /\.jpg$/;
 
 export interface Site {
   version: string;
@@ -21,7 +23,7 @@ export function siteOf(folder: string): Site {
     .sort();
   const hash = createHash("sha256");
   for (const path of paths) hash.update(path).update(readFileSync(join(folder, path)));
-  const isLarge = (path: string) => statSync(join(folder, path)).size > LARGE_BYTES;
+  const isLarge = (path: string) => PHOTO.test(path) || statSync(join(folder, path)).size > LARGE_BYTES;
   return {
     version: hash.digest("hex").slice(0, 12),
     files: paths.filter((path) => !isLarge(path)),
