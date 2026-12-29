@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
-import type { AnalysisPlatform, LookPlatform, Platform, Recording } from "../platform/browser";
+import type { AnalysisPlatform, Glass, LookPlatform, Platform, Recording } from "../platform/browser";
 import type { FromSearch, ToSearch } from "../analysis/protocol";
 import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromReader, ToReader } from "../reading/protocol";
@@ -95,15 +95,7 @@ function showFields(popup: HTMLElement) {
 }
 
 const MENU_GROUPS: Record<string, string[]> = {
-  Practice: ["Train"],
-  Camera: [
-    "Camera is on Turn off",
-    "Camera is off Turn on",
-    "Set up camera",
-    "Hands-free setup",
-    "Solve analysis",
-    "Upload video",
-  ],
+  Camera: ["Camera is on Turn off", "Camera is off Turn on", "Set up camera", "Solve analysis", "Upload video"],
   "Your data": ["Import", "Export", "Full backup"],
   Help: ["Install app", "Credits"],
 };
@@ -113,6 +105,10 @@ function fromMenu(item: string) {
   const button = group && screen.getByRole("button", { name: group });
   if (button && button.getAttribute("aria-expanded") === "false") fireEvent.click(button);
   fireEvent.click(screen.getByRole("button", { name: item }));
+}
+function openHandsSetup() {
+  fromMenu("Set up camera");
+  fireEvent.click(screen.getByRole("tab", { name: "Hands-free" }));
 }
 function openSettings() {
   fromMenu("Settings");
@@ -410,6 +406,7 @@ describe("appearance", () => {
       picture: vi.fn<LookPlatform["picture"]>(async (file) => file),
       font: vi.fn<LookPlatform["font"]>(async () => () => {}),
       show: vi.fn<LookPlatform["show"]>(() => ({ url: "blob:shown", release: () => {} })),
+      glass: vi.fn<LookPlatform["glass"]>(() => null),
       ...overrides,
     };
     const setDark = (dark: boolean) =>
@@ -444,6 +441,26 @@ describe("appearance", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(painted("--link")).toBe("#1e5bc6");
     expect(screen.getByTestId("app")).not.toHaveAttribute("data-glass");
+  });
+
+  it("paints Glass over the stickers or the user's picture, camera on or off, and stays readable where it can't", async () => {
+    const paint = vi.fn<Glass["paint"]>();
+    const release = vi.fn<() => void>();
+    const glass = vi.fn<LookPlatform["glass"]>((_, onReady) => (onReady(true), { paint, release }));
+    await setup({ look: fakeLook({ glass }).look }, { [SETTINGS_KEY]: JSON.stringify({ surface: "glass" }) });
+    expect(screen.getByTestId("app")).toHaveAttribute("data-glass", "painted");
+    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ dim: 0, board: "#ffffff" }));
+    expect(paint.mock.lastCall![0].picture).toMatch(/^data:image/);
+    openSettings();
+    choose("Mode", "Dark");
+    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ ground: "#0d1420" }));
+    await give("Picture file", "beach.jpg");
+    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ picture: "blob:shown", dim: 60 }));
+    choose("Style", "Flat");
+    expect(release).toHaveBeenCalledTimes(1);
+    cleanup();
+    await setup({ look: fakeLook().look }, { [SETTINGS_KEY]: JSON.stringify({ surface: "glass" }) });
+    expect(screen.getByTestId("app")).toHaveAttribute("data-glass", "plain");
   });
 
   it("changes with the computer when it matches the computer", async () => {
@@ -577,7 +594,7 @@ describe("menu", () => {
 
   it("offers the hands-free setup while the hands-free timer is off, and turns the timer on from there", async () => {
     const { store } = await setup();
-    fromMenu("Hands-free setup");
+    openHandsSetup();
     const dialog = screen.getByRole("dialog", { name: "Hands-free setup" });
     expect(dialog).toHaveTextContent("The hands-free timer is off.");
     fireEvent.click(within(dialog).getByRole("button", { name: "Turn on" }));
@@ -1152,16 +1169,15 @@ describe("the trainer", () => {
   it("takes the place of the solves, and the Timer tab gives them back untouched", async () => {
     const { solve, deps } = await setup({}, { [SOLVES_KEY]: savedSolves(12_000) });
     await screen.findByText("R U R' U'");
-    fromMenu("Train");
+    fromMenu("Practice");
     expect(screen.queryByRole("complementary", { name: "Statistics" })).not.toBeInTheDocument();
     expect(screen.queryByTestId("cube-net")).not.toBeInTheDocument();
-    expect(screen.getByTestId("scramble")).toHaveTextContent("Pick a case to train");
-    expect(screen.queryByRole("button", { name: "Next scramble" })).not.toBeInTheDocument();
     pickOnly("PLL", /^PLL T /);
     await scrambled();
     solve(1_000, 2_500);
     expect(screen.getByTestId("time")).toHaveTextContent("2.50");
     expect(screen.getByText("This training: 2.50 mean")).toBeInTheDocument();
+    await scrambled();
     tab("Timer");
     expect(screen.getByTestId("scramble")).toHaveTextContent(/^R U R' U'$/);
     expect(screen.getByTestId("time")).toHaveTextContent("12.00");
@@ -1171,7 +1187,7 @@ describe("the trainer", () => {
 
   it("shows the case and its moves after the try, or before it while Show moves is on, which it remembers", async () => {
     const { solve, store } = await setup();
-    fromMenu("Train");
+    fromMenu("Practice");
     pickOnly("PLL", /^PLL T /);
     await scrambled();
     expect(thisCase()).not.toHaveTextContent("PLL T");
@@ -1191,50 +1207,115 @@ describe("the trainer", () => {
     expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({ showMoves: true });
   });
 
-  it("offers the slowest cases first and picks them, until the user picks cases of their own", async () => {
+  it("offers the slowest cases first, and all of them come up while none is picked", async () => {
     const solveStore = await storeWith(analysed(1, "PLL T", "R U", 1_200), analysed(2, "PLL E", "R U", 2_400));
     const { store } = await setup({ solveStore });
-    fromMenu("Train");
+    fromMenu("Practice");
     await waitFor(() => expect(rows()).toEqual(["PLL E", "PLL T"]));
     expect(list()).toHaveTextContent("PLL E look 0.5, turn 2.4 2.90");
-    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 2$/);
-    expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({ picked: [] });
-    tab("PLL");
-    press("Select all");
-    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 21$/);
-    press("Clear");
-    pickOnly("OLL", /^OLL 21 /);
-    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 1$/);
-    expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({ picked: ["OLL 21"] });
+    expect(within(list()).getByRole("status")).toHaveTextContent("None picked: all 2 come up");
+    await scrambled();
+    expect(JSON.parse(store.get("cubemetrics.training")!)).toMatchObject({ list: "slowest", picked: [] });
   });
 
-  it("drops the cases it picked itself when the user picks one in another list", async () => {
-    await setup({ solveStore: await storeWith(analysed(1, "PLL T", "R U", 1_200)) });
-    fromMenu("Train");
-    await waitFor(() => expect(rows()).toEqual(["PLL T"]));
-    pickOnly("OLL", /^OLL 21 /);
-    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 1$/);
-    press(/^OLL 22 /);
+  it("asks for a case when there are no solves to find the slowest in", async () => {
+    await setup();
+    fromMenu("Practice");
+    await scrambled();
+    tab("Slowest");
+    expect(scramble()).toBe("Pick a case to train");
+    expect(screen.queryByRole("button", { name: "Next scramble" })).not.toBeInTheDocument();
+  });
+
+  it("changes the scramble to the list that is opened, and keeps what was picked in each", async () => {
+    const { solve } = await setup();
+    fromMenu("Practice");
+    pickOnly("F2L", /^F2L 4 /);
+    fireEvent.click(within(thisCase()).getByRole("switch", { name: "Show moves" }));
+    await scrambled();
+    const next = () => within(screen.getByRole("region", { name: "Next try" })).getByRole("heading", { level: 2 });
+    expect(next()).toHaveTextContent(/^F2L 4$/);
+    solve(1_000, 2_000);
+    await scrambled();
+    tab("OLL");
+    await waitFor(() => expect(next()).toHaveTextContent(/^OLL \d+$/));
+    press(/^OLL 21 /);
+    await waitFor(() => expect(next()).toHaveTextContent(/^OLL 21$/));
     tab("PLL");
-    press(/^PLL T /);
-    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 1, 2 elsewhere$/);
+    await waitFor(() => expect(next()).toHaveTextContent(/^PLL \w+$/));
+    tab("F2L");
+    await waitFor(() => expect(next()).toHaveTextContent(/^F2L 4$/));
+    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 1$/);
   });
 
   it("moves a picked case to the top, and has one button that selects all or clears", async () => {
     await setup();
-    fromMenu("Train");
+    fromMenu("Practice");
     pickOnly("PLL", /^PLL T /);
     expect(rows().slice(0, 2)).toEqual(["PLL T", "PLL Aa"]);
     press("Select all");
     expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 21$/);
     press("Clear");
-    expect(within(list()).getByRole("status")).toHaveTextContent(/^Picked 0$/);
+    expect(within(list()).getByRole("status")).toHaveTextContent("None picked: all 21 come up");
     expect(rows().slice(0, 2)).toEqual(["PLL Aa", "PLL Ab"]);
+  });
+
+  it("marks all that is shown at once, and Ctrl+Z or Undo takes back one change at a time", async () => {
+    const { store } = await setup();
+    const marks = () => JSON.parse(store.get("cubemetrics.training")!).marks as Record<string, string>;
+    const undoKey = () => act(() => void fireEvent.keyDown(window, { code: "KeyZ", key: "z", ctrlKey: true }));
+    fromMenu("Practice");
+    tab("PLL");
+    const all = () => within(list()).getByRole("group", { name: "Mark all shown" });
+    expect(within(all()).getByRole("button", { name: "Undo" })).toBeDisabled();
+    press("Learning: PLL T");
+    press("Known", all());
+    expect(Object.values(marks())).toEqual(Array(21).fill("known"));
+    press("Known 21", within(list()).getByRole("group", { name: "Show" }));
+    press("No mark", all());
+    expect(marks()).toEqual({});
+    undoKey();
+    expect(Object.keys(marks())).toHaveLength(21);
+    press("Undo", all());
+    expect(marks()).toEqual({ "PLL T": "learning" });
+    undoKey();
+    undoKey();
+    expect(marks()).toEqual({});
+  });
+
+  it("keeps every practice time per case, shows best and mean, and undoes a delete", async () => {
+    const { solve, store } = await setup();
+    fromMenu("Practice");
+    pickOnly("PLL", /^PLL T /);
+    for (const [at, ms] of [
+      [1_000, 2_000],
+      [10_000, 1_500],
+      [20_000, 100],
+    ] as const) {
+      await scrambled();
+      solve(at, ms);
+    }
+    tab("My times");
+    const times = screen.getByRole("dialog", { name: "Practice times" });
+    const row = () => within(times).getByRole("row", { name: /^PLL T/ });
+    expect(row()).toHaveTextContent("PLL T30.101.20–");
+    press("Delete 0.10", times);
+    expect(row()).toHaveTextContent("PLL T21.501.75–");
+    act(() => void fireEvent.keyDown(window, { code: "KeyZ", key: "z", ctrlKey: true }));
+    expect(row()).toHaveTextContent("PLL T30.10");
+    press("OLL", times);
+    expect(times).toHaveTextContent("No times here yet");
+    cleanup();
+    await setup({}, Object.fromEntries(store));
+    fromMenu("Practice");
+    await scrambled();
+    tab("My times");
+    expect(screen.getByRole("list", { name: "Times for PLL T" })).toHaveTextContent("1.50");
   });
 
   it("marks a case on its row, filters by the mark, and selects all of what is shown", async () => {
     const { store } = await setup();
-    fromMenu("Train");
+    fromMenu("Practice");
     tab("PLL");
     press("Learning: PLL Na");
     press("Learning: PLL Nb");
@@ -1254,7 +1335,7 @@ describe("the trainer", () => {
 
   it("opens the list full screen, sorted by mark, and closes it with Escape", async () => {
     await setup();
-    fromMenu("Train");
+    fromMenu("Practice");
     tab("PLL");
     press("Known: PLL T");
     press("Show the list full screen");
@@ -1275,7 +1356,7 @@ describe("the trainer", () => {
     const long = `${T} ${T} ${T}`;
     const solveStore = await storeWith(analysed(1, "PLL T", long, 9_000), analysed(2, "PLL T", long, 9_000));
     await setup({ solveStore });
-    fromMenu("Train");
+    fromMenu("Practice");
     await waitFor(() => expect(rows()).toEqual(["PLL T"]));
     await scrambled();
     fireEvent.click(within(thisCase()).getByRole("switch", { name: "Show moves" }));
@@ -1286,7 +1367,7 @@ describe("the trainer", () => {
   it("trains the cross with a scramble that has a short one, shown after the try", async () => {
     const scrambles = ["U", "R2 F D' L2 B' R F2 U L' D2 R B D F' L", "F2 R", "D R2"];
     const { solve } = await setup({ nextScramble: async () => scrambles.shift() ?? "F2 R" });
-    fromMenu("Train");
+    fromMenu("Practice");
     tab("Cross");
     press("5", within(list()).getByRole("group", { name: "Longest cross" }));
     await scrambled();
@@ -1299,7 +1380,7 @@ describe("the trainer", () => {
   it("gives the same case again when asked, and goes back to an earlier scramble", async () => {
     let made = 0;
     const { solve } = await setup({ scrambleTo: async () => `R U F${["", "2", "'"][made++ % 3]!}` });
-    fromMenu("Train");
+    fromMenu("Practice");
     pickOnly("OLL", /^OLL 21 /);
     press(/^OLL 22 /);
     fireEvent.click(within(thisCase()).getByRole("switch", { name: "Show moves" }));
@@ -1951,9 +2032,9 @@ describe("camera panel", () => {
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
     act(() => heard.reader({ type: "ready", adapter: "test" }));
-    fromMenu("Train");
+    fromMenu("Practice");
     await waitFor(() => expect(screen.getByTestId("scramble")).toHaveTextContent("R U F'"));
-    expect(followed.at(-1)).toEqual({ type: "start", scramble: "L D F'" });
+    await waitFor(() => expect(followed.at(-1)).toEqual({ type: "start", scramble: "L D F'" }));
     act(() =>
       heard.follow({
         type: "scramble",
@@ -2012,7 +2093,7 @@ describe("camera panel", () => {
     for (let i = 0; i < 60; i++) frame({ captureTime: (i * 1000) / 60 }, 0);
     await waitFor(() => expect(posted).toContain("reader start"));
     act(() => heard.reader({ type: "ready", adapter: "test" }));
-    fromMenu("Train");
+    fromMenu("Practice");
     const readTry = async (at: number, text: string, done: boolean) => {
       await waitFor(() => expect(screen.getByTestId("scramble")).toHaveTextContent("R U F'"));
       act(() => heard.reader({ type: "ready", adapter: "test" }));
@@ -2899,7 +2980,7 @@ describe("camera panel", () => {
 
     it("learns the wrists from three rests and keeps them, or says what went wrong", async () => {
       const { during, store } = await atTheDesk(HANDS_FREE);
-      fromMenu("Hands-free setup");
+      openHandsSetup();
       const dialog = screen.getByRole("dialog", { name: "Hands-free setup" });
       const learn = within(dialog).getByRole("button", { name: "Learn" });
       fireEvent.click(learn);
@@ -2937,7 +3018,7 @@ describe("camera panel", () => {
 
     it("shows what it sees each time the setup window is opened, until a box is moved", async () => {
       const { during } = await atTheDesk({ ...HANDS_FREE, ...TAUGHT });
-      fromMenu("Hands-free setup");
+      openHandsSetup();
       await during(500, "rest", "still");
       const now = () => screen.queryByRole("list", { name: "What it sees now" });
       expect(now()).toHaveTextContent("Left wrist: resting");
@@ -2947,7 +3028,7 @@ describe("camera panel", () => {
 
     it("lets the wrist boxes be moved with the arrow keys", async () => {
       await atTheDesk(HANDS_FREE);
-      fromMenu("Hands-free setup");
+      openHandsSetup();
       const box = screen.getByRole("button", { name: "left wrist box" });
       const before = parseFloat(box.style.left);
       fireEvent.keyDown(box, { key: "ArrowRight" });
@@ -3055,7 +3136,6 @@ describe("camera panel", () => {
       "Camera",
       "Camera is on Turn off",
       "Set up camera",
-      "Hands-free setup",
       "Solve analysis",
       "Upload video",
       "Your data",
@@ -3073,7 +3153,6 @@ describe("camera panel", () => {
       "Camera",
       "Camera is off Turn on",
       "Set up camera",
-      "Hands-free setup",
       "Solve analysis",
       "Upload video",
       "Your data",
@@ -3125,15 +3204,6 @@ describe("camera panel", () => {
     for (let i = 12; i < 30; i++) frame({ captureTime: 5_000 + (i * 1000) / 60 }, 99_999);
     expect(status()).toHaveTextContent("60 fps · 1280×720");
     expect(panel()).toHaveTextContent("Webcam");
-  });
-
-  it("stops the blur of Glass while the camera is on", async () => {
-    const { stream } = fakeStream();
-    await setup(camera(stream), { [SETTINGS_KEY]: JSON.stringify({ surface: "glass" }) });
-    expect(document.documentElement.style.getPropertyValue("--blur")).toContain("blur");
-    await within(panel()).findByText(/Measuring frame rate/);
-    for (let i = 0; i < 30; i++) frame({ captureTime: 5_000 + (i * 1000) / 60 }, 99_999);
-    expect(document.documentElement.style.getPropertyValue("--blur")).toBe("none");
   });
 
   it("times the webcam by the callback's clock when the browser gives no capture time", async () => {

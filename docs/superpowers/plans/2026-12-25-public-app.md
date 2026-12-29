@@ -12,9 +12,9 @@ Steps 1 to 6 are built. Step 7 is next. Before you build a step, add its task li
 | ---- | ---------------------------------------- | ------------------------------------------------------------------------------ |
 | 1    | Menu, digits, licence and Credits        | Built in PR 42                                                                 |
 | 2    | Full backup, offline use and install     | Built in PR 43                                                                 |
-| 3    | Appearance tab                           | Built in PR 44                                                                 |
+| 3    | Appearance tab                           | Built in PR 44. Glass was rebuilt on 2026-12-28                                |
 | 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
-| 5    | Trainer                                  | Built in PR 49, changed after use in PR 52                                     |
+| 5    | Trainer                                  | Built in PR 49, changed after use in PR 52 and on 2026-12-28                   |
 | 6    | Recap                                    | Built in PR 55                                                                 |
 | 7    | Phone camera by QR code                  | Needs a video quality test, a clickable draft and the owner's Supabase project |
 | 8    | Accounts and sync                        | Needs the owner's Supabase project                                             |
@@ -22,6 +22,7 @@ Steps 1 to 6 are built. Step 7 is next. Before you build a step, add its task li
 | 10   | Friends test it, then solves can be sent | Needs step 8                                                                   |
 | 11   | Timer for phones and tablets             | Needs the computer version to be finished                                      |
 | -    | Colour-blind support                     | Later, no date                                                                 |
+| -    | Slow cameras, around 20 fps              | Later, no date. The owner put it off on 2026-12-28                             |
 
 The owner dropped WCA linking and Bluetooth cubes. Other languages are not planned for now.
 
@@ -39,14 +40,17 @@ The owner dropped WCA linking and Bluetooth cubes. Other languages are not plann
 
 The tests do not cover these. The owner tries them at the desk.
 
-- [ ] Use Glass with the real camera on, and check that solves are still read.
+- [x] Pick your own colours and fonts in Settings → Appearance.
+- [ ] Use the new Glass with the real camera on, and check that solves are still read.
 - [ ] Analyse a solve with the internet off, after two visits with the camera on.
 - [ ] Install the app from ☰ → Help → Install app.
 - [x] Pick another camera in ☰ → Camera → Set up camera, then pull its cable out.
 - [ ] Use an Android phone as the camera, both ways. The owner has no Android phone, so this needs a tester.
 - [ ] Train a PLL, an OLL, a last pair and a cross with the camera on, scrambled with yellow on top and green in front. After each try the page shows the turns the camera saw.
 - [ ] Train with the hands-free timer.
-- [ ] Open the recap after a day of solves with the camera on, and check its losses against the solves it links to.
+- [x] Open the recap after a day of solves with the camera on, and check its losses against the solves it links to.
+- [x] Scramble with the camera on, and see whether the scramble check is right.
+- [ ] Practice one list, then open another, and mark and undo cases there.
 
 ## Next steps
 
@@ -86,10 +90,11 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 
 ### Step 1: menu, digits, licence and Credits
 
-- `src/viz/Menu.tsx` draws the groups Camera, Your data and Help. One group is open at a time, and Settings sits below them.
+- `src/viz/Menu.tsx` draws Practice, the groups Camera, Your data and Help, and Settings. One group is open at a time.
 - The digits are DSEG7 Classic Bold, narrowed by `tools/digits-font/make_digits.py` to the size of the old ones. The licence of the old digits is unknown.
 - CubeMetrics is under GPL-3.0. `src/viz/Credits.tsx` lists the borrowed work.
-- Hands-free setup is always in the menu. If the hands-free timer is off, its window has a "Turn on" button.
+- ☰ → Camera → Set up camera has two tabs, Camera and Hands-free. If the hands-free timer is off, its tab has a "Turn on" button.
+- A notice goes away after three minutes. One that says something was not saved stays until it is closed.
 
 ### Step 2: full backup, offline use and install
 
@@ -104,7 +109,9 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 - `src/settings/look.ts` turns the settings into the CSS variables that `src/app/app.css` uses.
 - Links and averages have a contrast of at least 4.5 to 1, or 7 to 1 over a picture. The app makes an accent colour lighter or darker until it reaches that.
 - `src/app/useLook.ts` keeps the user's own picture and font in the browser's private file storage. They are not in a backup. If one is missing, the app returns to the built-in look and says so.
-- Glass has no blur while the camera is on.
+- Glass is painted by `src/platform/glass.ts`, with a shader modelled on [Liquid Glass JS](https://github.com/dashersw/liquid-glass-js), which the owner chose. The library takes a picture of the page and gives every panel its own canvas. Here one canvas behind the page holds all panels, and what lies behind them is known: the user's picture, or cube stickers in the accent colour.
+- It is painted only when a panel changes its size or place, so it stays on with the camera. Measured at 2560x1440 on an Intel Arc: nothing is painted while the page stands still or the clock runs, and one paint takes about 20 ms.
+- Windows, the menu and notices lie over other things, so they show a blurred still of the background instead. Without WebGL, Glass is round and nearly solid.
 
 ### Step 4: camera picker
 
@@ -120,7 +127,7 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 - `src/training/` holds the cases, the scramble for each case, the times in solves and the marks. `tools/algorithms/trainer-list.mjs` writes its `algorithms.ts` from the J Perm list: names and moves only.
 - `src/app/useTraining.ts` deals out the cases and keeps the tries. `src/viz/CaseList.tsx` draws the tabs, the list and the full-screen list, and `src/viz/Trainer.tsx` the panel. `src/training/ways.ts` compares the moves the user makes with the listed ones.
 - `src/tracking/drill.ts` says which step ends a try. The session, the reader and the search are those of the solves.
-- The list, the picked cases and the marks are in local storage, `cubemetrics.training`. The marks are also in the full backup.
+- The list, the picked cases and the marks are in local storage, `cubemetrics.training`. The marks and the practice times are also in the full backup.
 - The recap opens a drill by passing its list and cases to `start` in `useTraining`.
 
 ### Step 6: recap

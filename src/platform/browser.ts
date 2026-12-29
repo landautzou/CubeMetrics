@@ -2,12 +2,13 @@ import type { SolveStore, Store } from "../storage/solveStore";
 import { browserAnalysis, type AnalysisPlatform } from "./analysis";
 import { browserSolveStore } from "./browserSolveStore";
 import { browserInstall, type InstallOffer } from "./install";
+import type { Glass } from "./glass";
 import { browserLook, type LookPlatform } from "./look";
 import { choicesFrom, type CameraChoice } from "../video/cameras";
 import { pieceName } from "../cube/moves";
 import type { ReplayView, Shades } from "../cube/view";
 
-export type { Store, AnalysisPlatform, LookPlatform };
+export type { Store, AnalysisPlatform, Glass, LookPlatform };
 
 export interface Recording {
   stop: () => Promise<Blob>;

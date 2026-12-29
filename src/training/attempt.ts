@@ -42,7 +42,7 @@ export function compared({ ms, seen }: Attempt, inSolves: CaseTime | undefined):
   return { what, ms: mine, solves: inSolves.turn, difference: mine - inSolves.turn };
 }
 
-export const counts = ({ seen }: Attempt) => seen.kind !== "unread" || seen.reason !== NOT_REACHED;
+export const counts = ({ seen }: Pick<Attempt, "seen">) => seen.kind !== "unread" || seen.reason !== NOT_REACHED;
 
 export function meanMs(attempts: readonly Attempt[]): number | null {
   const counted = attempts.filter(counts);

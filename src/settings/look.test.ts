@@ -1,13 +1,13 @@
 import { ACCENTS, contrast, lookOf, readable, type Scene } from "./look";
 import { DEFAULTS, OPTION_TABS, settingsFrom } from "./settings";
 
-const PLAIN: Scene = { dark: false, picture: false, live: false };
+const PLAIN: Scene = { dark: false, picture: false };
 const look = (patch: Partial<typeof DEFAULTS> = {}, scene: Partial<Scene> = {}) =>
   lookOf({ ...DEFAULTS, ...patch }, { ...PLAIN, ...scene });
 
 describe("the look settings", () => {
   it("start as the site has always looked", () => {
-    expect(look()).toMatchObject({ mode: "light", glass: false });
+    expect(look()).toMatchObject({ mode: "light", glass: null });
     expect(look().vars).toMatchObject({
       "--font": "#0c1b33",
       "--bg": "#f4f7fb",
@@ -17,7 +17,6 @@ describe("the look settings", () => {
       "--link": "#1e5bc6",
       "--line": "#c9d4e3",
       "--round": "0px",
-      "--blur": "none",
     });
     expect(look().vars["--text"]).toContain("Schibsted Grotesk");
     expect(look().vars["--digits"]).toMatch(/^digits,/);
@@ -90,15 +89,13 @@ describe("lookOf", () => {
     expect(readable("#1e5bc6", ["#ffffff"], 4.5)).toBe("#1e5bc6");
   });
 
-  it("makes Glass round and see-through, but solid and without blur while the camera is read", () => {
-    const glass = look({ surface: "glass" });
-    expect(glass.glass).toBe(true);
-    expect(glass.vars).toMatchObject({ "--panel": "rgb(255 255 255 / 0.6)", "--dialog": "rgb(255 255 255 / 0.82)" });
-    expect(glass.vars["--blur"]).toContain("blur(");
-    expect(glass.vars["--round"]).not.toBe("0px");
-    const live = look({ surface: "glass" }, { live: true });
-    expect(live.vars).toMatchObject({ "--blur": "none", "--panel": "rgb(255 255 255 / 0.9)" });
-    expect(live.vars["--round"]).toBe(glass.vars["--round"]);
+  it("makes Glass round, nearly solid where it can't be painted, with stickers in the accent colour to see through it", () => {
+    const { glass, vars } = look({ surface: "glass", accent: "#b3246f" });
+    expect(vars).toMatchObject({ "--panel": "rgb(255 255 255 / 0.9)", "--dialog": "rgb(255 255 255 / 0.95)" });
+    expect(vars["--round"]).not.toBe("0px");
+    expect(glass).toMatchObject({ ground: "#f4f7fb", board: "#ffffff" });
+    expect(glass!.backdrop).toMatch(/^data:image\/svg\+xml,/);
+    expect(glass!.backdrop).not.toBe(look({ surface: "glass" }).glass!.backdrop);
   });
 
   it("uses the text font for the digits when asked, and the own font only through its own name", () => {

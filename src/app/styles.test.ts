@@ -7,7 +7,7 @@ const SET_ON_ELEMENTS = ["--timer-size", "--done", "--at"];
 
 describe("app.css and the components", () => {
   it("use only variables that app.css, the look or an element sets", () => {
-    const { vars } = lookOf(DEFAULTS, { dark: false, picture: false, live: false });
+    const { vars } = lookOf(DEFAULTS, { dark: false, picture: false });
     const names = (text: string, pattern: RegExp) => new Set([...text.matchAll(pattern)].map((match) => match[1]!));
     const used = names([css, ...Object.values(components)].join("\n"), /var\((--[\w-]+)\)/g);
     const here = names(css, /^\s*(--[\w-]+):/gm);

@@ -90,7 +90,6 @@ body {
 }
 .cm-board {
   background: var(--panel);
-  backdrop-filter: var(--blur);
 }
 .cm-menu,
 .cm-notice {
@@ -102,7 +101,14 @@ body {
   z-index: -1;
   background: center / cover no-repeat;
 }
-.cm-picture::after {
+.cm-glass {
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  width: 100%;
+  height: 100%;
+}
+.cm-picture[data-own]::after {
   content: "";
   position: absolute;
   inset: 0;
@@ -114,14 +120,36 @@ body {
 }
 /* What the timer clears away while you hold and solve. It fades out, and is back at once. */
 .cm-cleared
-  :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices, .cm-rail, .cm-train-list, .cm-train-panel) {
+  :is(
+    .cm-glass,
+    .cm-top,
+    .cm-stats,
+    .cm-avg,
+    .cm-splits,
+    .cm-net,
+    .cm-notices,
+    .cm-rail,
+    .cm-train-list,
+    .cm-train-panel
+  ) {
   transition:
     opacity 140ms ease-out,
     visibility 140ms;
 }
 @media (prefers-reduced-motion: reduce) {
   .cm-cleared
-    :is(.cm-top, .cm-stats, .cm-avg, .cm-splits, .cm-net, .cm-notices, .cm-rail, .cm-train-list, .cm-train-panel) {
+    :is(
+      .cm-glass,
+      .cm-top,
+      .cm-stats,
+      .cm-avg,
+      .cm-splits,
+      .cm-net,
+      .cm-notices,
+      .cm-rail,
+      .cm-train-list,
+      .cm-train-panel
+    ) {
     transition: none;
   }
   .cm-ready-bar {
@@ -1466,6 +1494,113 @@ body {
   text-align: center;
 }
 
+.cm-mark-all {
+  display: flex;
+  align-items: center;
+  gap: 0.65rem;
+  min-height: 2.6rem;
+  font-size: 0.85rem;
+  white-space: nowrap;
+}
+.cm-mark-all button:last-child {
+  margin-left: auto;
+}
+.cm-train-list > .cm-mark-all {
+  border-bottom: 1px solid var(--line);
+}
+.cm-train-list > header .cm-mark-all {
+  flex: 1;
+  margin-left: 1rem;
+  gap: 0.9rem;
+  font-size: 1rem;
+}
+.cm-train-list > header .cm-mark-all button:last-child {
+  margin-left: 0.6rem;
+}
+
+/* the practice times */
+.cm-dialog-tries {
+  inset: 0;
+  width: min(92vw, 40rem);
+  height: min(86vh, 44rem);
+  margin: auto;
+}
+.cm-dialog-tries button {
+  font: inherit;
+}
+.cm-dialog-tries .cm-train-words {
+  justify-content: center;
+  gap: 1.6rem;
+}
+.cm-tries {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  scrollbar-width: thin;
+}
+.cm-tries table {
+  width: 100%;
+  border-collapse: collapse;
+  text-align: right;
+}
+.cm-tries thead th {
+  padding: 0.6rem 0.8rem;
+  font-size: 0.9rem;
+  font-weight: 400;
+  color: var(--muted);
+}
+.cm-tries :is(td, tbody th) {
+  padding: 0.25rem 0.8rem;
+  border-top: 1px solid var(--line);
+}
+.cm-tries th:first-child {
+  text-align: left;
+}
+.cm-tries tbody th button {
+  display: flex;
+  align-items: center;
+  gap: 0.6rem;
+  min-height: 3.2rem;
+  padding: 0;
+  font-weight: 700;
+  color: var(--link);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.cm-tries .cm-tries-own td {
+  padding: 0 0.8rem 0.8rem;
+  border: 0;
+}
+.cm-tries ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(10.5rem, 1fr));
+  gap: 0.2rem 1rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  text-align: left;
+}
+.cm-tries li {
+  display: flex;
+  align-items: baseline;
+  gap: 0.5rem;
+}
+.cm-tries small {
+  color: var(--muted);
+}
+.cm-tries li button {
+  margin-left: auto;
+  padding: 0.2rem 0.5rem;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  cursor: pointer;
+}
+.cm-tries li button:hover {
+  color: var(--t1);
+}
+
 /* ---------- dialogs ---------- */
 /* cstimer's #gray dims the page behind a dialog. */
 .cm-gray {
@@ -1482,13 +1617,33 @@ body {
   padding: 0.55rem;
   text-align: center;
   background: var(--dialog);
-  backdrop-filter: var(--blur);
   border: 1px solid var(--line);
   border-radius: var(--round);
 }
 .cm-title {
   font-weight: 700;
   font-size: 1.5em;
+}
+.cm-setup-tabs {
+  display: flex;
+  justify-content: center;
+  gap: 1.6rem;
+  border-bottom: 1px solid var(--line);
+}
+.cm-setup-tabs button {
+  margin-bottom: -1px;
+  padding: 0.1rem 0.2rem 0.35rem;
+  font: inherit;
+  font-size: 0.85em;
+  color: var(--muted);
+  background: none;
+  border: 0;
+  border-bottom: 0.15rem solid transparent;
+  cursor: pointer;
+}
+.cm-setup-tabs button[aria-selected="true"] {
+  color: var(--font);
+  border-color: var(--link);
 }
 .cm-buttons {
   display: flex;
@@ -2418,37 +2573,41 @@ body {
   cursor: pointer;
 }
 
-/* ---------- Glass: the panels stand apart from the edges and from each other ---------- */
+/* ---------- Glass: the panels stand apart. platform/glass.ts paints them on one canvas behind the page ("painted");
+   where it can't, they are nearly solid. Windows and the menu lie over other things, so they show a blurred still. ---------- */
 .cm[data-glass] {
   --edge: 0.6rem;
+  --frost: none;
+  gap: var(--edge);
+  padding: var(--edge);
 }
-.cm[data-glass]:not([data-training]) {
-  grid-template-columns: calc(13.5rem + var(--edge)) minmax(0, 1fr) auto;
-}
-.cm[data-glass] :is(.cm-top, .cm-stats, .cm-net) {
+.cm[data-glass] > .cm-board,
+.cm[data-glass] .cm-notice {
   border: 1px solid color-mix(in srgb, var(--font) 14%, transparent);
   border-radius: var(--round);
+  box-shadow: 0 0.4rem 1.6rem rgb(0 0 0 / 0.1);
 }
-.cm[data-glass] .cm-top {
-  margin: var(--edge) var(--edge) 0;
+.cm[data-glass="painted"] > .cm-board {
+  border-color: transparent;
 }
-.cm[data-glass] .cm-recap {
-  margin: var(--edge);
-  border-radius: var(--round);
+.cm[data-glass="painted"] > .cm-board:not(.cm-menu) {
+  background: none;
 }
-.cm[data-glass] .cm-stats {
-  margin: var(--edge) 0 var(--edge) var(--edge);
+.cm[data-glass="painted"] :is(.cm-menu, .cm-notice, .cm-dialog) {
+  background:
+    linear-gradient(var(--frosted), var(--frosted)),
+    var(--frost) center / cover fixed;
+  box-shadow:
+    inset 0 1px 0 rgb(255 255 255 / 0.55),
+    inset 0 0 0.9rem rgb(255 255 255 / 0.18),
+    0 0.8rem 2.4rem rgb(0 0 0 / 0.18);
+}
+.cm[data-glass] :is(.cm-stats, .cm-rail, .cm-train-list) {
   overflow: hidden;
-}
-.cm[data-glass] .cm-net {
-  margin: 0 var(--edge) var(--edge) 0;
 }
 .cm[data-glass] .cm-menu {
   left: var(--edge);
   top: 5.9rem;
-}
-.cm[data-glass] :is(.cm-menu, .cm-notice) {
-  border-radius: var(--round);
 }
 .cm[data-glass] .cm-menu button {
   border-radius: calc(var(--round) / 2);

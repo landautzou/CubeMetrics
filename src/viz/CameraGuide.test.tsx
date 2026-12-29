@@ -16,6 +16,7 @@ function guide(props: Partial<Props> = {}) {
     onCamera: vi.fn<() => void>(),
     onChoose: vi.fn<Props["onChoose"]>(),
     onCheck: vi.fn<() => void>(),
+    onHands: vi.fn<() => void>(),
     onClose: vi.fn<() => void>(),
   };
   render(

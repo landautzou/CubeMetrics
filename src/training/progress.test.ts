@@ -1,5 +1,6 @@
 import type { AnalysisRecord, StepRecord } from "../storage/solveStore";
-import { caseTimes, createTurns, slowestCases, trainingFrom, withMark } from "./progress";
+import { caseFor } from "./cases";
+import { caseTimes, createTurns, marksBack, slowestCases, toTrain, trainingFrom, withMark } from "./progress";
 
 const step = (
   name: StepRecord["name"],
@@ -76,6 +77,7 @@ describe("what is kept", () => {
       marks: {},
       showMoves: false,
       ways: {},
+      tries: [],
     });
     const saved = {
       list: "OLL",
@@ -88,6 +90,10 @@ describe("what is kept", () => {
         "PLL E": "R",
         "PLL Q": [{ moves: "R", after: 1 }],
       },
+      tries: [
+        { key: "PLL T", ms: 1_500, at: 9 },
+        { key: "PLL Q", ms: 1, at: 1 },
+      ],
     };
     expect(trainingFrom(saved)).toEqual({
       list: "OLL",
@@ -96,15 +102,32 @@ describe("what is kept", () => {
       marks: { "PLL Na": "learning" },
       showMoves: true,
       ways: { "PLL T": [{ moves: "R U2 y R'", after: 3 }] },
+      tries: [{ key: "PLL T", ms: 1_500, at: 9 }],
     });
   });
 
-  it("marks a case, changes the mark, and takes it off when pressed again", () => {
+  it("marks cases, changes the mark, takes it off, and puts back what they had without touching others", () => {
     const learning = withMark({}, ["PLL Na"], "learning");
     expect(withMark(learning, ["PLL Na"], "known")).toEqual({ "PLL Na": "known" });
-    expect(withMark(learning, ["PLL Na"], "learning")).toEqual({});
-    const both = withMark(learning, ["PLL Na", "PLL T"], "learning");
-    expect(both).toEqual({ "PLL Na": "learning", "PLL T": "learning" });
+    expect(withMark(learning, ["PLL Na"], null)).toEqual({});
+    const both = withMark(learning, ["PLL Na", "PLL T"], "known");
+    expect(both).toEqual({ "PLL Na": "known", "PLL T": "known" });
+    const later = withMark(both, ["PLL E"], "learning");
+    expect(marksBack(later, ["PLL Na", "PLL T"], learning)).toEqual({ "PLL Na": "learning", "PLL E": "learning" });
+  });
+});
+
+describe("what comes up", () => {
+  const slowest = ["PLL E", "OLL 27"].map((key) => caseFor(key)!);
+
+  it("is the picked cases of the open list, or the whole list when none of it is picked", () => {
+    const picked = ["PLL T", "OLL 27"];
+    expect(toTrain({ list: "PLL", picked }, slowest)).toEqual(["PLL T"]);
+    expect(toTrain({ list: "OLL", picked }, slowest)).toEqual(["OLL 27"]);
+    expect(toTrain({ list: "F2L", picked }, slowest)).toHaveLength(41);
+    expect(toTrain({ list: "slowest", picked: [] }, slowest)).toEqual(["PLL E", "OLL 27"]);
+    expect(toTrain({ list: "slowest", picked: [] }, [])).toEqual([]);
+    expect(toTrain({ list: "cross", picked }, slowest)).toEqual(["Cross"]);
   });
 });
 

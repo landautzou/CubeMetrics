@@ -8,10 +8,12 @@ The owner used it the same day and asked for changes. This note describes the pa
 
 ## What the user sees
 
-- ☰ → Practice → Train changes the page: tabs on the far left, a case list beside them, the timer in the middle, the case on the right above the camera. The Timer tab returns to the solves.
+- ☰ → Practice changes the page: tabs on the far left, a case list beside them, the timer in the middle, the case on the right above the camera. The Timer tab returns to the solves, and My times opens the practice times.
 - The other tabs are Slowest for you, PLL (21), OLL (57), F2L last pair (41) and Cross (5 to 8 turns or fewer).
-- **Owner:** any number of cases can be picked, from one to all, and a picked case moves to the top. One button selects everything shown, and clears it when everything is picked. With solves to go by, the slowest cases are picked at first. Those go away when the user picks a case in another list.
+- **Owner:** any number of cases can be picked, from one to all, and a picked case moves to the top. One button selects everything shown, and clears it when everything is picked. **Owner, 2026-12-28:** the scramble always belongs to the open list, so opening OLL after F2L gives an OLL scramble at once. If nothing is picked in the open list, all of it comes up. Each list keeps its own picks.
 - **Owner:** each row has two small marks, Learning and Known, and the list can be filtered by them. The double arrow opens the list full screen, sorted into Learning, Not marked and Known.
+- **Owner, 2026-12-28:** one press marks everything shown as Learning, as Known, or takes the marks off. Ctrl+Z or Undo takes back the last change.
+- **Owner, 2026-12-28:** every try is kept, up to 3,000. My times shows the number of tries, the best, the mean and the last five for each case, and each time can be deleted. A try the camera saw fail counts as DNF.
 - The scramble leads to a random picked case, seen from a random side. Every picked case comes once before one comes again. Arrows beside the scramble skip to the next one or go back, here and on the normal timer.
 - **Owner:** the Show moves switch stays as it was left. On, the case coming up and its moves are shown before the try. Off, they show after it.
 - **Owner:** this is not a learning app. A link opens J Perm's page for the set, and he is in the credits.

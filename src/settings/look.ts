@@ -79,17 +79,36 @@ export function readable(colour: string, grounds: readonly string[], need: numbe
 export interface Scene {
   dark: boolean;
   picture: boolean;
-  live: boolean;
 }
 
 export interface Look {
   mode: "light" | "dark";
-  glass: boolean;
+  glass: { backdrop: string; ground: string; board: string; tint: number } | null;
   vars: Record<string, string>;
+}
+
+const mixed = (colour: string, into: string, share: number) => {
+  const ground = parts(into);
+  return hex(parts(colour).map((v, i) => v * share + ground[i]! * (1 - share)));
+};
+
+const STICKERS = [0.26, 0.12, 0.19, 0.07, 0.23, 0.14, 0.17, 0.05, 0.21, 0.1, 0.24, 0.15];
+const [ACROSS, DOWN, STICKER, GAP] = [9, 8, 250, 26];
+
+function stickersBehind(accent: string, ground: string): string {
+  const tiles = Array.from({ length: ACROSS * DOWN }, (_, i) => {
+    const [column, row] = [i % ACROSS, Math.floor(i / ACROSS)];
+    const colour = mixed(accent, ground, STICKERS[(column * 5 + row * 7) % STICKERS.length]!);
+    const at = [column, row].map((n) => n * (STICKER + GAP));
+    return `<rect x="${at[0]}" y="${at[1]}" width="${STICKER}" height="${STICKER}" rx="22" fill="${colour}"/>`;
+  });
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="1920" height="1080" viewBox="0 0 1920 1080"><rect width="1920" height="1080" fill="${ground}"/><g transform="translate(-420 90) rotate(-17)">${tiles.join("")}</g></svg>`;
+  return `data:image/svg+xml,${encodeURIComponent(svg)}`;
 }
 
 const TEXT_CONTRAST = 4.5;
 const PICTURE_CONTRAST = 7;
+const GLASS_TINT = { light: 0.62, dark: 0.62 };
 
 export function lookOf(settings: Settings, scene: Scene): Look {
   const mode = settings.mode === "system" ? (scene.dark ? "dark" : "light") : settings.mode;
@@ -97,17 +116,24 @@ export function lookOf(settings: Settings, scene: Scene): Look {
   const glass = settings.surface === "glass";
   const board = palette["--board"];
   const seeThrough = (share: number) => (glass ? `rgb(${parts(board).join(" ")} / ${share})` : board);
-  const need = scene.picture ? PICTURE_CONTRAST : TEXT_CONTRAST;
+  const need = scene.picture || glass ? PICTURE_CONTRAST : TEXT_CONTRAST;
   const text = TEXT_FONTS[settings.textFont];
   return {
     mode,
-    glass,
+    glass: glass
+      ? {
+          backdrop: stickersBehind(settings.accent, palette["--bg"]),
+          ground: palette["--bg"],
+          board,
+          tint: GLASS_TINT[mode],
+        }
+      : null,
     vars: {
       ...palette,
       "--link": readable(settings.accent, [palette["--bg"], board], need),
-      "--panel": seeThrough(scene.live ? 0.9 : 0.6),
-      "--dialog": seeThrough(scene.live ? 0.95 : 0.82),
-      "--blur": glass && !scene.live ? "blur(18px) saturate(1.4)" : "none",
+      "--panel": seeThrough(0.9),
+      "--dialog": seeThrough(0.95),
+      "--frosted": seeThrough(0.72),
       "--round": glass ? "1rem" : "0px",
       "--dim": `${settings.dim}%`,
       "--text": text,
