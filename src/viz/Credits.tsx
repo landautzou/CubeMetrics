@@ -73,6 +73,12 @@ const WORKS: { name: string; url: string; licence: string; what: string }[] = [
     licence: "Moves only",
     what: "The F2L moves the trainer shows.",
   },
+  {
+    name: "Liquid Glass JS",
+    url: "https://github.com/dashersw/liquid-glass-js",
+    licence: "MIT",
+    what: "The model for the Glass style's bending and blur, by Armagan Amcalar.",
+  },
   { name: "React", url: "https://github.com/facebook/react", licence: "MIT", what: "Draws the page." },
 ];
 

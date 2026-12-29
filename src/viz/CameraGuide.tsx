@@ -3,6 +3,7 @@ import type { Finding } from "../analysis/cameraCheck";
 import type { CameraChoice } from "../video/cameras";
 import type { CameraView } from "./CameraPanel";
 import { PhoneSteps } from "./PhoneSteps";
+import { SetupTabs } from "./SetupTabs";
 
 const STEPS = ["Camera on", "Cube reader", "Cube in view"] as const;
 
@@ -22,6 +23,7 @@ export interface CameraGuideProps {
   onCamera: () => void;
   onChoose: (camera: CameraChoice) => void;
   onCheck: () => void;
+  onHands: () => void;
   onClose: () => void;
 }
 
@@ -119,7 +121,7 @@ export function CameraGuide(props: CameraGuideProps) {
       aria-modal="true"
       aria-label="Set up camera"
     >
-      <div className="cm-title">Set up camera</div>
+      <SetupTabs open="camera" onOther={props.onHands} />
       {problem !== null ? (
         <p>
           Solves can't be read here: {problem} Try Chrome, Edge or Brave on a computer. The timer still works without

@@ -17,7 +17,7 @@ import { queryList, type SortKey } from "../stats/query";
 import { DEFAULTS, type Settings } from "../settings/settings";
 import { CubeNet } from "../viz/CubeNet";
 import { Topbar } from "../viz/Topbar";
-import { Menu, type MenuGroup } from "../viz/Menu";
+import { Menu, type MenuEntry } from "../viz/Menu";
 import { Credits } from "../viz/Credits";
 import { StatsPanel } from "../viz/StatsPanel";
 import { SolveList } from "../viz/SolveList";
@@ -29,7 +29,7 @@ import { Notices } from "../viz/Notices";
 import { formatAverage, formatDiff, formatSingle, formatSolve, type TimeFormat } from "../stats/format";
 import type { Platform } from "../platform/browser";
 import { loadSettings, saveSettings } from "./savedData";
-import { useOwnLook, usePaint, useScene } from "./useLook";
+import { useGlass, useOwnLook, usePaint, useScene } from "./useLook";
 import { useTransfer } from "./useTransfer";
 import { useLibrary, useSolves } from "./useSolves";
 import { useScrambles } from "./useScrambles";
@@ -59,6 +59,7 @@ import { withScramble, withScrambleMark } from "./solveScramble";
 import { ScrambleNote, renamed } from "../viz/ScrambleNote";
 import { CaseBoard, CaseList, PracticeRail } from "../viz/CaseList";
 import { TrainPanel } from "../viz/Trainer";
+import { PracticeTimes } from "../viz/PracticeTimes";
 import { turnedOver } from "../training/cases";
 import { meanMs } from "../training/attempt";
 import { movesNeeded } from "../training/ways";
@@ -70,8 +71,9 @@ import { Splits } from "../viz/Splits";
 import { Recap } from "../viz/Recap";
 
 const neverChanges = () => () => {};
+const PRACTICE_SHOWS = { slowest: "all", PLL: "PLL", OLL: "OLL", F2L: "F2L", cross: "Cross" } as const;
 const TEACH_HANDS =
-  "Hands-free timer: show it where your wrists rest first. Open ☰, then Camera, then Hands-free setup.";
+  "Hands-free timer: show it where your wrists rest first. Open ☰, then Camera, then Set up camera, then Hands-free.";
 
 interface Review {
   id: number;
@@ -157,6 +159,7 @@ type Dialog =
   | { type: "hands" }
   | { type: "credits" }
   | { type: "cases" }
+  | { type: "tries" }
   | null;
 
 export function App({ deps }: { deps: Platform }) {
@@ -168,7 +171,7 @@ export function App({ deps }: { deps: Platform }) {
 
 function Loading({ deps, settings }: { deps: Platform; settings: Settings }) {
   const { dark } = useScene(deps.look);
-  usePaint(settings, { dark, picture: false, live: false });
+  usePaint(settings, { dark, picture: false });
   return <div className="cm-loading">Loading your times…</div>;
 }
 
@@ -256,7 +259,9 @@ function Timer({
   );
   const own = useOwnLook({ platform: deps.look, store, settings, onChange: patchSettings, notify });
   const { dark } = useScene(deps.look);
-  const look = usePaint(settings, { dark, picture: own.url !== null, live: stream !== null });
+  const look = usePaint(settings, { dark, picture: own.url !== null });
+  const glass = useGlass(deps.look, look, own.url === null ? null : { url: own.url, dim: settings.dim });
+  const behind = own.url ?? look.glass?.backdrop;
   const watcherRef = useRef<FrameWatcher | null>(null);
   const analysis = useAnalysis({
     analysis: deps.analysis,
@@ -348,12 +353,13 @@ function Timer({
     notify,
   });
   const { release: releaseHands, stopLesson } = hands;
-  const toSetUp = [
-    analysis.setup.canCheck && !here.learned && known.cameras.positions.size > 0 ? "Set up camera" : "",
-    stream && settings.handsFree && !here.taught && known.cameras.wrists.size > 0 ? "Hands-free setup" : "",
-  ]
-    .filter(Boolean)
-    .join(" and ");
+  const placeToLearn = analysis.setup.canCheck && !here.learned && known.cameras.positions.size > 0;
+  const wristsToLearn = stream && settings.handsFree && !here.taught && known.cameras.wrists.size > 0;
+  const toSetUp = wristsToLearn
+    ? `Set up camera, then ${placeToLearn ? "go through Camera and Hands-free" : "Hands-free"}`
+    : placeToLearn
+      ? "Set up camera"
+      : "";
   const newCamera = toSetUp && dialog === null ? { id: cameraId, name: using?.name || "This camera" } : null;
   const [newId, newName] = [newCamera?.id ?? null, newCamera?.name];
   const toldAbout = useRef(new Set<string>());
@@ -406,6 +412,7 @@ function Timer({
     open: { dialog: dialog !== null || recap.open, menu },
     closeOverlay: () => (dialog ? closeDialog() : menu ? setMenu(false) : recap.close()),
     clearSearch: () => setSearch(null),
+    undo: training.open && !solving ? training.undo : null,
     dispatch: byKey,
     currentPhase,
     now: deps.now,
@@ -437,6 +444,7 @@ function Timer({
   );
   const openGuide = () => {
     if (!claimTimer()) return;
+    stopLesson();
     if (analysis.setup.problem === null && analysis.setup.timing === null) analysis.setup.onTime();
     setDialog({ type: "guide" });
   };
@@ -528,13 +536,8 @@ function Timer({
     recap.close();
     training.start(drill && { list: drill.set, ...(drill.set === "cross" ? {} : { picked: drill.keys }) });
   };
-  const menuGroups: MenuGroup[] = [
-    {
-      id: "practice",
-      name: "Practice",
-      icon: "practice",
-      items: [{ icon: "train", name: "Train", onPick: () => openTrainer() }],
-    },
+  const menuEntries: MenuEntry[] = [
+    { icon: "practice", name: "Practice", onPick: () => openTrainer() },
     {
       id: "camera",
       name: "Camera",
@@ -551,7 +554,6 @@ function Timer({
           },
         },
         { icon: "aim", name: "Set up camera", onPick: openGuide },
-        { icon: "hands", name: "Hands-free setup", onPick: () => setDialog({ type: "hands" }) },
         { icon: "graph", name: "Solve analysis", onPick: () => setDialog({ type: "analysis" }) },
         { icon: "film", name: "Upload video", onPick: () => upload.current?.click() },
       ],
@@ -593,10 +595,18 @@ function Timer({
       data-training={training.open || undefined}
       data-all-cases={allCases || undefined}
       data-recap={recap.open || undefined}
-      data-glass={look.glass || undefined}
+      data-glass={look.glass ? (glass.painted ? "painted" : "plain") : undefined}
       onClick={() => setMenu(false)}
     >
-      {own.url && <div className="cm-picture" data-testid="picture" style={{ backgroundImage: `url("${own.url}")` }} />}
+      {behind && (
+        <div
+          className="cm-picture"
+          data-own={own.url !== null || undefined}
+          data-testid="picture"
+          style={{ backgroundImage: `url("${behind}")` }}
+        />
+      )}
+      {look.glass && <canvas ref={glass.canvas} className="cm-glass" style={hide} aria-hidden="true" />}
       <Topbar
         scramble={shownScramble}
         settings={settings}
@@ -613,7 +623,7 @@ function Timer({
       {scrambleNote && <ScrambleNote note={scrambleNote} />}
       {menu && (
         <Menu
-          groups={menuGroups}
+          entries={menuEntries}
           open={menuGroup}
           onOpen={setMenuGroup}
           onPicked={() => setMenu(false)}
@@ -630,9 +640,11 @@ function Timer({
             training.stop();
           }}
           onList={(list) => {
+            if (!claimTimer()) return;
             if (list === "cross") closeDialog();
             training.list.onList(list);
           }}
+          onTimes={() => claimTimer() && setDialog({ type: "tries" })}
         />
       )}
       {training.open && !allCases && (
@@ -838,13 +850,24 @@ function Timer({
             setSettings((s) => ({ ...s, camera: true }));
             camera.camera();
           }}
+          onHands={() => setDialog({ type: "hands" })}
           onClose={() => setDialog(null)}
         />
       )}
       {dialog?.type === "hands" && (
         <HandsSetup
           {...hands.setup}
+          onCamera={openGuide}
           onTurnOn={settings.handsFree ? null : () => setSettings((s) => ({ ...s, handsFree: true }))}
+          onClose={closeDialog}
+        />
+      )}
+      {dialog?.type === "tries" && (
+        <PracticeTimes
+          tries={training.kept.tries}
+          format={format}
+          opensOn={PRACTICE_SHOWS[training.list.training.list]}
+          onRemove={training.onRemoveTry}
           onClose={closeDialog}
         />
       )}

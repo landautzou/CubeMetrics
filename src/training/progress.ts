@@ -1,6 +1,7 @@
 import { firstTurns } from "../analysis/stepCost";
 import type { AnalysisRecord, CaseKey, StepRecord } from "../storage/solveStore";
 import { CASES, CROSS, caseFor, type CaseSet, type TrainingCase } from "./cases";
+import { triesFrom, type Try } from "./tries";
 
 export interface CaseTime {
   look: number;
@@ -77,6 +78,20 @@ export interface Training {
   marks: Marks;
   showMoves: boolean;
   ways: Ways;
+  tries: readonly Try[];
+}
+
+export const casesIn = (list: ListName, slowest: readonly TrainingCase[]): readonly TrainingCase[] =>
+  list === "slowest" ? slowest : CASES.filter(({ set }) => set === list);
+
+export function toTrain(
+  { list, picked }: Pick<Training, "list" | "picked">,
+  slowest: readonly TrainingCase[],
+): readonly CaseKey[] {
+  if (list === "cross") return [CROSS];
+  const keys = casesIn(list, slowest).map(({ key }) => key);
+  const chosen = keys.filter((key) => picked.includes(key));
+  return chosen.length > 0 ? chosen : keys;
 }
 
 const isFields = (value: unknown): value is Record<string, unknown> =>
@@ -115,7 +130,7 @@ export const withWay = (ways: Ways, key: CaseKey, moves: string, after: number):
 });
 
 export function trainingFrom(raw: unknown): Training {
-  const { list, picked, crossLength, marks, showMoves, ways } = isFields(raw) ? raw : {};
+  const { list, picked, crossLength, marks, showMoves, ways, tries } = isFields(raw) ? raw : {};
   return {
     list: oneOf(LISTS, list, "slowest"),
     picked: Array.isArray(picked) ? CASES.map(({ key }) => key).filter((key) => picked.includes(key)) : [],
@@ -123,13 +138,18 @@ export function trainingFrom(raw: unknown): Training {
     marks: marksFrom(marks),
     showMoves: showMoves === true,
     ways: waysFrom(ways),
+    tries: triesFrom(tries),
   };
 }
 
-export function withMark(marks: Marks, keys: readonly CaseKey[], mark: Mark): Marks {
+export function withMark(marks: Marks, keys: readonly CaseKey[], mark: Mark | null): Marks {
   const others = Object.fromEntries(Object.entries(marks).filter(([key]) => !keys.includes(key)));
-  if (keys.every((key) => marks[key] === mark)) return others;
-  return { ...others, ...Object.fromEntries(keys.map((key) => [key, mark])) };
+  return mark === null ? others : { ...others, ...Object.fromEntries(keys.map((key) => [key, mark])) };
+}
+
+export function marksBack(marks: Marks, keys: readonly CaseKey[], before: Marks): Marks {
+  const had = Object.entries(before).filter(([key]) => keys.includes(key));
+  return { ...withMark(marks, keys, null), ...Object.fromEntries(had) };
 }
 
 export function createTurns(random: () => number) {

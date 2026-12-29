@@ -1,13 +1,11 @@
 const ICONS = {
   camera: "M3 7h12v10H3zM15 11l6-3.5v9L15 13",
-  practice: "M12 3v3M9 3h6M12 21a7.5 7.5 0 1 0 0-15a7.5 7.5 0 0 0 0 15zM12 9.5V14l3 1.5",
-  train: "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM12 16.5a4.5 4.5 0 1 0 0-9a4.5 4.5 0 0 0 0 9zM12 11v2",
+  practice: "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM12 16.5a4.5 4.5 0 1 0 0-9a4.5 4.5 0 0 0 0 9zM12 11v2",
   data: "M4 6c0-4 16-4 16 0v12c0 4-16 4-16 0zM4 6c0 4 16 4 16 0M4 12c0 4 16 4 16 0",
   help: "M12 21a9 9 0 1 0 0-18a9 9 0 0 0 0 18zM9 9.5c0-4 6-4 6 0c0 2-3 2.2-3 4.5M12 16.5v1.5",
   settings: "M4 7h9M17 7h3M4 17h3M11 17h9M13 4.5h4v5h-4zM7 14.5h4v5H7z",
   power: "M12 3v9M7 6.5a8 8 0 1 0 10 0",
   aim: "M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5M9 9h6v6H9z",
-  hands: "M7 21v-6l-3-4l1.5-1.5L8 12V4h2.5v6V3H13v7V4h2.5v7V6H18v9l-2 6z",
   graph: "M4 4v16h16M7 15l4-5l3 3l5-7",
   film: "M3 5h18v14H3zM7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4",
   import: "M12 3v11M7.5 10l4.5 4.5l4.5-4.5M4 15v5h16v-5",
@@ -35,6 +33,8 @@ export interface MenuGroup {
   items: MenuItem[];
 }
 
+export type MenuEntry = MenuGroup | MenuItem;
+
 const Icon = ({ name }: { name: MenuIcon }) => (
   <svg viewBox="0 0 24 24" aria-hidden="true">
     <path d={ICONS[name]} />
@@ -42,13 +42,13 @@ const Icon = ({ name }: { name: MenuIcon }) => (
 );
 
 export function Menu({
-  groups,
+  entries,
   open,
   onOpen,
   onPicked,
   onSettings,
 }: {
-  groups: MenuGroup[];
+  entries: MenuEntry[];
   open: string | null;
   onOpen: (id: string | null) => void;
   onPicked: () => void;
@@ -60,7 +60,16 @@ export function Menu({
   };
   return (
     <nav className="cm-menu cm-board" aria-label="Menu" onClick={(e) => e.stopPropagation()}>
-      {groups.map((group) => {
+      {entries.map((group) => {
+        if (!("items" in group))
+          return (
+            <div key={group.name} className="cm-menu-group">
+              <button type="button" className="cm-menu-head" onClick={pick(group.onPick)}>
+                <Icon name={group.icon} />
+                <span>{group.name}</span>
+              </button>
+            </div>
+          );
         const isOpen = group.id === open;
         return (
           <div key={group.id} className="cm-menu-group">

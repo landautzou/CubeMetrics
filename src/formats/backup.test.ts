@@ -16,7 +16,14 @@ const entry = (s: SavedSolve) => ({ solve: s, analysis: analysisFor(s, s.date * 
 const read = (text: string) => readBackup(text) as Backup;
 const altered = (change: (file: { solves: Record<string, unknown>[] } & Record<string, unknown>) => void) => {
   const file = JSON.parse(
-    writeBackup({ savedAt, settings: DEFAULTS, marks: {}, ways: {}, solves: [entry(solve(1)), entry(solve(2))] }),
+    writeBackup({
+      savedAt,
+      settings: DEFAULTS,
+      marks: {},
+      ways: {},
+      tries: [],
+      solves: [entry(solve(1)), entry(solve(2))],
+    }),
   );
   change(file);
   return JSON.stringify(file);
@@ -38,10 +45,12 @@ describe("a full backup", () => {
     const settings = { ...DEFAULTS, timerSize: 30, camera: false };
     const marks = { "PLL Na": "learning" } as const;
     const ways = { "PLL T": [{ moves: "R U R'", after: 2 }] };
-    expect(read(writeBackup({ savedAt, settings, marks, ways, solves }))).toEqual({
+    const tries = [{ key: "PLL T", ms: 1_500, at: 7 }];
+    expect(read(writeBackup({ savedAt, settings, marks, ways, tries, solves }))).toEqual({
       settings,
       marks,
       ways,
+      tries,
       solves,
       unreadable: 0,
     });
@@ -49,7 +58,14 @@ describe("a full backup", () => {
 
   it("leaves out the link to a saved video, which the file does not hold", () => {
     const withVideo = solve(1, { video: { id: "solve-1", bytes: 10, type: "video/webm" } });
-    const text = writeBackup({ savedAt, settings: DEFAULTS, marks: {}, ways: {}, solves: [entry(withVideo)] });
+    const text = writeBackup({
+      savedAt,
+      settings: DEFAULTS,
+      marks: {},
+      ways: {},
+      tries: [],
+      solves: [entry(withVideo)],
+    });
     expect(text).not.toContain("video/webm");
     expect(read(text).solves[0]!.solve).toEqual(solve(1));
   });

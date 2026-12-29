@@ -19,7 +19,7 @@ function sameSettings(a: Settings, b: Settings): boolean {
   return (Object.keys(a) as (keyof Settings)[]).every((key) => key === "camera" || a[key] === b[key]);
 }
 
-type Kept = Pick<Training, "marks" | "ways">;
+type Kept = Pick<Training, "marks" | "ways" | "tries">;
 
 export function useTransfer(options: {
   deps: Pick<Platform, "confirm" | "download" | "today">;
@@ -56,6 +56,8 @@ export function useTransfer(options: {
     const filling = await missingAnalyses(file.solves);
     const newMarks = Object.keys(file.marks).filter((key) => !(key in kept.marks)).length;
     const newWays = Object.keys(file.ways).filter((key) => !(key in kept.ways)).length;
+    const myTries = new Set(kept.tries.map(({ at }) => at));
+    const newTries = file.tries.filter(({ at }) => !myTries.has(at)).length;
     const known = file.solves.length - fresh.length;
     const beside = [
       known > 0 ? `${counted(known, "solve")} already in your list.` : "",
@@ -68,6 +70,7 @@ export function useTransfer(options: {
         filling.length > 0 ? analyses(filling.length) : "",
         newMarks > 0 ? counted(newMarks, "case mark") : "",
         newWays > 0 ? `your moves for ${counted(newWays, "case")}` : "",
+        newTries > 0 ? counted(newTries, "practice time") : "",
       ].filter(Boolean),
     );
     const theirSettings = file.settings && !sameSettings(file.settings, settings) ? file.settings : null;
@@ -78,7 +81,7 @@ export function useTransfer(options: {
       options.onAdding();
       if (fresh.length > 0 && !(await addAll(fresh, asTheyWere))) return;
       for (const record of filling) await store.saveAnalysis(record);
-      if (newMarks + newWays > 0) options.onKept(file);
+      if (newMarks + newWays + newTries > 0) options.onKept(file);
       done.push(`${what} imported.`);
     }
     if (theirSettings && deps.confirm(`Use the settings from ${name} too? They replace the ones you have now.`)) {
@@ -103,7 +106,7 @@ export function useTransfer(options: {
       const { solves: theirs, otherPuzzles, unreadable } = cstimer!;
       const left = otherPuzzles > 0 ? [`${counted(otherPuzzles, "session")} of other puzzles left out.`] : [];
       const read = theirs.map((solve) => ({ solve: { ...solve, id: 0 }, analysis: null }));
-      await add(file.name, { settings: null, marks: {}, ways: {}, solves: read, unreadable }, false, left);
+      await add(file.name, { settings: null, marks: {}, ways: {}, tries: [], solves: read, unreadable }, false, left);
     } catch (error) {
       notify(`The import did not finish: ${reason(error)}`, { keep: true });
     }

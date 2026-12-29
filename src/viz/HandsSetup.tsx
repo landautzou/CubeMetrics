@@ -2,6 +2,7 @@ import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react"
 import type { SeenNow } from "../hands/live";
 import type { Learned, LearnStep } from "../hands/learn";
 import { moveZone, SIDES, SMALL_HEIGHT, SMALL_WIDTH, type Side, type Zone, type Zones } from "../hands/places";
+import { SetupTabs } from "./SetupTabs";
 
 const STEP: Partial<Record<string, [number, number]>> = {
   ArrowLeft: [-2, 0],
@@ -76,6 +77,7 @@ export function HandsSetup(props: {
   onZones: (zones: Zones) => void;
   onLearn: () => void;
   onTurnOn: (() => void) | null;
+  onCamera: () => void;
   onClose: () => void;
 }) {
   const { stream, zones, lesson, seen } = props;
@@ -86,7 +88,7 @@ export function HandsSetup(props: {
   const learning = lesson !== null && "step" in lesson;
   return (
     <div className="cm-dialog cm-dialog-hands" role="dialog" aria-modal="true" aria-label="Hands-free setup">
-      <div className="cm-title">Hands-free setup</div>
+      <SetupTabs open="hands" onOther={props.onCamera} />
       {stream ? (
         <div className="cm-hands-picture">
           <video ref={video} autoPlay muted playsInline />

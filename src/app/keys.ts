@@ -13,3 +13,6 @@ export function downEvent(code: string, key: string, at: number): TimerEvent {
   if (code === "Escape") return { type: "escape", at };
   return { type: "key", at, letter: /^[a-z]$/i.test(key) };
 }
+
+export const isUndo = (e: Pick<KeyboardEvent, "ctrlKey" | "metaKey" | "shiftKey" | "altKey" | "key">): boolean =>
+  (e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && e.key.toLowerCase() === "z";

@@ -1,11 +1,12 @@
 import { useEffect, useLayoutEffect, useRef } from "react";
 import type { TimerEvent, TimerState } from "../timer/timer";
-import { downEvent, keyOwner } from "./keys";
+import { downEvent, isUndo, keyOwner } from "./keys";
 
 interface GlobalKeys {
   open: { dialog: boolean; menu: boolean };
   closeOverlay: () => void;
   clearSearch: () => void;
+  undo: (() => void) | null;
   dispatch: (event: TimerEvent) => void;
   currentPhase: () => TimerState["phase"];
   now: () => number;
@@ -26,6 +27,11 @@ export function useGlobalKeys(keys: GlobalKeys) {
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
       const k = latest.current;
+      if (k.undo && isUndo(e) && !typingInTextBox()) {
+        e.preventDefault();
+        k.undo();
+        return;
+      }
       const owner = keyOwner(k.open, typingInTextBox());
       if (owner === "overlay") {
         if (e.code === "Escape") k.closeOverlay();
