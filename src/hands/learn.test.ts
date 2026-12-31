@@ -1,9 +1,9 @@
 import { createLearner, LIFT_MS, REST_MS, type Learned, type LearnStep } from "./learn";
-import { around, FIRST_ZONES, packPlaces, placesFrom, type Side } from "./places";
+import { around, FIRST_ZONES, smallSize, packPlaces, placesFrom, type Side } from "./places";
 import { createWrist, likeness, SEARCH, type Patch } from "./wrists";
 import { cut } from "./places";
 
-const AREA = around(FIRST_ZONES);
+const AREA = around(FIRST_ZONES, smallSize(false));
 const FRAME = 1000 / 30;
 
 function desk(at: number, hands: Record<Side, "resting" | "away" | "moving">, pose = 5): Patch {

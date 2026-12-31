@@ -1,9 +1,13 @@
 import { cameraOf } from "../video/cameras";
+import { PHONE } from "../video/phone";
 import { FRAMES_TO_MEASURE } from "../video/frameRate";
 import type { CameraView } from "../viz/CameraPanel";
 import type { Capture, CaptureProblem, CaptureSource } from "./useCapture";
 
-function describeProblem(problem: CaptureProblem, source: CaptureSource["kind"]): { title: string; text: string } {
+function describeProblem(
+  problem: CaptureProblem,
+  source: CaptureSource["kind"] | "phone",
+): { title: string; text: string } {
   switch (problem.kind) {
     case "slow": {
       const fps = problem.fps.toFixed(1);
@@ -12,11 +16,13 @@ function describeProblem(problem: CaptureProblem, source: CaptureSource["kind"])
       return {
         title: `${fps} fps · too slow`,
         text:
-          source !== "camera"
-            ? measured
-            : setTo !== null && setTo >= 28.5
-              ? `Your webcam is set to ${setTo} fps but sends only ${fps} fps. Reconstruction needs 30 or 60 fps. Turn off Low Light Compensation in the camera's settings, or add light.`
-              : `${measured} Low light lowers a webcam's frame rate, so add light.`,
+          source === "phone"
+            ? `${measured} Move the phone and the computer closer to the Wi-Fi router, close other apps on the phone, and add light.`
+            : source !== "camera"
+              ? measured
+              : setTo !== null && setTo >= 28.5
+                ? `Your webcam is set to ${setTo} fps but sends only ${fps} fps. Reconstruction needs 30 or 60 fps. Turn off Low Light Compensation in the camera's settings, or add light.`
+                : `${measured} Low light lowers a webcam's frame rate, so add light.`,
       };
     }
     case "denied":
@@ -61,7 +67,11 @@ export function cameraView(capture: Capture): CameraView | null {
     }
     case "rejected": {
       const source = shownSource(capture.source);
-      return { source, state: { kind: "rejected", ...describeProblem(capture.problem, source.kind) } };
+      const isPhone = capture.source?.kind === "camera" && cameraOf(capture.source.stream).id === PHONE.id;
+      return {
+        source,
+        state: { kind: "rejected", ...describeProblem(capture.problem, isPhone ? "phone" : source.kind) },
+      };
     }
   }
 }

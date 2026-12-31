@@ -73,6 +73,18 @@ const WORKS: { name: string; url: string; licence: string; what: string }[] = [
     licence: "Moves only",
     what: "The F2L moves the trainer shows.",
   },
+  {
+    name: "Supabase",
+    url: "https://github.com/supabase/supabase-js",
+    licence: "MIT",
+    what: "Lets a phone and a computer find each other.",
+  },
+  {
+    name: "qrcode-generator",
+    url: "https://github.com/kazuhikoarase/qrcode-generator",
+    licence: "MIT",
+    what: "Draws the code a phone scans, by Kazuhiko Arase.",
+  },
   { name: "React", url: "https://github.com/facebook/react", licence: "MIT", what: "Draws the page." },
 ];
 

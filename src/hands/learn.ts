@@ -66,7 +66,7 @@ function padded(look: Patch): Patch {
   return cut(look, zone, zone, SEARCH);
 }
 
-export function createLearner(zones: Zones) {
+export function createLearner(zones: Zones, upright = false) {
   const seen: Record<Side, Seen> = {
     left: { rests: [], gone: [], moved: false },
     right: { rests: [], gone: [], moved: false },
@@ -106,7 +106,8 @@ export function createLearner(zones: Zones) {
       problems.push("The cube was not seen lying still. Put it down in the picture, in front of your hands.");
     if (problems.length > 0) return { ok: false, problems };
     const looks = (side: Side) => seen[side].rests.map((rest) => rest.look);
-    return { ok: true, places: { zones, looks: { left: looks("left"), right: looks("right") } } };
+    const kept = { left: looks("left"), right: looks("right") };
+    return { ok: true, places: { zones, ...(upright ? { upright } : {}), looks: kept } };
   };
 
   return {

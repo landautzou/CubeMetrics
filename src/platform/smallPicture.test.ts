@@ -1,9 +1,15 @@
 import { smallPicture } from "./smallPicture";
 
-function frame(format: VideoPixelFormat | null, width: number, bytesPerPixel: number, value: (x: number) => number[]) {
+function frame(
+  format: VideoPixelFormat | null,
+  width: number,
+  bytesPerPixel: number,
+  value: (x: number) => number[],
+  height = (width * 9) / 16,
+) {
   return {
     format,
-    visibleRect: { x: 0, y: 0, width, height: (width * 9) / 16 },
+    visibleRect: { x: 0, y: 0, width, height },
     allocationSize: ({ rect }: { rect: DOMRectInit }) => rect.width! * rect.height! * bytesPerPixel,
     copyTo: async (into: Uint8Array, { rect }: { rect: DOMRectInit }) => {
       for (let y = 0; y < rect.height!; y++)
@@ -26,6 +32,13 @@ describe("the small brightness picture the wrists are read from", () => {
       AREA,
     );
     expect([...big!.values]).toEqual([10, 11, 12, 10, 11, 12]);
+  });
+
+  it("reads an upright phone's picture in blocks of the same size, and nothing past its narrow side", async () => {
+    const upright = frame("NV12", 720, 1, (x) => [Math.floor(x / 4)], 1280);
+    expect([...(await smallPicture(upright, AREA))!.values]).toEqual([10, 11, 12, 10, 11, 12]);
+    expect((await smallPicture(upright, { ...AREA, y: 300 }))!.height).toBe(2);
+    expect(await smallPicture(upright, { ...AREA, x: 179 })).toBeNull();
   });
 
   it("works out the brightness of colour frames", async () => {

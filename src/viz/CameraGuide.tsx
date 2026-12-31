@@ -1,8 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import type { Finding } from "../analysis/cameraCheck";
 import type { CameraChoice } from "../video/cameras";
-import type { CameraView } from "./CameraPanel";
-import { PhoneSteps } from "./PhoneSteps";
+import { isUpright, type CameraView } from "./CameraPanel";
+import { PhoneSteps, type PhonePairing } from "./PhoneSteps";
 import { SetupTabs } from "./SetupTabs";
 
 const STEPS = ["Camera on", "Cube reader", "Cube in view"] as const;
@@ -15,6 +15,7 @@ export interface CameraGuideProps {
   camera: CameraView | null;
   cameras: readonly CameraChoice[];
   cameraId: string | null;
+  phone: PhonePairing | null;
   canTime: boolean;
   timing: { keepsUp: boolean; text: string } | "timing" | null;
   check: Finding[] | "looking" | null;
@@ -106,7 +107,7 @@ function CameraList({ cameras, cameraId, check, onChoose }: CameraGuideProps) {
 }
 
 export function CameraGuide(props: CameraGuideProps) {
-  const { problem, stream, timing, check, note } = props;
+  const { problem, stream, camera, timing, check, note } = props;
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (video.current) video.current.srcObject = stream;
@@ -130,7 +131,7 @@ export function CameraGuide(props: CameraGuideProps) {
       ) : (
         <>
           <CameraList {...props} />
-          <PhoneSteps />
+          <PhoneSteps pairing={props.phone} />
           <ol className="cm-guide-steps">
             {STEPS.map((name, i) => (
               <li key={name} aria-current={i === step ? "step" : undefined} data-done={i < step || undefined}>
@@ -139,7 +140,7 @@ export function CameraGuide(props: CameraGuideProps) {
             ))}
           </ol>
           {stream && (
-            <div className="cm-hands-picture">
+            <div className="cm-hands-picture" data-upright={isUpright(camera) || undefined}>
               <video ref={video} autoPlay muted playsInline />
               {step === 2 && <div className="cm-guide-box" aria-hidden="true" />}
             </div>

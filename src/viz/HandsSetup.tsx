@@ -1,7 +1,7 @@
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from "react";
 import type { SeenNow } from "../hands/live";
 import type { Learned, LearnStep } from "../hands/learn";
-import { moveZone, SIDES, SMALL_HEIGHT, SMALL_WIDTH, type Side, type Zone, type Zones } from "../hands/places";
+import { moveZone, SIDES, smallSize, type PictureSize, type Side, type Zone, type Zones } from "../hands/places";
 import { SetupTabs } from "./SetupTabs";
 
 const STEP: Partial<Record<string, [number, number]>> = {
@@ -13,21 +13,21 @@ const STEP: Partial<Record<string, [number, number]>> = {
 const CUBE = { still: "lying still", solved: "looks solved, so scramble it", away: "not lying still" };
 const percent = (part: number, whole: number) => `${(100 * part) / whole}%`;
 
-function ZoneBox(props: { side: Side; zone: Zone; resting: boolean; onMove: (zone: Zone) => void }) {
-  const { side, zone, onMove } = props;
+function ZoneBox(props: { side: Side; zone: Zone; size: PictureSize; resting: boolean; onMove: (zone: Zone) => void }) {
+  const { side, zone, size, onMove } = props;
   const held = useRef<{ x: number; y: number; zone: Zone } | null>(null);
   const drag = (e: PointerEvent<HTMLElement>) => {
     if (!held.current) return;
     const { width, height } = e.currentTarget.parentElement!.getBoundingClientRect();
-    const dx = ((e.clientX - held.current.x) / width) * SMALL_WIDTH;
-    const dy = ((e.clientY - held.current.y) / height) * SMALL_HEIGHT;
-    onMove(moveZone(zone, held.current.zone.x + dx, held.current.zone.y + dy));
+    const dx = ((e.clientX - held.current.x) / width) * size.width;
+    const dy = ((e.clientY - held.current.y) / height) * size.height;
+    onMove(moveZone(zone, held.current.zone.x + dx, held.current.zone.y + dy, size));
   };
   const nudge = (e: KeyboardEvent) => {
     const by = STEP[e.key];
     if (!by) return;
     e.preventDefault();
-    onMove(moveZone(zone, zone.x + by[0], zone.y + by[1]));
+    onMove(moveZone(zone, zone.x + by[0], zone.y + by[1], size));
   };
   return (
     <button
@@ -36,10 +36,10 @@ function ZoneBox(props: { side: Side; zone: Zone; resting: boolean; onMove: (zon
       aria-label={`${side} wrist box`}
       data-resting={props.resting || undefined}
       style={{
-        left: percent(zone.x, SMALL_WIDTH),
-        top: percent(zone.y, SMALL_HEIGHT),
-        width: percent(zone.width, SMALL_WIDTH),
-        height: percent(zone.height, SMALL_HEIGHT),
+        left: percent(zone.x, size.width),
+        top: percent(zone.y, size.height),
+        width: percent(zone.width, size.width),
+        height: percent(zone.height, size.height),
       }}
       onPointerDown={(e) => {
         e.currentTarget.setPointerCapture(e.pointerId);
@@ -71,6 +71,7 @@ function told(lesson: LearnStep | Learned | null): string {
 
 export function HandsSetup(props: {
   stream: MediaStream | null;
+  upright: boolean;
   zones: Zones;
   lesson: LearnStep | Learned | null;
   seen: SeenNow | null;
@@ -80,7 +81,7 @@ export function HandsSetup(props: {
   onCamera: () => void;
   onClose: () => void;
 }) {
-  const { stream, zones, lesson, seen } = props;
+  const { stream, upright, zones, lesson, seen } = props;
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (video.current) video.current.srcObject = stream;
@@ -90,13 +91,14 @@ export function HandsSetup(props: {
     <div className="cm-dialog cm-dialog-hands" role="dialog" aria-modal="true" aria-label="Hands-free setup">
       <SetupTabs open="hands" onOther={props.onCamera} />
       {stream ? (
-        <div className="cm-hands-picture">
+        <div className="cm-hands-picture" data-upright={upright || undefined}>
           <video ref={video} autoPlay muted playsInline />
           {SIDES.map((side) => (
             <ZoneBox
               key={side}
               side={side}
               zone={zones[side]}
+              size={smallSize(upright)}
               resting={seen?.[side] ?? false}
               onMove={(z) => props.onZones({ ...zones, [side]: z })}
             />

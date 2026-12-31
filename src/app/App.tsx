@@ -46,8 +46,10 @@ import { useTimer } from "./useTimer";
 import { typingInTextBox, useGlobalKeys } from "./useGlobalKeys";
 import { RoundDialog } from "./RoundDialog";
 import { cameraOf } from "../video/cameras";
+import { PHONE } from "../video/phone";
 import { useCameraList, useCameras } from "./useCameras";
 import { useCapture } from "./useCapture";
+import { usePhone } from "./usePhone";
 import { cameraView } from "./cameraView";
 import { useAnalysis, type FrameWatcher } from "./useAnalysis";
 import { useHandsFree } from "./useHandsFree";
@@ -72,6 +74,8 @@ import { Recap } from "../viz/Recap";
 
 const neverChanges = () => () => {};
 const PRACTICE_SHOWS = { slowest: "all", PLL: "PLL", OLL: "OLL", F2L: "F2L", cross: "Cross" } as const;
+const PHONE_UNREACHABLE =
+  "Your phone was found, but its picture did not arrive, so the default camera is on. Put both on the same Wi-Fi, then open ☰, then Camera, then Set up camera, then Use your phone. Some school and work networks don't let two devices talk to each other.";
 const TEACH_HANDS =
   "Hands-free timer: show it where your wrists rest first. Open ☰, then Camera, then Set up camera, then Hands-free.";
 
@@ -201,6 +205,7 @@ function Timer({
   const { scramble, nextUp, fresh: newScramble } = scrambles;
   const [dialog, setDialog] = useState<Dialog>(null);
   const [menu, setMenu] = useState(false);
+  const [lookingForPhone, setLookingForPhone] = useState(false);
   const [menuGroup, setMenuGroup] = useState<string | null>("camera");
   const [search, setSearch] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>(null);
@@ -227,7 +232,12 @@ function Timer({
   const known = useCameras(deps.storage);
   const camera = useCapture(deps, {
     chosen: known.cameras.chosen,
-    onMissing: ({ name }) => notify(`${name || "The camera"} is not connected, so the default camera is on.`),
+    onMissing: ({ id, name }) =>
+      notify(
+        id === PHONE.id && phone.foundButMissing()
+          ? PHONE_UNREACHABLE
+          : `${name || "The camera"} is not connected, so the default camera is on.`,
+      ),
   });
   const video = useSavedVideo({
     deps,
@@ -247,7 +257,8 @@ function Timer({
   const opened = source?.kind === "camera" ? source.stream : null;
   const using = opened && cameraOf(opened);
   const cameraId = using?.id ?? null;
-  const here = known.forCamera(cameraId);
+  const upright = camera.capture.status === "accepted" && camera.capture.height > camera.capture.width;
+  const here = known.forCamera(cameraId, upright);
   const cameraList = useCameraList(deps.cameras, dialog?.type === "guide", opened);
   const { onOldWrists } = known;
   useEffect(() => {
@@ -338,6 +349,7 @@ function Timer({
     watcherRef,
     smallPicture: deps.analysis?.smallPicture,
     cameraId,
+    upright,
     places: here.places,
     onPlaces: (places) => {
       if (cameraId !== null) known.onWrists(cameraId, places);
@@ -396,6 +408,25 @@ function Timer({
   useEffect(() => {
     if (cameraAtLoad.current) startCamera();
   }, [startCamera]);
+  const phoneConnected = stream !== null && cameraId === PHONE.id;
+  const phone = usePhone(deps.phone, {
+    wanted: lookingForPhone || (settings.camera && known.cameras.chosen?.id === PHONE.id),
+    free: !leftIdle && cameraId !== PHONE.id && camera.capture.status !== "opening",
+    connected: phoneConnected,
+    onFound: () => {
+      known.choose(PHONE);
+      setSettings((s) => ({ ...s, camera: true }));
+      camera.open(PHONE);
+    },
+  });
+  const { tryAgain: tryPhoneAgain } = phone;
+  const onLookingForPhone = useCallback(
+    (looking: boolean) => {
+      if (looking) tryPhoneAgain();
+      setLookingForPhone(looking);
+    },
+    [tryPhoneAgain],
+  );
   const cameraOn = camera.capture.status !== "closed" && camera.source?.kind !== "file";
   const cameraPanel = cameraView(camera.capture);
   const upload = useRef<HTMLInputElement>(null);
@@ -830,6 +861,9 @@ function Timer({
           camera={cameraPanel}
           cameras={cameraList}
           cameraId={cameraId}
+          phone={
+            deps.phone ? { link: deps.phone.link(), connected: phoneConnected, onLooking: onLookingForPhone } : null
+          }
           onChoose={(choice) => {
             known.choose(choice);
             setSettings((s) => ({ ...s, camera: true }));

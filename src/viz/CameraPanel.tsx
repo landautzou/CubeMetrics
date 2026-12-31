@@ -12,6 +12,9 @@ export type CameraView = {
     | { kind: "rejected"; title: string; text: string };
 };
 
+export const isUpright = (view: CameraView | null) =>
+  view?.state.kind === "accepted" && view.state.height > view.state.width;
+
 const ICON = { camera: "\ue90f", file: "\ue913" } as const;
 
 function frameTime(video: PanelVideo, now: number, metadata: VideoFrameCallbackMetadata): number {
@@ -107,7 +110,11 @@ export function CameraPanel(props: {
   useEachFrame(element, video, props.onFrame);
 
   return (
-    <section className={`cm-camera cm-camera-${state.kind} cm-camera-from-${view.source.kind}`} aria-label="Camera">
+    <section
+      className={`cm-camera cm-camera-${state.kind} cm-camera-from-${view.source.kind}`}
+      data-upright={isUpright(view) || undefined}
+      aria-label="Camera"
+    >
       <div className="cm-cam-stage">
         {video && (
           <video

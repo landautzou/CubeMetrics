@@ -1,0 +1,68 @@
+@font-face {
+  font-family: "Schibsted Grotesk";
+  src: url("../app/fonts/schibsted-grotesk-latin.woff2") format("woff2");
+  font-weight: 400 900;
+  font-display: swap;
+}
+:root {
+  color-scheme: light dark;
+  --font: light-dark(#0c1b33, #e6edf7);
+  --bg: light-dark(#f4f7fb, #0d1420);
+  --button: light-dark(#eaf0f9, #1f2b40);
+  --line: light-dark(#c9d4e3, #33435f);
+}
+body {
+  margin: 0;
+  color: var(--font);
+  background: var(--bg);
+  font:
+    1.05rem/1.45 "Schibsted Grotesk",
+    sans-serif;
+}
+.ph {
+  box-sizing: border-box;
+  display: flex;
+  flex-direction: column;
+  gap: 0.8rem;
+  min-height: 100dvh;
+  padding: max(1rem, env(safe-area-inset-top)) 1rem max(1rem, env(safe-area-inset-bottom));
+}
+.ph h1 {
+  margin: 0;
+  font-size: 1.25rem;
+}
+.ph p {
+  margin: 0;
+}
+.ph video {
+  flex: 1;
+  min-height: 0;
+  max-height: 62dvh;
+  width: 100%;
+  object-fit: contain;
+  background: #000;
+}
+.ph .ph-mirror {
+  transform: scaleX(-1);
+}
+.ph [role="status"][data-state="sending"] {
+  font-weight: 600;
+}
+.ph-buttons {
+  display: flex;
+  gap: 0.6rem;
+}
+.ph button {
+  flex: 1;
+  min-height: 3rem;
+  font: inherit;
+  color: inherit;
+  background: var(--button);
+  border: 1px solid var(--line);
+  border-radius: 0;
+}
+.ph .ph-main {
+  font-weight: 700;
+  color: var(--bg);
+  background: var(--font);
+}

@@ -1,5 +1,5 @@
 import { createCubeRest, type CubeSight } from "./cube";
-import { around, cut, type Places } from "./places";
+import { around, cut, smallSize, type Places } from "./places";
 import { createWrist, SEARCH, type Patch } from "./wrists";
 
 const CUBE_LOST_MS = 1000;
@@ -12,8 +12,8 @@ export interface SeenNow {
 
 export const NOTHING_SEEN: SeenNow = { left: false, right: false, cube: "away" };
 
-export function wristsOf({ zones, looks }: Places) {
-  const area = around(zones);
+export function wristsOf({ zones, upright, looks }: Places) {
+  const area = around(zones, smallSize(upright ?? false));
   const left = createWrist(looks.left);
   const right = createWrist(looks.right);
   return {
