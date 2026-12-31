@@ -2765,14 +2765,14 @@ describe("camera panel", () => {
       await during(5_000, "away", "turning");
       expect(listRows()).toHaveLength(0);
       expect(cleared()).toBe(true);
-      await during(100, "rest", "still");
+      await during(100, "rest", "solved");
       expect(cleared()).toBe(false);
       expect(listRows()).toHaveLength(0);
       expect(screen.getByTestId("scramble")).toHaveTextContent("F2 D");
-      await during(500, "rest", "still");
+      await during(500, "rest", "solved");
       expect(screen.getByTestId("scramble")).toHaveTextContent("F2 D");
       expect(within(listRows()[0]!).getByText(/^5\.[23]\d$/)).toBeInTheDocument();
-      await during(1_500, "rest", "still");
+      await during(1_500, "rest", "solved");
       expect(cleared()).toBe(false);
     });
 
@@ -2926,7 +2926,7 @@ describe("camera panel", () => {
       await during(250, "away", "still");
       await during(2_000, "away", "turning");
       read(heard, 2_000);
-      await during(700, "rest", "still");
+      await during(700, "rest", "solved");
       expect(listRows()).toHaveLength(1);
       read(heard, 3_000);
       expect(followedTimes(followed)).not.toEqual(expect.arrayContaining([780]));
@@ -2948,7 +2948,7 @@ describe("camera panel", () => {
       await during(250, "away", "still");
       await during(3_000, "away", "turning");
       expect(screen.queryByRole("alert")).toBeNull();
-      await during(700, "rest", "still");
+      await during(700, "rest", "solved");
       expect(searched).toContainEqual(expect.objectContaining({ type: "start", scramble: "R U'" }));
       const [saved] = await deps.solveStore.load();
       expect(saved).toMatchObject({ scramble: "R U'" });
@@ -2962,7 +2962,7 @@ describe("camera panel", () => {
       await during(800, "rest", "still");
       await during(250, "away", "still");
       await during(3_000, "away", "turning");
-      await during(700, "rest", "still");
+      await during(700, "rest", "solved");
       expect((await deps.solveStore.load())[0]).toMatchObject({ scramble: "R U R' U'", wrongScramble: true });
     });
 

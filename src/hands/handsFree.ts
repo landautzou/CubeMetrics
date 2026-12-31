@@ -40,11 +40,12 @@ interface Ending {
   restedSince: number | null;
   downAt: number | null;
   solvedLowSince: number | null;
+  touched: boolean;
 }
 
 type Phase = { phase: "waiting" } | { phase: "ready"; y: number } | Lifted | Solving;
 
-const NOTHING_SEEN: Ending = { restedSince: null, downAt: null, solvedLowSince: null };
+const NOTHING_SEEN: Ending = { restedSince: null, downAt: null, solvedLowSince: null, touched: false };
 
 export const STILL_MS = 500;
 export const CONFIRM_MS = 500;
@@ -59,6 +60,8 @@ const LIFTED = 15;
 const DESK_DEPTH = 130;
 const LAND_EARLY_MS = 300;
 const LAND_LATE_MS = 1000;
+const UNSOLVED_HANDS_MS = 700;
+const UNSOLVED_ALONE_MS = 3000;
 const HANDS_AFTER_CUBE_MS = 64;
 const HANDS_AFTER_LOW_MS = 80;
 const NEAR_MS = 40;
@@ -67,7 +70,7 @@ const PAUSE_MS = 1000;
 const UNREAD_MS = 4000;
 const NO_LANDING_MS = 3000;
 
-export function createHandsFree() {
+export function createHandsFree(endsSolved = () => true) {
   const rest = createCubeRest();
   let now: Phase = { phase: "waiting" };
   let left: Wrist = { resting: false, since: -Infinity };
@@ -186,8 +189,8 @@ export function createHandsFree() {
 
   const ended = ({ seen }: Solving): HandsSignal[] | null => {
     const rested = restedAtEnd(seen);
-    if (rested !== null) return stop(rested, "wrists");
-    if (seen.solvedLowSince === null) return null;
+    if (rested !== null && (seen.solvedLowSince !== null || !endsSolved())) return stop(rested, "wrists");
+    if (seen.solvedLowSince === null || !seen.touched) return null;
     const cameLow = seen.solvedLowSince + HANDS_AFTER_LOW_MS;
     return stop(seen.downAt === null ? cameLow : Math.min(cameLow, seen.downAt + HANDS_AFTER_CUBE_MS), "cube");
   };
@@ -198,11 +201,13 @@ export function createHandsFree() {
     const near = (wrist: Wrist) => wrist.resting || wrist.near === true;
     const nearSince = near(left) && near(right) ? (state.nearSince ?? at) : null;
     const down = onDesk(state.y);
-    const sure = down !== null || (left.near === true && right.near === true);
-    const landed = down !== null || (nearSince !== null && at - nearSince >= NEAR_MS);
+    const sure = (down !== null && cube.done) || (left.near === true && right.near === true);
+    const touching = nearSince !== null && at - nearSince >= NEAR_MS;
+    const landed = down !== null || touching;
     const awaySince = landed || nearSince !== null ? null : (state.awaySince ?? at);
     const away = awaySince !== null && at - awaySince >= AWAY_MS;
-    const next: Solving = { ...state, nearSince, awaySince };
+    const seen = { ...state.seen, touched: state.seen.touched || touching };
+    const next: Solving = { ...state, nearSince, awaySince, seen };
     const shownLanding: HandsSignal[] = [
       { did: "landing", at: down ? Math.min(at, down.downAt + HANDS_AFTER_CUBE_MS) : at },
     ];
@@ -215,6 +220,7 @@ export function createHandsFree() {
         restedSince: bothRest() ? restingSince() : null,
         downAt: down?.downAt ?? null,
         solvedLowSince: null,
+        touched: touching,
       };
       return sure ? shownLanding : [];
     }
@@ -240,13 +246,16 @@ export function createHandsFree() {
     const paused = state.paused === "yes";
     const holding = paused && at >= state.pausedAt && (state.awaySince ?? at) >= at;
     const seen: Ending = {
-      restedSince: state.seen.restedSince,
+      ...state.seen,
       downAt: down?.downAt ?? (paused ? state.seen.downAt : null),
-      solvedLowSince: state.seen.solvedLowSince ?? (holding && cube.solved ? lowSince : null),
+      solvedLowSince: state.seen.solvedLowSince ?? (holding && cube.done ? lowSince : null),
     };
     const rested = restedAtEnd(seen);
-    if (rested !== null) return stop(rested, "wrists");
-    if (down && at - down.downAt >= LAND_LATE_MS) return stop(down.downAt + HANDS_AFTER_CUBE_MS, "cube");
+    const quiet = down ? at - Math.max(down.since, cube.turnedAt) : 0;
+    const looksDone = !endsSolved() || cube.done || seen.solvedLowSince !== null;
+    if (rested !== null && (looksDone || quiet >= UNSOLVED_HANDS_MS)) return stop(rested, "wrists");
+    if (down && quiet >= (cube.done ? LAND_LATE_MS : UNSOLVED_ALONE_MS))
+      return stop(down.downAt + HANDS_AFTER_CUBE_MS, "cube");
     return landing({ ...state, lowSince, seen }, at);
   };
 

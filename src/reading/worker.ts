@@ -162,8 +162,16 @@ async function lookAhead(ready: Pipeline, { look, passed }: { look: Waiting[]; p
   });
   const crops = close.map(({ crop }) => crop);
   const read = crops.length > 0 ? await readStickers(ready, crops) : null;
-  const readings = new Map(read && close.map(({ i }, k) => [i, combine(read.outputs, k, UPRIGHT)]));
-  const sights = batch.map(({ at }, i) => cubeSight(at, size, boxes[i] ?? undefined, readings.get(i)));
+  const looks = new Map(
+    read &&
+      close.map(({ i }, k) => [
+        i,
+        { reading: combine(read.outputs, k, UPRIGHT), turning: turnChance(read.turning, k, UPRIGHT.length) },
+      ]),
+  );
+  const sights = batch.map(({ at }, i) =>
+    cubeSight(at, size, boxes[i] ?? undefined, looks.get(i)?.reading, looks.get(i)?.turning),
+  );
   scope.postMessage({ type: "cube", sights });
 }
 

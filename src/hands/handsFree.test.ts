@@ -16,10 +16,14 @@ type CubeNow =
   | "misread"
   | "solved"
   | "solved in the air"
-  | "nudged";
+  | "nudged"
+  | "held low"
+  | "turned low"
+  | "last layer low"
+  | "solved low, turned";
 
-function scene(cubeLateBy = 0) {
-  const hands = createHandsFree();
+function scene(cubeLateBy = 0, endsSolved = true) {
+  const hands = createHandsFree(() => endsSolved);
   const said: HandsSignal[] = [];
   let left: Wrist = { resting: false, since: 0 };
   let right: Wrist = { resting: false, since: 0 };
@@ -38,11 +42,12 @@ function scene(cubeLateBy = 0) {
     if (now === "carried") y = 420 + 3 * (frame % 20);
     if (now === "turning") y = 380 + wobble;
     if (now === "held still" || now === "solved in the air") y = 380;
+    if (now.includes("low")) y = REST_Y - 100;
     return {
       at,
       cube: now === "unseen" ? null : { x: 700, y },
-      turning: now === "turning" ? 0.95 : 0.1,
-      plain: now === "solved" || now === "solved in the air" || now === "nudged" ? 1 : 0.4,
+      turning: now.startsWith("turn") || now.endsWith("turned") ? 0.95 : 0.1,
+      plain: now === "last layer low" ? 0.8 : now.startsWith("solved") || now === "nudged" ? 1 : 0.4,
     };
   };
   const self = {
@@ -375,8 +380,8 @@ describe("stopping", () => {
     (late) => {
       const { said, did } = solving()
         .lateBy(late)
-        .during(100, "still")
-        .during(late + 600, "still", BOTH);
+        .during(100, "solved")
+        .during(late + 600, "solved", BOTH);
       expect(did()).toEqual(["ready", "lifted", "started", "landing", "stopped"]);
       expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_400, -2), from: "wrists" });
     },
@@ -412,7 +417,7 @@ describe("stopping", () => {
     for (let at = 2_400; at < 4_500; at += FRAME)
       said.push(...hands.see({ type: "wrists", at, left: hint(true), right: hint(true) }));
     expect(said).toEqual([{ did: "landing", at: expect.closeTo(4_000, -2) }]);
-    expect(started().during(500, "still", BOTH).did()).toEqual(["ready", "lifted", "started", "stopped"]);
+    expect(started().during(500, "solved", BOTH).did()).toEqual(["ready", "lifted", "started", "stopped"]);
   });
 
   it("runs on through wrists that pause in a solve without looking as they did at rest", () => {
@@ -434,7 +439,7 @@ describe("stopping", () => {
   });
 
   it("is when both wrists touch, once the cube is down", () => {
-    const { said } = solving().during(60, "still").during(500, "still", BOTH);
+    const { said } = solving().during(60, "solved").during(500, "solved", BOTH);
     expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_360, -2), from: "wrists" });
   });
 
@@ -464,28 +469,72 @@ describe("stopping", () => {
       expect(stops(said)).toEqual([{ did: "stopped", at: expect.closeTo(LANDED + 80, -2), from: "cube" }]);
     });
 
-    it("stops when the hands were not seen at all, once the cube lay there solved", () => {
+    it("runs on when the hands were not seen at all, because the last layer can look solved too", () => {
       const { said } = late().during(400, "solved").during(2_000, "turning");
-      expect(stops(said)).toEqual([{ did: "stopped", at: expect.closeTo(LANDED + 64, -2), from: "cube" }]);
+      expect(stops(said).map((s) => s.did)).toEqual(["resumed"]);
     });
 
     it("counts from when the cube came down, not from a nudge on the desk", () => {
       const { said } = late()
-        .during(150, "solved")
-        .during(100, "nudged")
+        .during(150, "solved", { near: true })
+        .during(100, "nudged", { near: false })
         .during(300, "solved")
         .during(2_000, "turning");
       expect(stops(said)).toEqual([{ did: "stopped", at: expect.closeTo(LANDED + 80, -2), from: "cube" }]);
     });
 
     it("runs on when the cube was put down unsolved without the hands landing", () => {
-      const { said } = late().during(400, "still").during(2_000, "turning");
-      expect(stops(said).map((s) => s.did)).toEqual(["resumed"]);
+      const { did } = late().during(400, "still").during(2_000, "turning");
+      expect(did()).toEqual(["ready", "lifted", "started"]);
     });
 
     it("runs on when the hands came near with a solved-looking cube still in the air", () => {
       const { said } = late().during(300, "solved in the air", { near: true }).during(2_000, "turning");
       expect(stops(said).map((s) => s.did)).toEqual(["resumed"]);
+    });
+  });
+
+  describe("with the cube held low in the middle of a solve", () => {
+    const STARTED = ["ready", "lifted", "started"];
+
+    it("does not come from a look at an unsolved cube, nor pause the clock", () => {
+      for (const cube of ["held low", "last layer low"] as const)
+        expect(solving().during(2_500, cube).during(1_000, "turning").did()).toEqual(STARTED);
+    });
+
+    it("does not come sooner because the cube was lowered quickly a second before", () => {
+      const run = solving().during(1_000, "turned low").during(600, "held low").during(1_000, "turning");
+      expect(run.did()).toEqual(STARTED);
+    });
+
+    it("does not come while the cube is being turned, however solved it looks", () => {
+      expect(solving().during(4_000, "solved low, turned").did()).not.toContain("stopped");
+      expect(solving().during(5_000, "turned low").did()).toEqual(STARTED);
+    });
+
+    it("does not come from both wrists seeming to rest for a moment", () => {
+      const run = solving().during(100, "held low").during(500, "held low", BOTH).during(1_000, "turning", NONE);
+      expect(run.did()).not.toContain("stopped");
+    });
+  });
+
+  describe("on a cube that is not solved", () => {
+    it("needs no wait in practice of a step that does not end solved, even if the cube is picked up at once", () => {
+      const run = scene(0, false).during(300, "still").during(700, "still", BOTH).during(300, "still", NONE);
+      const { said } = run.during(5_000, "turning").during(400, "still", BOTH).during(500, "turning", NONE);
+      expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_300, -2), from: "wrists" });
+    });
+
+    it("is at the landing of both hands, once nothing was turned for a moment", () => {
+      const { said } = solving().during(60, "still").during(1_000, "still", BOTH);
+      expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_360, -2), from: "wrists" });
+    });
+
+    it("takes three seconds on the desk when the hands are not seen", () => {
+      const run = solving().during(2_900, "still");
+      expect(run.did()).not.toContain("stopped");
+      run.during(500, "still");
+      expect(run.said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_300 + 64, -2), from: "cube" });
     });
   });
 

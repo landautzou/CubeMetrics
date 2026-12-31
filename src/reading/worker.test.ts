@@ -329,6 +329,7 @@ describe("the reader", () => {
     expect(ahead).toHaveLength(24);
     expect(ahead.map((s) => Math.round(s.cube!.y))).toEqual(at.slice(40).map((_, i) => (i < 8 ? 400 : 600)));
     expect(ahead.map((s) => s.plain)).toEqual(ahead.map((_, i) => (i % 4 === 0 ? 1 : null)));
+    expect(ahead.map((s) => s.turning)).toEqual(ahead.map((_, i) => (i % 4 === 0 ? 0.25 : 0)));
     expect(
       said
         .filter((m) => m.type !== "ready")
