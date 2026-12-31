@@ -112,7 +112,7 @@ export function useTransfer(options: {
     }
   };
 
-  const backUp = async () => {
+  const backUp = async (): Promise<boolean> => {
     try {
       const analysed = new Map((await store.analyses()).map((record) => [record.id, record]));
       const stored = solves.map((solve) => ({
@@ -121,8 +121,10 @@ export function useTransfer(options: {
       }));
       const now = deps.today();
       deps.download(backupFilename(now), writeBackup({ savedAt: now, settings, ...kept, solves: stored }));
+      return true;
     } catch (error) {
       notify(`The backup could not be made: ${reason(error)}`, { keep: true });
+      return false;
     }
   };
 

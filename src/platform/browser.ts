@@ -5,6 +5,7 @@ import { browserInstall, type InstallOffer } from "./install";
 import { browserLook, type LookPlatform } from "./look";
 import { choicesFrom, type CameraChoice } from "../video/cameras";
 import { PHONE } from "../video/phone";
+import { browserAccount, type AccountPlatform } from "./account";
 import { hasCloud, joinRoom } from "./cloud";
 import { phoneLink, type PhoneLink } from "./phoneLink";
 import { pieceName } from "../cube/moves";
@@ -41,6 +42,7 @@ export interface Platform {
   openCamera: (id?: string) => Promise<MediaStream>;
   cameras?: CameraList;
   phone?: Pick<PhoneLink, "link" | "find">;
+  account?: AccountPlatform;
   openVideoFile: (file: File) => { url: string; release: () => void };
   showReplay: (host: HTMLElement) => ReplayView;
   analysis?: AnalysisPlatform;
@@ -68,6 +70,7 @@ export function createBrowserPlatform(): Platform {
     openCamera: (id) => (phone && id === PHONE.id ? phone.open() : openCamera(id)),
     cameras: browserCameras(() => phone?.used() ?? false),
     ...(phone ? { phone } : {}),
+    ...(hasCloud ? { account: browserAccount() } : {}),
     openVideoFile,
     showReplay,
     analysis: browserAnalysis(),

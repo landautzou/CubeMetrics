@@ -1690,6 +1690,17 @@ body {
 .cm-dialog-credits td:not(:nth-child(2)) {
   white-space: nowrap;
 }
+.cm-dialog-account {
+  inset: 12% 0 auto;
+  width: min(92vw, 32rem);
+  max-height: 80vh;
+  margin: 0 auto;
+  overflow: auto;
+}
+.cm-dialog-account p {
+  margin: 0.5rem 1rem;
+  line-height: 1.45;
+}
 .cm-dialog-hands {
   inset: 9% 0 auto;
   width: min(92vw, 106vh);

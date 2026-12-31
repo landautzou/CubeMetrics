@@ -2,12 +2,15 @@ import { settingsFrom, type Settings } from "../settings/settings";
 import { placesFrom, type Places } from "../hands/places";
 import type { Store } from "../storage/solveStore";
 import { trainingFrom, type Training } from "../training/progress";
+import { journalFrom, keysFrom, type Journal } from "../sync/journal";
 import { camerasFrom, packCameras, type Cameras } from "../video/cameras";
 
 const SETTINGS_KEY = "cubemetrics.settings";
 const OLD_WRISTS_KEY = "cubemetrics.wrists";
 const CAMERAS_KEY = "cubemetrics.cameras";
 const TRAINING_KEY = "cubemetrics.training";
+const JOURNAL_KEY = "cubemetrics.sync";
+const TO_DELETE_KEY = "cubemetrics.sync.deleted";
 const OLD_INSPECTION_KEY = "cubemetrics.inspection";
 
 function read(storage: Store, key: string): unknown {
@@ -59,4 +62,17 @@ export const saveTraining = (storage: Store, training: Training) => write(storag
 
 export function saveSettings(storage: Store, settings: Settings) {
   write(storage, SETTINGS_KEY, settings);
+}
+
+export const loadJournal = (storage: Store): Journal | null => journalFrom(read(storage, JOURNAL_KEY));
+
+export const saveJournal = (storage: Store, journal: Journal) => storage.setItem(JOURNAL_KEY, JSON.stringify(journal));
+
+export const loadToDelete = (storage: Store): string[] => keysFrom(read(storage, TO_DELETE_KEY));
+
+export const saveToDelete = (storage: Store, keys: readonly string[]) => write(storage, TO_DELETE_KEY, keys);
+
+export function forgetJournal(storage: Store) {
+  storage.removeItem(JOURNAL_KEY);
+  storage.removeItem(TO_DELETE_KEY);
 }

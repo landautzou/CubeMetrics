@@ -78,7 +78,7 @@ describe("cubemetrics/layering", () => {
     });
     expect(findings.map((f) => f.message)).toEqual([
       expect.stringMatching(
-        /^video\/ is pure logic and must not import from platform\/.*\(timer, .*video, storage, tracking, hands, training\)/,
+        /^video\/ is pure logic and must not import from platform\/.*\(timer, .*video, storage, tracking, hands, training, sync\)/,
       ),
       expect.stringMatching(/^video\/ is pure logic and must not import react/),
     ]);

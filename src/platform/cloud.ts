@@ -4,12 +4,14 @@ const { VITE_SUPABASE_URL: url, VITE_SUPABASE_KEY: key } = import.meta.env;
 
 export const hasCloud = Boolean(url && key);
 
+export const SESSION_KEY = "cubemetrics.account";
+
 let client: Promise<SupabaseClient> | null = null;
 
 export function cloud(): Promise<SupabaseClient> {
   if (!url || !key) return Promise.reject(new Error("this copy of CubeMetrics has no server."));
   return (client ??= import("@supabase/supabase-js").then(({ createClient }) =>
-    createClient(url, key, { auth: { flowType: "pkce", storageKey: "cubemetrics.account" } }),
+    createClient(url, key, { auth: { flowType: "pkce", storageKey: SESSION_KEY } }),
   ));
 }
 
