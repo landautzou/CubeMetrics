@@ -313,7 +313,8 @@ Two rules stopped the clock from the cube alone, for when the hands are not seen
 
 Now:
 
-- **The cube alone** stops the clock only if it looks solved and has lain still, with no turn seen, for a full 1 s. If it does not look solved, that takes 3 s.
+- **The cube alone** stops the clock only if it looks solved and has lain still, with no turn seen, for a full 1 s. If it does not look solved, that takes 3 s. In practice of a step that does not end solved it stays 1 s.
+- **Turning the cube** makes the timer forget wrists that seemed to rest and a solved look from before the turn, and a stop from the cube alone is never timed before the last turn.
 - **With both wrists back,** a solved-looking cube stops it at once, as before. Otherwise nothing may be turned for 0.7 s, except in practice of a step that does not end solved, such as OLL. The time is still the landing.
 - **Looks solved** now means 0.85 of the stickers on each seen face alike, not 0.75. Over 23 filmed solves, both limits hold for the same 91% of the ends, but 0.75 holds for 13.5% of the middle and 0.85 for 7.6%.
 - **The clock is not held** for a low cube that does not look solved, unless both hands are near.

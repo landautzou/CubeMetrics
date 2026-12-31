@@ -20,7 +20,10 @@ type CubeNow =
   | "held low"
   | "turned low"
   | "last layer low"
-  | "solved low, turned";
+  | "solved low"
+  | "solved low, turned"
+  | "slid"
+  | "unread";
 
 function scene(cubeLateBy = 0, endsSolved = true) {
   const hands = createHandsFree(() => endsSolved);
@@ -36,7 +39,8 @@ function scene(cubeLateBy = 0, endsSolved = true) {
   const cubeNow = (now: CubeNow) => {
     frame++;
     const wobble = frame % 2 ? 25 : 0;
-    if (now === "still" || now === "solved") y = REST_Y;
+    if (now === "still" || now === "solved" || now === "unread") y = REST_Y;
+    if (now === "slid") y = REST_Y + 15;
     if (now === "sliding" || now === "nudged") y = REST_Y + wobble;
     if (now === "misread") y = REST_Y - 60;
     if (now === "carried") y = 420 + 3 * (frame % 20);
@@ -47,7 +51,14 @@ function scene(cubeLateBy = 0, endsSolved = true) {
       at,
       cube: now === "unseen" ? null : { x: 700, y },
       turning: now.startsWith("turn") || now.endsWith("turned") ? 0.95 : 0.1,
-      plain: now === "last layer low" ? 0.8 : now.startsWith("solved") || now === "nudged" ? 1 : 0.4,
+      plain:
+        now === "unread"
+          ? null
+          : now === "last layer low"
+            ? 0.8
+            : now.startsWith("solved") || now === "nudged"
+              ? 1
+              : 0.4,
     };
   };
   const self = {
@@ -512,6 +523,22 @@ describe("stopping", () => {
       expect(solving().during(5_000, "turned low").did()).toEqual(STARTED);
     });
 
+    it("does not come from a cube that looks solved only for a moment", () => {
+      const run = solving().during(1_500, "last layer low").during(250, "solved low").during(500, "last layer low");
+      expect(run.did()).not.toContain("stopped");
+    });
+
+    it("forgets wrists that seemed to rest, and a solved look, once the cube is turned", () => {
+      const run = solving().during(300, "held low").during(100, "held low", BOTH).during(2_000, "turned low", NONE);
+      run.during(900, "held low").during(500, "solved low").during(500, "turned low").during(200, "held low", BOTH);
+      expect(run.did()).not.toContain("stopped");
+    });
+
+    it("counts to the last turn when the cube was finished low and the hands are not seen", () => {
+      const { said } = solving().during(2_000, "turned low").during(1_500, "solved low");
+      expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(8_300 + 64, -2), from: "cube" });
+    });
+
     it("does not come from both wrists seeming to rest for a moment", () => {
       const run = solving().during(100, "held low").during(500, "held low", BOTH).during(1_000, "turning", NONE);
       expect(run.did()).not.toContain("stopped");
@@ -528,6 +555,22 @@ describe("stopping", () => {
     it("is at the landing of both hands, once nothing was turned for a moment", () => {
       const { said } = solving().during(60, "still").during(1_000, "still", BOTH);
       expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_360, -2), from: "wrists" });
+    });
+
+    it("stops a practice step within about a second when the hands are not seen", () => {
+      const run = scene(0, false).during(300, "still").during(700, "still", BOTH).during(300, "still", NONE);
+      const { said } = run.during(5_000, "turning").during(1_300, "still");
+      expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_300 + 64, -2), from: "cube" });
+    });
+
+    it("counts from when it came down, not from a short nudge two seconds later", () => {
+      const { said } = solving().during(2_000, "still").during(50, "slid").during(3_500, "still");
+      expect(said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_300 + 64, -2), from: "cube" });
+    });
+
+    it("stops although the stickers cannot be read after the last turn", () => {
+      const run = solving().during(1_500, "unread", BOTH);
+      expect(run.said.at(-1)).toEqual({ did: "stopped", at: expect.closeTo(6_300, -2), from: "wrists" });
     });
 
     it("takes three seconds on the desk when the hands are not seen", () => {

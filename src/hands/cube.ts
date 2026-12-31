@@ -10,7 +10,7 @@ export interface CubeRest {
   movedAt: number | null;
   turnedAt: number;
   solved: boolean;
-  done: boolean;
+  doneSince: number | null;
   y: number | null;
 }
 
@@ -19,7 +19,7 @@ export const UNKNOWN_CUBE: CubeRest = {
   movedAt: null,
   turnedAt: -Infinity,
   solved: false,
-  done: false,
+  doneSince: null,
   y: null,
 };
 
@@ -44,6 +44,7 @@ export function createCubeRest() {
   let toldAt = -Infinity;
   let turns = 0;
   let turnedAt = -Infinity;
+  let doneSince: number | null = null;
 
   const fellUntil = (since: number): number => {
     for (let k = seen.length - 1; k > 0; k--) {
@@ -63,10 +64,14 @@ export function createCubeRest() {
       seen = [];
       still = null;
       movedAt = null;
+      turns = 0;
+      doneSince = null;
     }
     toldAt = at;
-    if (plain !== null) turns = turning > TURNING ? turns + 1 : 0;
-    if (turns >= TURNS) turnedAt = at;
+    if (plain !== null) {
+      turns = turning > TURNING ? turns + 1 : 0;
+      if (turns >= TURNS) turnedAt = at;
+    }
     const last = seen.at(-1);
     if (last ? at - last.at > UNSEEN_MS : cube === null) {
       seen = [];
@@ -86,7 +91,8 @@ export function createCubeRest() {
       }
     }
     const looks = seen.flatMap((s) => (s.plain === null || s.at < at - LOOK_MS ? [] : [s.plain]));
-    const look = looks.length > 0 ? median(looks) : 0;
-    return { still, movedAt, turnedAt, solved: look >= SOLVED, done: look >= DONE, y: cube?.y ?? null };
+    const look = looks.length > 0 ? median(looks) : null;
+    if (look !== null) doneSince = look >= DONE ? (doneSince ?? at) : null;
+    return { still, movedAt, turnedAt, solved: look !== null && look >= SOLVED, doneSince, y: cube?.y ?? null };
   };
 }
