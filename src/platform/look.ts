@@ -1,5 +1,4 @@
 import { OWN_FONT } from "../settings/look";
-import { createGlass, type Glass } from "./glass";
 
 export interface LookPlatform {
   dark: () => boolean;
@@ -7,7 +6,6 @@ export interface LookPlatform {
   picture: (file: Blob) => Promise<Blob>;
   font: (file: Blob) => Promise<() => void>;
   show: (picture: Blob) => { url: string; release: () => void };
-  glass: (canvas: HTMLCanvasElement, onReady: (ready: boolean) => void) => Glass | null;
 }
 
 const WIDEST = 2560;
@@ -51,7 +49,6 @@ export function browserLook(): LookPlatform {
     },
     picture: smallerPicture,
     font: addFont,
-    glass: createGlass,
     show: (picture) => {
       const url = URL.createObjectURL(picture);
       return { url, release: () => URL.revokeObjectURL(url) };

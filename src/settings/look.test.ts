@@ -7,16 +7,13 @@ const look = (patch: Partial<typeof DEFAULTS> = {}, scene: Partial<Scene> = {}) 
 
 describe("the look settings", () => {
   it("start as the site has always looked", () => {
-    expect(look()).toMatchObject({ mode: "light", glass: null });
+    expect(look()).toMatchObject({ mode: "light" });
     expect(look().vars).toMatchObject({
       "--font": "#0c1b33",
       "--bg": "#f4f7fb",
       "--board": "#ffffff",
-      "--panel": "#ffffff",
-      "--dialog": "#ffffff",
       "--link": "#1e5bc6",
       "--line": "#c9d4e3",
-      "--round": "0px",
     });
     expect(look().vars["--text"]).toContain("Schibsted Grotesk");
     expect(look().vars["--digits"]).toMatch(/^digits,/);
@@ -27,7 +24,6 @@ describe("the look settings", () => {
       mode: "dark",
       accent: "#ABCDEF",
       dim: 95,
-      surface: "wood",
       textFont: "zilla",
       background: "own",
     });
@@ -35,7 +31,6 @@ describe("the look settings", () => {
       mode: "dark",
       accent: "#ABCDEF",
       dim: 60,
-      surface: "flat",
       textFont: "zilla",
       background: "own",
     });
@@ -43,17 +38,13 @@ describe("the look settings", () => {
       expect(settingsFrom({ accent }).accent).toBe(DEFAULTS.accent);
   });
 
+  it("forget the Glass style someone had picked before it was removed", () => {
+    expect(settingsFrom({ surface: "glass" })).toEqual(DEFAULTS);
+  });
+
   it("are all on the appearance tab", () => {
     const tab = OPTION_TABS.find((t) => t.tab === "appearance")!;
-    expect(tab.rows.map((r) => r.key)).toEqual([
-      "mode",
-      "accent",
-      "textFont",
-      "timerFont",
-      "background",
-      "dim",
-      "surface",
-    ]);
+    expect(tab.rows.map((r) => r.key)).toEqual(["mode", "accent", "textFont", "timerFont", "background", "dim"]);
   });
 });
 
@@ -87,15 +78,6 @@ describe("lookOf", () => {
         }
     for (const { colour } of ACCENTS) expect(look({ accent: colour }).vars["--link"]).toBe(colour);
     expect(readable("#1e5bc6", ["#ffffff"], 4.5)).toBe("#1e5bc6");
-  });
-
-  it("makes Glass round, nearly solid where it can't be painted, with stickers in the accent colour to see through it", () => {
-    const { glass, vars } = look({ surface: "glass", accent: "#b3246f" });
-    expect(vars).toMatchObject({ "--panel": "rgb(255 255 255 / 0.9)", "--dialog": "rgb(255 255 255 / 0.95)" });
-    expect(vars["--round"]).not.toBe("0px");
-    expect(glass).toMatchObject({ ground: "#f4f7fb", board: "#ffffff" });
-    expect(glass!.backdrop).toMatch(/^data:image\/svg\+xml,/);
-    expect(glass!.backdrop).not.toBe(look({ surface: "glass" }).glass!.backdrop);
   });
 
   it("uses the text font for the digits when asked, and the own font only through its own name", () => {

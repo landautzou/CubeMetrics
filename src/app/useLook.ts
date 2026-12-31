@@ -1,15 +1,6 @@
-import {
-  useCallback,
-  useEffect,
-  useLayoutEffect,
-  useMemo,
-  useRef,
-  useState,
-  useSyncExternalStore,
-  type RefObject,
-} from "react";
-import type { Glass, LookPlatform } from "../platform/browser";
-import { lookOf, type Look, type Scene } from "../settings/look";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import type { LookPlatform } from "../platform/browser";
+import { lookOf, type Scene } from "../settings/look";
 import type { Settings } from "../settings/settings";
 import type { SolveStore } from "../storage/solveStore";
 import type { OwnFiles, OwnKind } from "../viz/LookControls";
@@ -31,7 +22,7 @@ export function useScene(platform: LookPlatform | undefined): Pick<Scene, "dark"
   return { dark };
 }
 
-export function usePaint(settings: Settings, { dark, picture }: Scene): Look {
+export function usePaint(settings: Settings, { dark, picture }: Scene): void {
   const look = useMemo(() => lookOf(settings, { dark, picture }), [settings, dark, picture]);
   useLayoutEffect(() => {
     const { style } = document.documentElement;
@@ -39,35 +30,6 @@ export function usePaint(settings: Settings, { dark, picture }: Scene): Look {
     style.colorScheme = look.mode;
     document.querySelector("meta[name=theme-color]")?.setAttribute("content", look.vars["--board"]!);
   }, [look]);
-  return look;
-}
-
-export function useGlass(
-  platform: LookPlatform | undefined,
-  look: Look,
-  picture: { url: string; dim: number } | null,
-): { canvas: RefObject<HTMLCanvasElement | null>; painted: boolean } {
-  const canvas = useRef<HTMLCanvasElement>(null);
-  const glass = useRef<Glass | null>(null);
-  const [painted, setPainted] = useState(false);
-  const on = look.glass !== null;
-  useEffect(() => {
-    if (!on || !canvas.current) return;
-    glass.current = platform?.glass(canvas.current, setPainted) ?? null;
-    return () => {
-      glass.current?.release();
-      glass.current = null;
-      setPainted(false);
-    };
-  }, [on, platform]);
-  const url = picture?.url;
-  const dim = picture?.dim;
-  useEffect(() => {
-    if (!look.glass) return;
-    const { backdrop, ...rest } = look.glass;
-    glass.current?.paint({ ...rest, picture: url ?? backdrop, dim: dim ?? 0 });
-  }, [look, url, dim, platform]);
-  return { canvas, painted };
 }
 
 interface InUse {

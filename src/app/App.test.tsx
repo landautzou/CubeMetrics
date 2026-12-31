@@ -1,7 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { App } from "./App";
-import type { AnalysisPlatform, Glass, LookPlatform, Platform, Recording } from "../platform/browser";
+import type { AnalysisPlatform, LookPlatform, Platform, Recording } from "../platform/browser";
 import type { FromSearch, ToSearch } from "../analysis/protocol";
 import type { FromFollow, ToFollow } from "../analysis/followProtocol";
 import type { FromReader, ToReader } from "../reading/protocol";
@@ -406,7 +406,6 @@ describe("appearance", () => {
       picture: vi.fn<LookPlatform["picture"]>(async (file) => file),
       font: vi.fn<LookPlatform["font"]>(async () => () => {}),
       show: vi.fn<LookPlatform["show"]>(() => ({ url: "blob:shown", release: () => {} })),
-      glass: vi.fn<LookPlatform["glass"]>(() => null),
       ...overrides,
     };
     const setDark = (dark: boolean) =>
@@ -422,10 +421,9 @@ describe("appearance", () => {
     });
   };
 
-  it("starts in today's look, and paints the mode, the accent and the style as they are picked", async () => {
+  it("starts in today's look, and paints the mode and the accent as they are picked", async () => {
     const { store } = await setup();
     expect(painted("--bg")).toBe("#f4f7fb");
-    expect(screen.getByTestId("app")).not.toHaveAttribute("data-glass");
     openSettings();
     choose("Mode", "Dark");
     expect(painted("--bg")).toBe("#0d1420");
@@ -435,32 +433,9 @@ describe("appearance", () => {
     expect(painted("--link")).toBe("#0b7285");
     fireEvent.change(screen.getByLabelText("Your own accent colour"), { target: { value: "#6b0000" } });
     expect(painted("--link")).toBe("#6b0000");
-    choose("Style", "Glass");
-    expect(screen.getByTestId("app")).toHaveAttribute("data-glass");
-    expect(JSON.parse(store.get(SETTINGS_KEY)!)).toMatchObject({ accent: "#6b0000", surface: "glass" });
+    expect(JSON.parse(store.get(SETTINGS_KEY)!)).toMatchObject({ accent: "#6b0000" });
     fireEvent.click(screen.getByRole("button", { name: "Reset" }));
     expect(painted("--link")).toBe("#1e5bc6");
-    expect(screen.getByTestId("app")).not.toHaveAttribute("data-glass");
-  });
-
-  it("paints Glass over the stickers or the user's picture, camera on or off, and stays readable where it can't", async () => {
-    const paint = vi.fn<Glass["paint"]>();
-    const release = vi.fn<() => void>();
-    const glass = vi.fn<LookPlatform["glass"]>((_, onReady) => (onReady(true), { paint, release }));
-    await setup({ look: fakeLook({ glass }).look }, { [SETTINGS_KEY]: JSON.stringify({ surface: "glass" }) });
-    expect(screen.getByTestId("app")).toHaveAttribute("data-glass", "painted");
-    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ dim: 0, board: "#ffffff" }));
-    expect(paint.mock.lastCall![0].picture).toMatch(/^data:image/);
-    openSettings();
-    choose("Mode", "Dark");
-    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ ground: "#0d1420" }));
-    await give("Picture file", "beach.jpg");
-    expect(paint).toHaveBeenLastCalledWith(expect.objectContaining({ picture: "blob:shown", dim: 60 }));
-    choose("Style", "Flat");
-    expect(release).toHaveBeenCalledTimes(1);
-    cleanup();
-    await setup({ look: fakeLook().look }, { [SETTINGS_KEY]: JSON.stringify({ surface: "glass" }) });
-    expect(screen.getByTestId("app")).toHaveAttribute("data-glass", "plain");
   });
 
   it("changes with the computer when it matches the computer", async () => {
