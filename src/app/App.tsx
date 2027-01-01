@@ -29,7 +29,7 @@ import { Notices } from "../viz/Notices";
 import { formatAverage, formatDiff, formatSingle, formatSolve, type TimeFormat } from "../stats/format";
 import type { Platform } from "../platform/browser";
 import { loadSettings, saveSettings } from "./savedData";
-import { useGlass, useOwnLook, usePaint, useScene } from "./useLook";
+import { useOwnLook, usePaint, useScene } from "./useLook";
 import { useTransfer } from "./useTransfer";
 import { useLibrary, useSolves } from "./useSolves";
 import { useScrambles } from "./useScrambles";
@@ -259,9 +259,7 @@ function Timer({
   );
   const own = useOwnLook({ platform: deps.look, store, settings, onChange: patchSettings, notify });
   const { dark } = useScene(deps.look);
-  const look = usePaint(settings, { dark, picture: own.url !== null });
-  const glass = useGlass(deps.look, look, own.url === null ? null : { url: own.url, dim: settings.dim });
-  const behind = own.url ?? look.glass?.backdrop;
+  usePaint(settings, { dark, picture: own.url !== null });
   const watcherRef = useRef<FrameWatcher | null>(null);
   const analysis = useAnalysis({
     analysis: deps.analysis,
@@ -596,18 +594,9 @@ function Timer({
       data-training={training.open || undefined}
       data-all-cases={allCases || undefined}
       data-recap={recap.open || undefined}
-      data-glass={look.glass ? (glass.painted ? "painted" : "plain") : undefined}
       onClick={() => setMenu(false)}
     >
-      {behind && (
-        <div
-          className="cm-picture"
-          data-own={own.url !== null || undefined}
-          data-testid="picture"
-          style={{ backgroundImage: `url("${behind}")` }}
-        />
-      )}
-      {look.glass && <canvas ref={glass.canvas} className="cm-glass" style={hide} aria-hidden="true" />}
+      {own.url && <div className="cm-picture" data-testid="picture" style={{ backgroundImage: `url("${own.url}")` }} />}
       <Topbar
         scramble={shownScramble}
         settings={settings}

@@ -12,7 +12,7 @@ Steps 1 to 6 are built. Step 7 is next. Before you build a step, add its task li
 | ---- | ---------------------------------------- | ------------------------------------------------------------------------------ |
 | 1    | Menu, digits, licence and Credits        | Built in PR 42                                                                 |
 | 2    | Full backup, offline use and install     | Built in PR 43                                                                 |
-| 3    | Appearance tab                           | Built in PR 44. Glass was rebuilt on 2026-12-28                                |
+| 3    | Appearance tab                           | Built in PR 44. Glass was removed on 2026-12-31                                |
 | 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
 | 5    | Trainer                                  | Built in PR 49, changed after use in PR 52 and on 2026-12-28                   |
 | 6    | Recap                                    | Built in PR 55                                                                 |
@@ -21,6 +21,7 @@ Steps 1 to 6 are built. Step 7 is next. Before you build a step, add its task li
 | 9    | "How does this work"                     | Needs steps 5 to 8, so that it shows the final screens                         |
 | 10   | Friends test it, then solves can be sent | Needs step 8                                                                   |
 | 11   | Timer for phones and tablets             | Needs the computer version to be finished                                      |
+| 12   | 1v1 races against people who are online  | Needs step 8. Best after step 10, when there are people to race                |
 | -    | Colour-blind support                     | Later, no date                                                                 |
 | -    | Slow cameras, around 20 fps              | Later, no date. The owner put it off on 2026-12-28                             |
 
@@ -31,7 +32,7 @@ The owner dropped WCA linking and Bluetooth cubes. Other languages are not plann
 - The owner merges the pull requests in order. Every pull request targets `main`.
 - `npm run check` passes on GitHub before a merge.
 - With untouched settings, the page keeps its current look.
-- Corners are square in the Flat style. Do not use Inter, IBM Plex or another font the owner called AI-looking.
+- Corners are square. The owner had the Glass style removed, so do not bring it back. Do not use Inter, IBM Plex or another font the owner called AI-looking.
 - The menu lists only items that work.
 - Nothing new uses the graphics card while the reader is reading the cube.
 - Credits lists every borrowed font, icon set, model, library and algorithm list.
@@ -41,7 +42,6 @@ The owner dropped WCA linking and Bluetooth cubes. Other languages are not plann
 The tests do not cover these. The owner tries them at the desk.
 
 - [x] Pick your own colours and fonts in Settings → Appearance.
-- [ ] Use the new Glass with the real camera on, and check that solves are still read.
 - [ ] Analyse a solve with the internet off, after two visits with the camera on.
 - [ ] Install the app from ☰ → Help → Install app.
 - [x] Pick another camera in ☰ → Camera → Set up camera, then pull its cable out.
@@ -82,6 +82,23 @@ A short tour in the menu shows one of the owner's solves. It uses the moves and 
 
 Build a timer layout for small screens.
 
+### Step 12: 1v1 races
+
+The owner asked for this on 2026-12-31: two people who are online race each other in the app.
+
+- ☰ gets a "1v1" item. It shows how many people are online and looking for a race.
+- Two people who are looking are paired. Both get the same scramble, both say they are ready, and each solves on their own timer. The app then shows both times and who won.
+- If nobody is online, the page says so and offers a link to send to a friend.
+- Supabase Realtime already connects the phone and the computer in step 7. It can also show who is online and pass the times between two people.
+
+The owner still has to decide:
+
+- Does a race need an account, or is a nickname enough?
+- Is a race one solve, or the best of several?
+- Are people paired with someone of about their own speed, or with whoever is there?
+- Do race solves go into the normal solve list?
+- Must the camera see the solve, so that a typed or faked time does not count?
+
 ### Later: colour-blind support
 
 Put letters on the cube net, and add cues that do not depend on red and green.
@@ -109,9 +126,6 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 - `src/settings/look.ts` turns the settings into the CSS variables that `src/app/app.css` uses.
 - Links and averages have a contrast of at least 4.5 to 1, or 7 to 1 over a picture. The app makes an accent colour lighter or darker until it reaches that.
 - `src/app/useLook.ts` keeps the user's own picture and font in the browser's private file storage. They are not in a backup. If one is missing, the app returns to the built-in look and says so.
-- Glass is painted by `src/platform/glass.ts`, with a shader modelled on [Liquid Glass JS](https://github.com/dashersw/liquid-glass-js), which the owner chose. The library takes a picture of the page and gives every panel its own canvas. Here one canvas behind the page holds all panels, and what lies behind them is known: the user's picture, or cube stickers in the accent colour.
-- It is painted only when a panel changes its size or place, so it stays on with the camera. Measured at 2560x1440 on an Intel Arc: nothing is painted while the page stands still or the clock runs, and one paint takes about 20 ms.
-- Windows, the menu and notices lie over other things, so they show a blurred still of the background instead. Without WebGL, Glass is round and nearly solid.
 
 ### Step 4: camera picker
 
