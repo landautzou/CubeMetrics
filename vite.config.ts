@@ -16,6 +16,7 @@ export default defineConfig({
   build: {
     modulePreload: false,
     rolldownOptions: {
+      input: { index: "index.html", phone: "phone.html" },
       output: {
         // Keep the worker's imports out of the entry chunk, so loading them
         // never runs the app's startup code inside the worker.

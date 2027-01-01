@@ -777,6 +777,9 @@ body {
 .cm-camera-from-camera .cm-cam-stage > video {
   object-fit: cover;
 }
+.cm-camera[data-upright] .cm-cam-stage > video {
+  object-fit: contain;
+}
 .cm-cam-top {
   position: absolute;
   z-index: 1;
@@ -1698,6 +1701,13 @@ body {
   margin: 0.4rem 0;
   background: #000;
 }
+.cm-hands-picture[data-upright],
+.cm-dialog-guide .cm-hands-picture[data-upright] {
+  aspect-ratio: 9 / 16;
+  width: auto;
+  height: min(24rem, 48vh);
+  margin: 0.4rem auto;
+}
 .cm-hands-picture video {
   position: absolute;
   inset: 0;
@@ -1758,6 +1768,31 @@ body {
 }
 .cm-phone .cm-choices {
   margin-left: 0.8em;
+}
+.cm-phone-scan {
+  display: grid;
+  grid-template-columns: auto auto;
+  justify-content: center;
+  gap: 0 1.6rem;
+  align-items: center;
+  margin: 0.6rem 0;
+}
+.cm-phone-scan ol {
+  max-width: 30rem;
+  margin: 0;
+  text-align: left;
+  padding-left: 1.2em;
+}
+.cm-phone-scan p {
+  grid-column: 1 / -1;
+  margin: 0.6rem 0 0;
+}
+.cm-qr {
+  width: 10.5rem;
+  height: 10.5rem;
+}
+.cm-phone-other summary {
+  cursor: pointer;
 }
 .cm-phone h3 {
   margin: 0.6rem 0 0.2rem;

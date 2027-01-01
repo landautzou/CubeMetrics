@@ -4,26 +4,26 @@
 
 The decisions come from the owner's interview on 2026-12-25. The drafts are on the "CubeMetrics menu and digits draft" canvas.
 
-Steps 1 to 6 are built. Step 7 is next. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
+Steps 1 to 7 are built. Step 8 is next. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
 
 ## Steps
 
-| Step | What                                     | State                                                                          |
-| ---- | ---------------------------------------- | ------------------------------------------------------------------------------ |
-| 1    | Menu, digits, licence and Credits        | Built in PR 42                                                                 |
-| 2    | Full backup, offline use and install     | Built in PR 43                                                                 |
-| 3    | Appearance tab                           | Built in PR 44. Glass was removed on 2026-12-31                                |
-| 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15      |
-| 5    | Trainer                                  | Built in PR 49, changed after use in PR 52 and on 2026-12-28                   |
-| 6    | Recap                                    | Built in PR 55                                                                 |
-| 7    | Phone camera by QR code                  | Needs a video quality test, a clickable draft and the owner's Supabase project |
-| 8    | Accounts and sync                        | Needs the owner's Supabase project                                             |
-| 9    | "How does this work"                     | Needs steps 5 to 8, so that it shows the final screens                         |
-| 10   | Friends test it, then solves can be sent | Needs step 8                                                                   |
-| 11   | Timer for phones and tablets             | Needs the computer version to be finished                                      |
-| 12   | 1v1 races against people who are online  | Needs step 8. Best after step 10, when there are people to race                |
-| -    | Colour-blind support                     | Later, no date                                                                 |
-| -    | Slow cameras, around 20 fps              | Later, no date. The owner put it off on 2026-12-28                             |
+| Step | What                                     | State                                                                     |
+| ---- | ---------------------------------------- | ------------------------------------------------------------------------- |
+| 1    | Menu, digits, licence and Credits        | Built in PR 42                                                            |
+| 2    | Full backup, offline use and install     | Built in PR 43                                                            |
+| 3    | Appearance tab                           | Built in PR 44. Glass was removed on 2026-12-31                           |
+| 4    | Camera picker                            | Built in PR 47. The Mac steps wait for the owner's Mac, around 2027-01-15 |
+| 5    | Trainer                                  | Built in PR 49, changed after use in PR 52 and on 2026-12-28              |
+| 6    | Recap                                    | Built in PR 55                                                            |
+| 7    | Phone camera by QR code                  | Built on 2026-12-31. Shows once the owner's Supabase project is set up    |
+| 8    | Accounts and sync                        | Needs the owner's Supabase project                                        |
+| 9    | "How does this work"                     | Needs steps 5 to 8, so that it shows the final screens                    |
+| 10   | Friends test it, then solves can be sent | Needs step 8                                                              |
+| 11   | Timer for phones and tablets             | Needs the computer version to be finished                                 |
+| 12   | 1v1 races against people who are online  | Needs step 8. Best after step 10, when there are people to race           |
+| -    | Colour-blind support                     | Later, no date                                                            |
+| -    | Slow cameras, around 20 fps              | Later, no date. The owner put it off on 2026-12-28                        |
 
 The owner dropped WCA linking and Bluetooth cubes. Other languages are not planned for now.
 
@@ -37,7 +37,7 @@ The owner dropped WCA linking and Bluetooth cubes. Other languages are not plann
 - Nothing new uses the graphics card while the reader is reading the cube.
 - Credits lists every borrowed font, icon set, model, library and algorithm list.
 
-## Still to try on steps 1 to 6
+## Still to try on steps 1 to 7
 
 The tests do not cover these. The owner tries them at the desk.
 
@@ -50,16 +50,12 @@ The tests do not cover these. The owner tries them at the desk.
 - [ ] Train with the hands-free timer.
 - [x] Open the recap after a day of solves with the camera on, and check its losses against the solves it links to.
 - [x] Scramble with the camera on, and see whether the scramble check is right.
+- [ ] Set up the Supabase project from `docs/server.md`, then use an iPhone as the camera: connect it, check the camera, and time a solve.
+- [ ] Lock the phone in the middle, open its page again, and see that the picture comes back.
+- [ ] Teach the hands-free timer with the phone standing upright.
 - [ ] Practice one list, then open another, and mark and undo cases there.
 
 ## Next steps
-
-### Step 7: phone camera by QR code
-
-- `docs/research/iphone-to-windows.md` compares the ways to use an iPhone with Windows. It suggests a first test on a real iPhone with VDO.Ninja, which needs no code.
-- Test the video quality first. Send old recordings through the same kind of video link and count how many solves are still read correctly.
-- The user scans a QR code, and the phone sends its video straight to the computer.
-- Supabase connects the two devices. The video does not pass through it.
 
 ### Step 8: accounts and sync
 
@@ -103,7 +99,7 @@ The owner still has to decide:
 
 Put letters on the cube net, and add cues that do not depend on red and green.
 
-## What steps 1 to 6 built
+## What steps 1 to 7 built
 
 ### Step 1: menu, digits, licence and Credits
 
@@ -150,3 +146,13 @@ Put letters on the cube net, and add cues that do not depend on red and green.
 - `src/training/recap.ts` holds the rules: `inPeriod`, `stepsSeen` and `recapOf`. The time lost in a step comes from `src/analysis/stepCost.ts`. It returns figures and kinds, never sentences.
 - `src/app/useRecap.ts` reads the saved analyses while the page is open. `src/viz/Recap.tsx` writes the sentences and draws the page.
 - Tests: the rules in `recap.test.ts`, and the page, its links, the drill and the keys in `App.test.tsx`.
+
+### Step 7: phone camera
+
+- `phone.html` is a second page of the site. `src/phone/PhonePage.tsx` draws it, and `src/platform/phoneCamera.ts` opens the camera and keeps the screen on.
+- `src/platform/phoneLink.ts` holds both ends of the connection. The phone says it is here every 2 seconds while it is free, and only a computer that wants it answers, so a second window can't take a phone that is in use. `src/video/phone.ts` holds the messages.
+- `src/platform/cloud.ts` opens Supabase, only when it is needed. Without the two settings from `docs/server.md` the QR code is not shown.
+- The phone turns its pictures itself, because the reader does not look at the turn mark that comes with a video. It asks for 1280×720 at 60 fps and at most 12 Mbit/s.
+- The phone is the camera `phone` in the list of cameras. `src/app/usePhone.ts` waits for it when it is chosen and not there. If the phone is found and its picture does not arrive, the app says so and stops trying until the user opens "Use your phone" again.
+- A phone stands upright, so the camera check accepts an upright picture, and the wrist boxes have places of their own for it.
+- Tested by sending six old 60 fps solves through the page between two browsers on one computer, then reading the recordings. All six read with no wrong turns, the same as the originals. One of three tries of one solve was lost; that recording started blurry and stopped before the last turns. When the browser may shrink the picture to keep its speed, four of the six were lost, so the page tells it to keep the full size.

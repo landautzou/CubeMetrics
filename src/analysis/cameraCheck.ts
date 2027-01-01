@@ -17,10 +17,12 @@ export interface Finding {
 export const CHECK_MS = 2000;
 
 const LEAST_FPS = 30;
-const LEAST_WIDTH = 1280;
+const LEAST_LONG = 1280;
+const LEAST_SHORT = 720;
 const LEAST_FOUND = 0.5;
 const SMALLEST = 0.12;
 const LARGEST = 0.6;
+const LARGEST_UPRIGHT = 0.9;
 const OFF_CENTRE = 0.3;
 const LEAST_SURE = 0.65;
 const COLOURS = 7;
@@ -49,9 +51,8 @@ function rate(frames: readonly number[]): Finding {
 }
 
 function resolution({ width, height }: FrameSize): Finding {
-  if (height > width)
-    return { good: false, text: `The picture is upright (${width}×${height}). Turn the phone or camera on its side.` };
-  return width >= LEAST_WIDTH
+  const enough = Math.max(width, height) >= LEAST_LONG && Math.min(width, height) >= LEAST_SHORT;
+  return enough
     ? { good: true, text: `Each picture is ${width}×${height}.` }
     : {
         good: false,
@@ -60,18 +61,20 @@ function resolution({ width, height }: FrameSize): Finding {
 }
 
 function placement(boxes: readonly Box[], { width, height }: FrameSize): Finding[] {
+  const upright = height > width;
   const size = median(boxes.map((box) => box.size)) / width;
+  const smallest = (SMALLEST * Math.max(width, height)) / width;
   const across = median(boxes.map((box) => box.cx)) / width - 0.5;
   const down = median(boxes.map((box) => box.cy)) / height - 0.5;
   const fills = `The cube fills ${percent(size)} of the picture's width`;
   const centred = Math.max(Math.abs(across), Math.abs(down)) <= OFF_CENTRE;
   return [
-    size < SMALLEST
+    size < smallest
       ? {
           good: false,
           text: `${fills}, too little to read the stickers. Move the camera closer, or hold the cube nearer to it.`,
         }
-      : size > LARGEST
+      : size > (upright ? LARGEST_UPRIGHT : LARGEST)
         ? { good: false, text: `${fills}, so turns leave the picture. Move the camera back.` }
         : { good: true, text: `${fills}.` },
     centred

@@ -26,6 +26,7 @@ function guide(props: Partial<Props> = {}) {
       camera={ON}
       cameras={[]}
       cameraId="a"
+      phone={null}
       canTime={true}
       timing={FAST}
       check={null}
@@ -77,7 +78,26 @@ describe("CameraGuide", () => {
     expect(list()).toBeDisabled();
   });
 
-  it("tells how to use a phone: two ways for Android, and not yet for iPhone", () => {
+  it("shows a code to scan for any phone, looks for the phone while it shows, and says when it is connected", () => {
+    const onLooking = vi.fn<(looking: boolean) => void>();
+    const pairing = { link: "https://site/phone.html#code", connected: false, onLooking };
+    const { dialog, button } = guide({ phone: pairing });
+    expect(onLooking).not.toHaveBeenCalled();
+    fireEvent.click(button("Use your phone")!);
+    expect(within(dialog).getByRole("img", { name: "Code to scan with your phone" })).toBeInTheDocument();
+    expect(dialog).toHaveTextContent("same Wi-Fi");
+    expect(button("iPhone")).toBeNull();
+    expect(onLooking).toHaveBeenLastCalledWith(true);
+    fireEvent.click(button("Use your phone")!);
+    expect(onLooking).toHaveBeenLastCalledWith(false);
+    cleanup();
+    const connected = guide({ phone: { ...pairing, connected: true } });
+    fireEvent.click(connected.button("Use your phone")!);
+    expect(connected.dialog).toHaveTextContent("The phone is connected");
+    expect(within(connected.dialog).queryByRole("img")).toBeNull();
+  });
+
+  it("without a server, tells how to use a phone: two ways for Android, and not yet for iPhone", () => {
     const { dialog, button } = guide();
     expect(button("iPhone")).toBeNull();
     fireEvent.click(button("Use your phone")!);
@@ -87,7 +107,6 @@ describe("CameraGuide", () => {
     expect(dialog).not.toHaveTextContent("Not yet");
     expect(dialog).toHaveTextContent("Use as connected camera");
     expect(dialog).toHaveTextContent("choose Webcam");
-    expect(dialog).toHaveTextContent("on its side");
   });
 
   it("asks for the webcam when an uploaded video is showing", () => {

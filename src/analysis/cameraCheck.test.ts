@@ -43,9 +43,18 @@ describe("checkCamera", () => {
     expect(check.map((f) => f.text).join(" ")).toMatch(/60 frames a second.*1280×720.*120 of 120 frames.*85% sure/);
   });
 
+  it("passes a phone that stands upright, where the same cube fills more of the width", () => {
+    expect(problems(checkCamera(look({ width: 720, height: 1280, size: 0.7 })))).toEqual([]);
+  });
+
   it.each([
     ["a slow camera", { fps: 24 }, /24 frames a second.*Close games and other programs/],
-    ["a phone that stands upright", { width: 720, height: 1280 }, /upright \(720×1280\).*on its side/],
+    ["an upright picture with too few pixels", { width: 412, height: 734 }, /412×734.*1280×720/],
+    [
+      "a small cube in an upright picture",
+      { width: 720, height: 1280, size: 0.18 },
+      /18% of the picture's width.*closer/,
+    ],
     ["a low resolution", { width: 640, height: 480 }, /640×480.*1280×720/],
     ["a small cube", { size: 0.08 }, /8% of the picture's width.*closer/],
     ["a cube that fills the picture", { size: 0.7 }, /70% of the picture's width.*back/],

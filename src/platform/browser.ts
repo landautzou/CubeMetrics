@@ -4,6 +4,9 @@ import { browserSolveStore } from "./browserSolveStore";
 import { browserInstall, type InstallOffer } from "./install";
 import { browserLook, type LookPlatform } from "./look";
 import { choicesFrom, type CameraChoice } from "../video/cameras";
+import { PHONE } from "../video/phone";
+import { hasCloud, joinRoom } from "./cloud";
+import { phoneLink, type PhoneLink } from "./phoneLink";
 import { pieceName } from "../cube/moves";
 import type { ReplayView, Shades } from "../cube/view";
 
@@ -37,6 +40,7 @@ export interface Platform {
   toggleFullscreen: () => void;
   openCamera: (id?: string) => Promise<MediaStream>;
   cameras?: CameraList;
+  phone?: Pick<PhoneLink, "link" | "find">;
   openVideoFile: (file: File) => { url: string; release: () => void };
   showReplay: (host: HTMLElement) => ReplayView;
   analysis?: AnalysisPlatform;
@@ -45,12 +49,14 @@ export interface Platform {
 }
 
 export function createBrowserPlatform(): Platform {
+  const storage = browserStorage();
+  const phone = hasCloud ? phoneLink({ join: joinRoom, storage, page: phonePage() }) : undefined;
   return {
     now: () => performance.now(),
     today: () => new Date(),
     nextScramble,
     scrambleTo,
-    storage: browserStorage(),
+    storage,
     solveStore: browserSolveStore(),
     record,
     speak: createSpeaker(),
@@ -59,8 +65,9 @@ export function createBrowserPlatform(): Platform {
     openUrl: (url) => void window.open(url, "_blank", "noopener"),
     confirm: (message) => window.confirm(message),
     toggleFullscreen,
-    openCamera,
-    cameras: browserCameras(),
+    openCamera: (id) => (phone && id === PHONE.id ? phone.open() : openCamera(id)),
+    cameras: browserCameras(() => phone?.used() ?? false),
+    ...(phone ? { phone } : {}),
     openVideoFile,
     showReplay,
     analysis: browserAnalysis(),
@@ -141,9 +148,14 @@ async function openCamera(id?: string): Promise<MediaStream> {
   return navigator.mediaDevices.getUserMedia({ audio: false, video });
 }
 
-function browserCameras(): CameraList {
+const phonePage = () => new URL(`${import.meta.env.BASE_URL}phone.html`, location.href).href;
+
+function browserCameras(phoneUsed: () => boolean): CameraList {
   return {
-    list: async () => choicesFrom((await navigator.mediaDevices?.enumerateDevices()) ?? []),
+    list: async () => [
+      ...choicesFrom((await navigator.mediaDevices?.enumerateDevices()) ?? []),
+      ...(phoneUsed() ? [PHONE] : []),
+    ],
     watch: (changed) => {
       navigator.mediaDevices?.addEventListener("devicechange", changed);
       return () => navigator.mediaDevices?.removeEventListener("devicechange", changed);

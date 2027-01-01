@@ -2617,6 +2617,40 @@ describe("camera panel", () => {
       expect(again.deps.openCamera).toHaveBeenLastCalledWith("phone");
     });
 
+    it("switches to a phone that scans the code, and back to waiting for it on the next visit", async () => {
+      const { analysis } = fakeAnalysis();
+      let phoneIsHere = () => {};
+      const find = vi.fn<NonNullable<Platform["phone"]>["find"]>(
+        () => new Promise((resolve) => (phoneIsHere = resolve)),
+      );
+      const phone = { link: () => "https://site/phone.html#code", find };
+      const { store, deps } = await setup({ ...twoCameras(), analysis, phone });
+      await measured("Webcam C920");
+      expect(find).not.toHaveBeenCalled();
+      fromMenu("Set up camera");
+      fireEvent.click(within(guideWindow()).getByRole("button", { name: "Use your phone" }));
+      expect(find).toHaveBeenCalledTimes(1);
+      await act(async () => phoneIsHere());
+      expect(deps.openCamera).toHaveBeenLastCalledWith("phone");
+      await measured("Pixel 9");
+      expect(guideWindow()).toHaveTextContent("The phone is connected");
+      cleanup();
+      const missing = vi.fn<Platform["openCamera"]>(async (id) => {
+        if (id === "phone") throw new DOMException("no", "NotFoundError");
+        return plugged("desk", "Webcam C920");
+      });
+      await setup({ ...twoCameras(), openCamera: missing, analysis, phone }, Object.fromEntries(store));
+      expect(await screen.findByText("Phone is not connected, so the default camera is on.")).toBeInTheDocument();
+      expect(find).toHaveBeenCalledTimes(2);
+      await act(async () => phoneIsHere());
+      expect(missing.mock.calls.filter(([id]) => id === "phone")).toHaveLength(2);
+      expect(await screen.findByText(/found, but its picture did not arrive/)).toBeInTheDocument();
+      expect(find).toHaveBeenCalledTimes(2);
+      fromMenu("Set up camera");
+      fireEvent.click(within(guideWindow()).getByRole("button", { name: "Use your phone" }));
+      expect(find).toHaveBeenCalledTimes(3);
+    });
+
     it("lists the cameras as soon as one is allowed, so a slow one can be left for another", async () => {
       const { analysis } = fakeAnalysis();
       let allowed = false;

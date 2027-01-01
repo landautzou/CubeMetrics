@@ -1,7 +1,6 @@
-import type { Zone } from "../hands/places";
+import { SMALL_WIDTH, type Zone } from "../hands/places";
 import type { Patch } from "../hands/wrists";
 
-const SMALL_WIDTH = 320;
 const COLOUR: Partial<Record<VideoPixelFormat, readonly [number, number, number]>> = {
   RGBA: [0, 1, 2],
   RGBX: [0, 1, 2],
@@ -41,11 +40,11 @@ export function shrink(
 export async function smallPicture(frame: VideoFrame, area: Zone): Promise<Patch | null> {
   const { format } = frame;
   const seen = frame.visibleRect;
-  const block = (seen?.width ?? 0) / SMALL_WIDTH;
+  const block = Math.max(seen?.width ?? 0, seen?.height ?? 0) / SMALL_WIDTH;
   const colour = format ? COLOUR[format] : undefined;
   if (!seen || !Number.isInteger(block) || block % 2 !== 0) return null;
   if (!colour && !BRIGHTNESS_FIRST.includes(format)) return null;
-  if ((area.y + area.height) * block > seen.height) return null;
+  if ((area.x + area.width) * block > seen.width || (area.y + area.height) * block > seen.height) return null;
   const rect = {
     x: seen.x + area.x * block,
     y: seen.y + area.y * block,

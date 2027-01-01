@@ -19,7 +19,16 @@ const USB_IDS = /\s*\([0-9a-f]{4}:[0-9a-f]{4}\)\s*$/i;
 
 export const cameraName = (label: string) => label.replace(USB_IDS, "").trim();
 
+const NAMED = new WeakMap<MediaStream, CameraChoice>();
+
+export function named(stream: MediaStream, camera: CameraChoice): MediaStream {
+  NAMED.set(stream, camera);
+  return stream;
+}
+
 export function cameraOf(stream: MediaStream): CameraChoice {
+  const known = NAMED.get(stream);
+  if (known) return known;
   const track = stream.getVideoTracks()[0];
   return { id: track?.getSettings().deviceId ?? "", name: cameraName(track?.label ?? "") };
 }
