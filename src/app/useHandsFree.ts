@@ -16,9 +16,9 @@ const FROM_CUBE =
 
 export type Lesson = LearnStep | Learned | null;
 
-function follow(places: Places) {
+function follow(places: Places, endsSolved: () => boolean) {
   const wrists = wristsOf(places);
-  const hands = createHandsFree();
+  const hands = createHandsFree(endsSolved);
   return {
     area: wrists.area,
     hands,
@@ -36,6 +36,7 @@ export function useHandsFree(options: {
   on: boolean;
   setupOpen: boolean;
   blocked: () => boolean;
+  endsSolved: () => boolean;
   currentPhase: () => TimerState["phase"];
   dispatch: (event: TimerEvent) => void;
   notify: (text: string) => void;
@@ -97,7 +98,7 @@ export function useHandsFree(options: {
         forget();
         return null;
       }
-      return (following.current ??= follow(places!)).area;
+      return (following.current ??= follow(places!, () => latest.current.endsSolved())).area;
     };
     const seen = (picture: Patch | null, at: number, area: ReturnType<typeof around>) => {
       waiting--;

@@ -348,6 +348,7 @@ function Timer({
     on: settings.handsFree,
     setupOpen: dialog?.type === "hands",
     blocked: () => dialog !== null || recap.open || menu || document.hidden || typingInTextBox(),
+    endsSolved: () => !isTraining || !training.forCamera || training.forCamera.drill.step === "pll",
     currentPhase,
     dispatch,
     notify,

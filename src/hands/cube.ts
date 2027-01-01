@@ -8,11 +8,20 @@ export interface CubeSight {
 export interface CubeRest {
   still: { y: number; since: number; downAt: number } | null;
   movedAt: number | null;
+  turnedAt: number;
   solved: boolean;
+  doneSince: number | null;
   y: number | null;
 }
 
-export const UNKNOWN_CUBE: CubeRest = { still: null, movedAt: null, solved: false, y: null };
+export const UNKNOWN_CUBE: CubeRest = {
+  still: null,
+  movedAt: null,
+  turnedAt: -Infinity,
+  solved: false,
+  doneSince: null,
+  y: null,
+};
 
 const WINDOW_MS = 185;
 const STILL = 14;
@@ -20,6 +29,9 @@ const FALLING = 0.84;
 const FALL_MS = 1500;
 const LOOK_MS = 200;
 const SOLVED = 0.75;
+const DONE = 0.85;
+const TURNING = 0.8;
+const TURNS = 2;
 const UNSEEN_MS = 500;
 
 const median = (values: readonly number[]) => [...values].sort((a, b) => a - b)[Math.floor(values.length / 2)]!;
@@ -30,6 +42,9 @@ export function createCubeRest() {
   let still: CubeRest["still"] = null;
   let movedAt: number | null = null;
   let toldAt = -Infinity;
+  let turns = 0;
+  let turnedAt = -Infinity;
+  let doneSince: number | null = null;
 
   const fellUntil = (since: number): number => {
     for (let k = seen.length - 1; k > 0; k--) {
@@ -44,13 +59,19 @@ export function createCubeRest() {
     movedAt = at;
   };
 
-  return ({ at, cube, plain }: CubeSight): CubeRest => {
+  return ({ at, cube, turning, plain }: CubeSight): CubeRest => {
     if (at - toldAt > UNSEEN_MS) {
       seen = [];
       still = null;
       movedAt = null;
+      turns = 0;
+      doneSince = null;
     }
     toldAt = at;
+    if (plain !== null) {
+      turns = turning > TURNING ? turns + 1 : 0;
+      if (turns >= TURNS) turnedAt = at;
+    }
     const last = seen.at(-1);
     if (last ? at - last.at > UNSEEN_MS : cube === null) {
       seen = [];
@@ -70,6 +91,8 @@ export function createCubeRest() {
       }
     }
     const looks = seen.flatMap((s) => (s.plain === null || s.at < at - LOOK_MS ? [] : [s.plain]));
-    return { still, movedAt, solved: looks.length > 0 && median(looks) >= SOLVED, y: cube?.y ?? null };
+    const look = looks.length > 0 ? median(looks) : null;
+    if (look !== null) doneSince = look >= DONE ? (doneSince ?? at) : null;
+    return { still, movedAt, turnedAt, solved: look !== null && look >= SOLVED, doneSince, y: cube?.y ?? null };
   };
 }

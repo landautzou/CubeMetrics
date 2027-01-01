@@ -177,7 +177,7 @@ The picture had to favour an ending by 1.5 a frame. Real +2s favour theirs by on
 **The owner's rules.** Ready needs both wrists inside their boxes and still for 0.5 s, with the cube lying still in view. Not ready is the default. The cube moving, a wrist leaving, or either out of view drops ready and restarts the 0.5 s, with a little patience since 2026-12-26 (see "Ready that lets go too easily"). Escape undoes ready until both hands have left and come back.
 
 - **Start:** both wrists lift, then the cube is picked up and turned. The clock shows only once that is certain, counted from the lift. If it is not certain, nothing is shown or saved. Certain means at least 0.5 s after the lift, the cube 15 pixels up, and three readings in a row that say it is being turned, or 2 s in the air.
-- **Stop:** the cube lies still and both wrists are back. The time is the wrists' landing. If the wrists are not seen within 1 s, it is the cube's landing plus 64 ms, and a notice says the time may be 0.05 s off. A cube picked up again straight away still ends the solve (2026-12-24): the timer remembers that both wrists rested or that the cube was low and looked solved, and waits for the camera's readings to catch up before it lets the clock run on. In the eight recorded solves the cube was never low before the last 0.11 s. With a pick-up spliced in 0.1 to 0.8 s after each landing, the clock used to run on in nearly every pick-up under 0.4 s; now all stop, within 48 ms of the true time.
+- **Stop:** the cube lies still and both wrists are back. The time is the wrists' landing. If the wrists are not seen, it is the cube's landing plus 64 ms, once the cube has looked solved and lain still for 1 s, and a notice says the time may be 0.05 s off. A cube that does not look solved takes longer: 0.7 s with both wrists back, 3 s without (see "Stops in the middle of a solve"). A solved cube picked up again straight away still ends the solve if both hands were seen touching (2026-12-24, narrowed 2026-12-30): the timer waits for the camera's readings to catch up before it lets the clock run on. In the eight recorded solves the cube was never low before the last 0.11 s. With a pick-up spliced in 0.1 to 0.8 s after each landing, the clock used to run on in nearly every pick-up under 0.4 s; now all stop, within 48 ms of the true time.
 - **Gaps:** the cube may be missing from the readings for up to 0.5 s without dropping ready, as long as it is in the same place afterwards.
 - **A wrist that stops being recognised without moving is not a lift.** Ready drops and no clock starts. Without this, one lesson started a solve 208 ms early.
 - **A solved-looking cube never gets ready.**
@@ -304,6 +304,34 @@ Both recordings, replayed three times each with the picture made worse at random
 No replay started a clock without a solve or stopped one early. As filmed, start and stop times did not change. With a card so slow that it reads 18 to 30 frames a second, ready still often comes too late to see (9 of 15 rests).
 
 **Not tested:** the real webcam, inspection on film, typing or using the mouse with the cube in view, really changed light, and a bumped camera. In the solves filmed with the keyboard the cube is never put down, so this timer cannot time them.
+
+### Stops in the middle of a solve (measured, 2026-12-30)
+
+The owner reported that the timer often stopped during a solve, which then became a DNF. This was reproduced from the recordings, not at the desk.
+
+Two rules stopped the clock from the cube alone, for when the hands are not seen landing: the cube down and still for 1 s, and the cube low and solved-looking, then gone. Neither asked for a cube that was really finished. The first also counted from the last quick movement down, up to 1.5 s back, so a much shorter pause was enough. In every filmed solve the cube is held still 10 to 24 times. Only its height kept the clock running: down means within 130 pixels of where it lay, and the lowest filmed solve stays 155 above. Holding the cube lower, or moving the camera, uses up those 25 pixels.
+
+Now:
+
+- **The cube alone** stops the clock only if it looks solved and has lain still, with no turn seen, for a full 1 s. If it does not look solved, that takes 3 s. In practice of a step that does not end solved it stays 1 s.
+- **Turning the cube** makes the timer forget wrists that seemed to rest and a solved look from before the turn, and a stop from the cube alone is never timed before the last turn.
+- **With both wrists back,** a solved-looking cube stops it at once, as before. Otherwise nothing may be turned for 0.7 s, except in practice of a step that does not end solved, such as OLL. The time is still the landing.
+- **Looks solved** now means 0.85 of the stickers on each seen face alike, not 0.75. Over 23 filmed solves, both limits hold for the same 91% of the ends, but 0.75 holds for 13.5% of the middle and 0.85 for 7.6%.
+- **The clock is not held** for a low cube that does not look solved, unless both hands are near.
+- When the reader looks ahead at a landing, it now passes on whether the cube is being turned. It used to say no every time.
+
+Seven filmed solves, replayed with the cube 0 to 125 pixels lower in the solve, and with a look at the cube added at two places. The reader is 0.15 s late; at 0.9 s late the result is the same.
+
+| Added                                | Stopped early, before | After   |
+| ------------------------------------ | --------------------- | ------- |
+| Nothing                              | 11 of 42              | 0 of 42 |
+| A 1.5 s look                         | 24 of 84              | 0 of 84 |
+| A 2.5 s look                         | 24 of 84              | 0 of 84 |
+| A 1.5 s look, wrists seeming to rest | 24 of 84              | 6 of 84 |
+
+Every other stop is as before: within 32 ms, and settled 0.19 to 0.26 s after the landing. The six that remain have a low, still cube and both wrists at rest for over a second, which is what putting it down looks like. Undoing such a stop when the turning goes on was considered and left out: a real DNF that is finished afterwards looks the same.
+
+**What it costs.** If the hands are not seen at all and the cube is picked up within 1 s, the clock runs on. The same goes for an unsolved cube picked up within 0.7 s.
 
 ### Checks still worth making
 
