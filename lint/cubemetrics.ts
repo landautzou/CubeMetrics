@@ -12,6 +12,7 @@ const DOMAIN = [
   "tracking",
   "hands",
   "training",
+  "sync",
 ];
 
 const LAYERS = [

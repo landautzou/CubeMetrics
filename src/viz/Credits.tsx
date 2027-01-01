@@ -77,7 +77,7 @@ const WORKS: { name: string; url: string; licence: string; what: string }[] = [
     name: "Supabase",
     url: "https://github.com/supabase/supabase-js",
     licence: "MIT",
-    what: "Lets a phone and a computer find each other.",
+    what: "Lets a phone and a computer find each other, and keeps the accounts.",
   },
   {
     name: "qrcode-generator",

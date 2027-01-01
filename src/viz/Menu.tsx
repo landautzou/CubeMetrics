@@ -13,6 +13,8 @@ const ICONS = {
   backup: "M4 4h13l3 3v13H4zM8 4v5h7V4M7 20v-7h10v7",
   install: "M4 4h16v11H4zM12 6v6M9.5 9.5l2.5 2.5l2.5-2.5M8 20h8M12 15v5",
   book: "M12 6c-2-2-5-2-8-2v14c3 0 6 0 8 2c2-2 5-2 8-2V4c-3 0-6 0-8 2zM12 6v14",
+  account: "M12 12a4 4 0 1 0 0-8a4 4 0 0 0 0 8zM4 20.5c0-7 16-7 16 0",
+  shield: "M12 3l8 3v6c0 5-4 8-8 9c-4-1-8-4-8-9V6z",
   closed: "M5 9l7 7l7-7",
   open: "M5 15l7-7l7 7",
 } as const;

@@ -19,6 +19,7 @@ import { CubeNet } from "../viz/CubeNet";
 import { Topbar } from "../viz/Topbar";
 import { Menu, type MenuEntry } from "../viz/Menu";
 import { Credits } from "../viz/Credits";
+import { Account } from "../viz/Account";
 import { StatsPanel } from "../viz/StatsPanel";
 import { SolveList } from "../viz/SolveList";
 import { TimeDisplay } from "../viz/TimeDisplay";
@@ -31,12 +32,14 @@ import type { Platform } from "../platform/browser";
 import { loadSettings, saveSettings } from "./savedData";
 import { useOwnLook, usePaint, useScene } from "./useLook";
 import { useTransfer } from "./useTransfer";
+import { useAccount } from "./useAccount";
 import { useLibrary, useSolves } from "./useSolves";
 import { useScrambles } from "./useScrambles";
 import { useNotices } from "./useNotices";
 import { useSavedVideo } from "./useSavedVideo";
 import { loadReadings, type Library } from "../storage/library";
 import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
+import type { Changes } from "../sync/solves";
 
 function startupNotices(library: Library, cameraOn: boolean): string[] {
   if (library.notices.length || !cameraOn || !library.store.videoProblem) return library.notices;
@@ -155,13 +158,14 @@ function useLatestAnalysis(store: SolveStore, id: number | undefined, saved: num
 }
 
 type Dialog =
-  | { type: "solve"; index: number; step?: number }
+  | { type: "solve"; id: number; step?: number }
   | { type: "stats"; measure: Measure; start: number }
   | { type: "option" }
   | { type: "analysis" }
   | { type: "guide" }
   | { type: "hands" }
   | { type: "credits" }
+  | { type: "account" }
   | { type: "cases" }
   | { type: "tries" }
   | null;
@@ -199,6 +203,7 @@ function Timer({
     change: changeSolve,
     addAll: addSolves,
     remove: removeSolve,
+    take: takeSolves,
     find: findSolve,
   } = useSolves(store, library.solves, notify);
   const scrambles = useScrambles(deps);
@@ -207,6 +212,7 @@ function Timer({
   const [menu, setMenu] = useState(false);
   const [lookingForPhone, setLookingForPhone] = useState(false);
   const [menuGroup, setMenuGroup] = useState<string | null>("camera");
+  const [taken, setTaken] = useState(0);
   const [search, setSearch] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>(null);
 
@@ -339,7 +345,7 @@ function Timer({
     store,
     solves,
     stats,
-    saved: analysis.saved,
+    saved: analysis.saved + taken,
     ways: training.kept.ways,
     algorithms: analysis.algorithms,
     today: deps.today,
@@ -456,6 +462,7 @@ function Timer({
       : "Delete this solve?";
     if (!deps.confirm(question)) return;
     video.forgetSolve(solve.id);
+    account.onDeleted(solve);
     removeSolve(solve);
     setDialog(null);
   };
@@ -468,9 +475,10 @@ function Timer({
   }, [byKey, currentPhase, deps]);
   const openSolve = useCallback(
     (index: number, step?: number) => {
-      if (claimTimer()) setDialog({ type: "solve", index, ...(step === undefined ? {} : { step }) });
+      const solve = solves[index];
+      if (solve && claimTimer()) setDialog({ type: "solve", id: solve.id, ...(step === undefined ? {} : { step }) });
     },
-    [claimTimer],
+    [claimTimer, solves],
   );
   const openGuide = () => {
     if (!claimTimer()) return;
@@ -493,6 +501,36 @@ function Timer({
     onAdding: () => setDialog(null),
     notify,
   });
+  const local = useMemo(
+    () => ({
+      load: store.load,
+      analyses: store.analyses,
+      take: async (changes: Changes) => {
+        const gone = new Set(changes.remove.map(({ id }) => id));
+        setDialog((now) => (now?.type === "stats" || (now?.type === "solve" && gone.has(now.id)) ? null : now));
+        await takeSolves(changes);
+        setTaken((n) => n + 1);
+      },
+    }),
+    [store, takeSolves],
+  );
+  const account = useAccount({
+    account: deps.account,
+    storage: deps.storage,
+    today: deps.today,
+    confirm: deps.confirm,
+    notify,
+    local,
+    stuck: store !== deps.solveStore,
+    idle: !leftIdle,
+    solves,
+    saved: analysis.saved,
+    settings,
+    onSettings: patchSettings,
+    kept: training.kept,
+    onKept: training.setKept,
+    backUp: transfer.backUp,
+  });
 
   const shown = view(timer, deps.now(), { update: settings.timeU, format });
   const order = useMemo(
@@ -500,15 +538,12 @@ function Timer({
     [solves, stats, search, sort, format],
   );
   const pbs = useMemo(() => personalBests(stats), [stats]);
-  const review = useReview(
-    store,
-    deps.openVideoFile,
-    dialog?.type === "solve" ? solves[dialog.index] : undefined,
-    notify,
-    analysis.saved,
-  );
+  const savedOrTaken = analysis.saved + taken;
+  const openIndex = dialog?.type === "solve" ? solves.findIndex(({ id }) => id === dialog.id) : -1;
+  const openedSolve = solves[openIndex];
+  const review = useReview(store, deps.openVideoFile, openedSolve, notify, savedOrTaken);
 
-  const latest = useLatestAnalysis(store, solves.at(-1)?.id, analysis.saved);
+  const latest = useLatestAnalysis(store, solves.at(-1)?.id, savedOrTaken);
   const { ways } = training.kept;
   const { algorithms } = analysis;
   const reviewHistory = review?.history;
@@ -596,6 +631,16 @@ function Timer({
         { icon: "import", name: "Import", onPick: () => importFile.current?.click() },
         { icon: "export", name: "Export", onPick: transfer.exportAll },
         { icon: "backup", name: "Full backup", onPick: () => void transfer.backUp() },
+        ...(deps.account
+          ? [
+              {
+                icon: "account" as const,
+                name: "Account",
+                state: !account.person ? "Sign in" : account.state.problem ? "Not synced" : "Signed in",
+                onPick: () => setDialog({ type: "account" }),
+              },
+            ]
+          : []),
       ],
     },
     {
@@ -604,6 +649,9 @@ function Timer({
       icon: "help",
       items: [
         ...(canInstall ? [{ icon: "install" as const, name: "Install app", onPick: () => deps.install?.ask() }] : []),
+        ...(deps.account
+          ? [{ icon: "shield" as const, name: "Privacy", onPick: () => deps.openUrl(deps.account!.privacyPage) }]
+          : []),
         { icon: "book", name: "Credits", onPick: () => setDialog({ type: "credits" }) },
       ],
     },
@@ -812,11 +860,11 @@ function Timer({
       )}
       <Notices notices={notices.shown} style={hide} onDismiss={notices.dismiss} />
       {dialog && !allCases && <div className="cm-gray" data-testid="overlay" onClick={closeDialog} />}
-      {dialog?.type === "solve" && solves[dialog.index] && review && (
+      {dialog?.type === "solve" && openedSolve && review && (
         <SolvePopup
-          number={dialog.index + 1}
-          solve={solves[dialog.index]!}
-          video={video.popup(solves[dialog.index]!, dialog.index + 1, () => setDialog(null))}
+          number={openIndex + 1}
+          solve={openedSolve}
+          video={video.popup(openedSolve, openIndex + 1, () => setDialog(null))}
           review={{
             ...review,
             algorithms,
@@ -825,19 +873,19 @@ function Timer({
             tps: settings.betterTps,
             onTps: (betterTps) => setSettings((s) => ({ ...s, betterTps })),
             onReadings: review.readings
-              ? () => deps.download(`cubemetrics_solve${dialog.index + 1}_readings.json`, review.readings!)
+              ? () => deps.download(`cubemetrics_solve${openIndex + 1}_readings.json`, review.readings!)
               : null,
           }}
           format={format}
           {...(dialog.step === undefined ? {} : { opensOn: dialog.step })}
-          onPenalty={(penalty: Penalty) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, penalty }))}
-          onComment={(comment) => changeSolve(solves[dialog.index]!.id, (s) => ({ ...s, comment }))}
-          onScramble={(scramble) => changeSolve(solves[dialog.index]!.id, (s) => withScramble(s, scramble))}
-          onDelete={() => remove(dialog.index)}
+          onPenalty={(penalty: Penalty) => changeSolve(openedSolve.id, (s) => ({ ...s, penalty }))}
+          onComment={(comment) => changeSolve(openedSolve.id, (s) => ({ ...s, comment }))}
+          onScramble={(scramble) => changeSolve(openedSolve.id, (s) => withScramble(s, scramble))}
+          onDelete={() => remove(openIndex)}
           onCopy={copy}
           onOpenUrl={deps.openUrl}
           onRetry={() => {
-            scrambles.again(solves[dialog.index]!.scramble);
+            scrambles.again(openedSolve.scramble);
             recap.close();
             setDialog(null);
           }}
@@ -896,6 +944,22 @@ function Timer({
         />
       )}
       {dialog?.type === "credits" && <Credits onClose={closeDialog} />}
+      {dialog?.type === "account" && deps.account && (
+        <Account
+          email={account.person?.email ?? null}
+          state={account.state}
+          privacyPage={deps.account.privacyPage}
+          onSignIn={account.signIn}
+          onSync={account.sync}
+          onSignOut={account.signOut}
+          onDelete={() =>
+            deps.confirm(
+              "Delete your account, and the solves, settings and practice stored in it? This can't be undone. The solves on this computer stay.",
+            ) && account.deleteEverything()
+          }
+          onClose={closeDialog}
+        />
+      )}
       {dialog?.type === "option" && (
         <OptionDialog
           settings={settings}

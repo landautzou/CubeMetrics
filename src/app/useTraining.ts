@@ -278,7 +278,11 @@ export function useTraining(options: {
       onShowMoves: (wanted: boolean) => put({ ...newest.current, showMoves: wanted }),
       onAgain: () => last && wait(taskFor(deps, last.key, training.crossLength), training),
     },
-    kept: { marks: training.marks, ways: training.ways, tries: training.tries },
+    kept: useMemo(
+      () => ({ marks: training.marks, ways: training.ways, tries: training.tries }),
+      [training.marks, training.ways, training.tries],
+    ),
+    setKept: (kept: Pick<Training, "marks" | "ways" | "tries">) => put({ ...newest.current, ...kept }),
     addKept: ({ marks, ways: theirs, tries }: Pick<Training, "marks" | "ways" | "tries">) => {
       const now = newest.current;
       put({

@@ -4,6 +4,8 @@ import type { BackupSolve } from "../formats/backup";
 import type { Platform } from "../platform/browser";
 import { analysisFor, inOrder, openLibrary, removeSolve, type Library } from "../storage/library";
 import type { SavedSolve, SolveStore } from "../storage/solveStore";
+import { contentOf, printOf } from "../sync/content";
+import type { Changes } from "../sync/solves";
 import type { Notify } from "./useNotices";
 
 export function useLibrary(deps: Pick<Platform, "solveStore" | "storage">): Library | null {
@@ -92,7 +94,48 @@ export function useSolves(store: SolveStore, initial: SavedSolve[], report: Noti
     },
     [store, commit, failed],
   );
+  const take = useCallback(
+    async ({ add: more, update, remove: gone }: Changes) => {
+      const stored = await store.load();
+      const first = Math.max(nextId(current.current), nextId(stored));
+      const added = more.map(({ solve, analysis }, i) => {
+        const saved: SavedSolve = { ...solve, id: first + i, imported: true };
+        const record = analysis ?? analysisFor(saved, saved.date * 1000, null);
+        return { solve: saved, analysis: { ...record, id: saved.id } };
+      });
+      const unchanged = update.filter(({ was }) => {
+        const now = current.current.find(({ id }) => id === was.id);
+        return !now || printOf(contentOf(now)) === printOf(contentOf(was));
+      });
+      const changed = new Map(unchanged.map(({ solve }) => [solve.id, solve]));
+      const removed = new Set(gone.map(({ id }) => id));
+      const withVideos = ({ video: _video, ...solve }: SavedSolve, { video }: SavedSolve): SavedSolve =>
+        video ? { ...solve, video } : solve;
+      commit(
+        inOrder([
+          ...current.current
+            .filter(({ id }) => !removed.has(id))
+            .map((now) => (changed.has(now.id) ? withVideos(changed.get(now.id)!, now) : now)),
+          ...added.map(({ solve }) => solve),
+        ]),
+      );
+      const now = new Map(current.current.map((solve) => [solve.id, solve]));
+      try {
+        if (added.length > 0) await store.addAll(added);
+      } catch (error) {
+        const lost = new Set(added.map(({ solve }) => solve.id));
+        commit(current.current.filter(({ id }) => !lost.has(id)));
+        throw error;
+      }
+      for (const { solve, analysis } of unchanged) {
+        await store.update(now.get(solve.id) ?? solve);
+        if (analysis) await store.saveAnalysis(analysis);
+      }
+      for (const solve of gone) await removeSolve(store, solve);
+    },
+    [store, commit],
+  );
   const find = useCallback((id: number) => current.current.find((s) => s.id === id) ?? null, []);
 
-  return { solves, add, addAll, change, remove, find };
+  return { solves, add, addAll, change, remove, take, find };
 }

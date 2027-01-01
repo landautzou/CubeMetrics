@@ -17,7 +17,7 @@ Steps 1 to 7 are built. Step 8 is next. Before you build a step, add its task li
 | 5    | Trainer                                  | Built in PR 49, changed after use in PR 52 and on 2026-12-28              |
 | 6    | Recap                                    | Built in PR 55                                                            |
 | 7    | Phone camera by QR code                  | Built on 2026-12-31. Shows once the owner's Supabase project is set up    |
-| 8    | Accounts and sync                        | Needs the owner's Supabase project                                        |
+| 8    | Accounts and sync                        | Built on 2026-12-31. Shows once the owner's Supabase project is set up    |
 | 9    | "How does this work"                     | Needs steps 5 to 8, so that it shows the final screens                    |
 | 10   | Friends test it, then solves can be sent | Needs step 8                                                              |
 | 11   | Timer for phones and tablets             | Needs the computer version to be finished                                 |
@@ -51,6 +51,7 @@ The tests do not cover these. The owner tries them at the desk.
 - [x] Open the recap after a day of solves with the camera on, and check its losses against the solves it links to.
 - [x] Scramble with the camera on, and see whether the scramble check is right.
 - [ ] Set up the Supabase project from `docs/server.md`, then use an iPhone as the camera: connect it, check the camera, and time a solve.
+- [ ] Sign in with Google on two computers, and see the same solves, settings and practice on both.
 - [ ] Lock the phone in the middle, open its page again, and see that the picture comes back.
 - [ ] Teach the hands-free timer with the phone standing upright.
 - [ ] Practice one list, then open another, and mark and undo cases there.
@@ -64,6 +65,15 @@ The tests do not cover these. The owner tries them at the desk.
 - The app saves a backup file before the first sync.
 - A deleted solve is deleted on every computer.
 - This step adds a privacy page and a "delete my data" button.
+
+How it is built:
+
+- `supabase/schema.sql` makes the tables and the rules that show people only their own rows. `tools/server/schema.test.ts` runs it in a small Postgres (PGlite) and tries to break those rules.
+- `src/sync/` decides what to send, take and delete. It is pure, and its tests let three computers change solves in random order and end up alike.
+- `src/app/useAccount.ts` syncs on sign-in, 4 seconds after a change, when the window comes back, and every 5 minutes. It never starts while the timer runs.
+- `src/platform/account.ts` talks to Supabase. Without the two settings from `docs/server.md`, the menu does not show Account.
+- Settings about the camera, the background picture and the text font stay on each computer.
+- `docs/server.md` says how two changes to the same solve are settled.
 
 ### Step 9: "How does this work"
 
