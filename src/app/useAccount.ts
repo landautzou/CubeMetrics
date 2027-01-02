@@ -194,8 +194,8 @@ export function useAccount(options: {
     person,
     state,
     sync: () => void sync(),
-    onDeleted: (solve: Solve) => {
-      if (account && loadJournal(storage)) saveToDelete(storage, [...loadToDelete(storage), keyOf(solve)]);
+    onDeleted: (gone: readonly Solve[]) => {
+      if (account && loadJournal(storage)) saveToDelete(storage, [...loadToDelete(storage), ...gone.map(keyOf)]);
     },
     signIn: () => void account?.signIn().catch(tell("The sign-in could not start")),
     signOut: () => {

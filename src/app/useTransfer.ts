@@ -2,9 +2,11 @@ import type { Platform } from "../platform/browser";
 import { readBackup, writeBackup, type Backup, type BackupSolve } from "../formats/backup";
 import { exportCstimer, importCstimer, mark, notYetIn } from "../formats/cstimer";
 import { backupFilename, cstimerFilename } from "../formats/filenames";
+import { withSession } from "../stats/sessions";
 import type { Settings } from "../settings/settings";
 import { analysisFor } from "../storage/library";
 import type { AnalysisRecord, SavedSolve, SolveStore } from "../storage/solveStore";
+import type { Solve } from "../stats/stats";
 import type { Training } from "../training/progress";
 import type { Notify } from "./useNotices";
 
@@ -25,6 +27,7 @@ export function useTransfer(options: {
   deps: Pick<Platform, "confirm" | "download" | "today">;
   store: SolveStore;
   solves: SavedSolve[];
+  session: string;
   settings: Settings;
   kept: Kept;
   onKept: (kept: Kept) => void;
@@ -103,9 +106,13 @@ export function useTransfer(options: {
       );
     try {
       if (backup) return await add(file.name, backup, solves.length === 0, []);
-      const { solves: theirs, otherPuzzles, unreadable } = cstimer!;
-      const left = otherPuzzles > 0 ? [`${counted(otherPuzzles, "session")} of other puzzles left out.`] : [];
-      const read = theirs.map((solve) => ({ solve: { ...solve, id: 0 }, analysis: null }));
+      const { solves: theirs, sessions, otherPuzzles, unreadable } = cstimer!;
+      const left = [
+        sessions.length > 0 ? `They go into ${counted(sessions.length, "session")}: ${listed(sessions)}.` : "",
+        otherPuzzles > 0 ? `${counted(otherPuzzles, "session")} of other puzzles left out.` : "",
+      ].filter(Boolean);
+      const placed = (solve: Solve) => (sessions.length > 0 ? solve : withSession(solve, options.session));
+      const read = theirs.map((solve) => ({ solve: { ...placed(solve), id: 0 }, analysis: null }));
       await add(file.name, { settings: null, marks: {}, ways: {}, tries: [], solves: read, unreadable }, false, left);
     } catch (error) {
       notify(`The import did not finish: ${reason(error)}`, { keep: true });

@@ -65,6 +65,17 @@ const stores: [string, () => { store: SolveStore; restart: () => SolveStore }][]
   ],
 ];
 
+describe.each(stores)("solves in the %s store", (_, make) => {
+  it("changes several solves at once and leaves the others alone", async () => {
+    const { store, restart } = make();
+    const all = [1, 2, 3].map((id) => ({ solve: solve(id), analysis: full(id) }));
+    await store.addAll(all);
+    await store.updateAll([1, 3].map((id) => ({ ...solve(id), session: "Slow" })));
+    expect((await restart().load()).map(({ session }) => session)).toEqual(["Slow", undefined, "Slow"]);
+    expect(await restart().loadAnalysis(3)).toEqual(full(3));
+  });
+});
+
 describe.each(stores)("analysis records in the %s store", (_, make) => {
   it("keeps a full analysis saved after its solve, unchanged across a restart", async () => {
     const { store, restart } = make();

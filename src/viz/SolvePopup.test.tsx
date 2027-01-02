@@ -69,6 +69,8 @@ function open(
       video={video}
       review={current}
       format={DEFAULT_FORMAT}
+      sessions={["Main"]}
+      onSession={() => {}}
       {...(opensOn === undefined ? {} : { opensOn })}
       onPenalty={() => {}}
       onComment={() => {}}

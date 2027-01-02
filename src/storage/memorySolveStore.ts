@@ -54,6 +54,10 @@ export function memorySolveStore(options: MemoryOptions = {}): MemorySolveStore 
       open();
       solves.set(solve.id, solve);
     },
+    updateAll: async (changed) => {
+      open();
+      for (const solve of changed) solves.set(solve.id, solve);
+    },
     remove: async (id) => {
       open();
       solves.delete(id);

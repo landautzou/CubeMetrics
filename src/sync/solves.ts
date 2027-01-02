@@ -44,8 +44,8 @@ const MOST_ANALYSIS = 150_000;
 const UNSTORABLE = /\0|\p{Surrogate}/u;
 
 const sizeOf = (value: unknown) => JSON.stringify(value).length;
-const canGo = ({ scramble, firstScramble = "", comment = "" }: Solve) =>
-  !UNSTORABLE.test(scramble + firstScramble + comment) &&
+const canGo = ({ scramble, firstScramble = "", comment = "", session = "" }: Solve) =>
+  !UNSTORABLE.test(scramble + firstScramble + comment + session) &&
   scramble.length + firstScramble.length + comment.length < MOST_SOLVE;
 const sendable = (analysis: AnalysisRecord | null) =>
   isBlank(analysis) || sizeOf(analysis) > MOST_ANALYSIS ? null : numbered(analysis, 1);

@@ -23,7 +23,8 @@ export function isSolve(value: unknown): value is Omit<SavedSolve, "id"> & { id?
     typeof v.date === "number" &&
     (v.comment === undefined || typeof v.comment === "string") &&
     (v.wrongScramble === undefined || v.wrongScramble === true) &&
-    (v.firstScramble === undefined || typeof v.firstScramble === "string")
+    (v.firstScramble === undefined || typeof v.firstScramble === "string") &&
+    (v.session === undefined || (typeof v.session === "string" && v.session !== ""))
   );
 }
 
@@ -94,6 +95,10 @@ export function localSolveStore(storage: Store, access: StorageAccess, videoProb
       write([...solves.filter((s) => !added.has(s.id)), ...entries.map((e) => e.solve)]);
     },
     update: async (solve) => write(solves.map((s) => (s.id === solve.id ? solve : s))),
+    updateAll: async (changed) => {
+      const next = new Map(changed.map((solve) => [solve.id, solve]));
+      write(solves.map((solve) => next.get(solve.id) ?? solve));
+    },
     remove: async (id) => {
       analysis.delete(id);
       write(solves.filter((s) => s.id !== id));

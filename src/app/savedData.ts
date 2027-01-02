@@ -11,6 +11,7 @@ const CAMERAS_KEY = "cubemetrics.cameras";
 const TRAINING_KEY = "cubemetrics.training";
 const JOURNAL_KEY = "cubemetrics.sync";
 const TO_DELETE_KEY = "cubemetrics.sync.deleted";
+const SESSION_KEY = "cubemetrics.session";
 const OLD_INSPECTION_KEY = "cubemetrics.inspection";
 
 function read(storage: Store, key: string): unknown {
@@ -63,6 +64,13 @@ export const saveTraining = (storage: Store, training: Training) => write(storag
 export function saveSettings(storage: Store, settings: Settings) {
   write(storage, SETTINGS_KEY, settings);
 }
+
+export function loadSession(storage: Store): string | null {
+  const saved = read(storage, SESSION_KEY);
+  return typeof saved === "string" && saved !== "" ? saved : null;
+}
+
+export const saveSession = (storage: Store, name: string) => write(storage, SESSION_KEY, name);
 
 export const loadJournal = (storage: Store): Journal | null => journalFrom(read(storage, JOURNAL_KEY));
 

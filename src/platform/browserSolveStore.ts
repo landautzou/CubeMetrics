@@ -69,6 +69,11 @@ export function browserSolveStore(): SolveStore {
     update: async (solve) => {
       await run([SOLVES], "readwrite", (t) => void t.objectStore(SOLVES).put(solve));
     },
+    updateAll: async (solves) => {
+      await run([SOLVES], "readwrite", (t) => {
+        for (const solve of solves) t.objectStore(SOLVES).put(solve);
+      });
+    },
     remove: async (id) => {
       await run([SOLVES, ANALYSIS], "readwrite", (t) => {
         t.objectStore(SOLVES).delete(id);
