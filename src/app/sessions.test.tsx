@@ -179,3 +179,39 @@ describe("sessions", () => {
     ]);
   });
 });
+
+describe("the progress page", () => {
+  const on = (date: number, ms: number, from: number, session?: string) =>
+    Array.from({ length: 12 }, (_, i) => ({
+      ...solved(from + i, ms, session),
+      date: new Date(2026, 11, date, 12, i).getTime() / 1000,
+    }));
+
+  it("says how much faster the open session got, shows each day, and closes with Escape", async () => {
+    await setup([...on(1, 15_000, 1), ...on(20, 12_000, 20), ...on(21, 30_000, 40, "Slow")], {
+      "cubemetrics.session": '"Main"',
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Progress" }));
+    const page = await screen.findByRole("region", { name: "Progress" });
+    await waitFor(() => expect(page).toHaveTextContent("Your last 12 solves average 12.00."));
+    expect(page).toHaveTextContent("averaged 15.00: 3.00 s faster.");
+    expect(within(page).getByRole("heading", { name: "Progress: Main" })).toBeInTheDocument();
+    const graph = within(page).getByRole("slider", { name: "Average over time" });
+    expect(graph).toHaveAttribute("aria-valuetext", "Dec 20: 12.00, 12 solves");
+    fireEvent.keyDown(graph, { key: "ArrowLeft" });
+    expect(within(page).getByRole("status")).toHaveTextContent("15.00Dec 112 solves");
+    fireEvent.click(within(page).getByRole("button", { name: "Last year" }));
+    expect(within(page).getAllByRole("row")).toHaveLength(3);
+    fireEvent.keyDown(window, { code: "Escape", key: "Escape" });
+    expect(screen.queryByRole("region", { name: "Progress" })).not.toBeInTheDocument();
+  });
+
+  it("says what is missing when there are too few solves", async () => {
+    await setup(on(1, 15_000, 1).slice(0, 3));
+    fireEvent.click(screen.getByRole("button", { name: "Progress" }));
+    const page = await screen.findByRole("region", { name: "Progress" });
+    await waitFor(() => expect(page).toHaveTextContent("Only 3 solves in this time."));
+    expect(page).toHaveTextContent("The graph starts when two different days have 5 solves or more.");
+    expect(within(page).queryByRole("slider")).not.toBeInTheDocument();
+  });
+});

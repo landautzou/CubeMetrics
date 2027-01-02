@@ -1,9 +1,10 @@
-import { useEffect, useMemo, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Stats } from "../stats/stats";
-import type { AnalysisRecord, CaseKey, SavedSolve, SolveStore } from "../storage/solveStore";
+import type { CaseKey, SavedSolve, SolveStore } from "../storage/solveStore";
 import type { Ways } from "../training/progress";
 import { inPeriod, recapOf, type Period } from "../training/recap";
 import { movesNeeded } from "../training/ways";
+import { useHistory } from "./useHistory";
 
 export function useRecap(options: {
   store: SolveStore;
@@ -17,23 +18,8 @@ export function useRecap(options: {
 }) {
   const { store, solves, stats, saved, ways, algorithms, today, notify } = options;
   const [period, setPeriod] = useState<Period | null>(null);
-  const [history, setHistory] = useState<readonly AnalysisRecord[] | null>(null);
   const open = period !== null;
-  useEffect(() => {
-    if (!open) return;
-    let live = true;
-    store.analyses().then(
-      (found) => live && setHistory(found),
-      () => {
-        if (!live) return;
-        setHistory([]);
-        notify("The analysis of your solves could not be read, so the recap uses their times only.");
-      },
-    );
-    return () => {
-      live = false;
-    };
-  }, [store, open, saved, notify]);
+  const history = useHistory({ store, open, saved, notify, page: "recap" });
 
   const timed = useMemo(
     () => solves.map(({ id, date, penalty }, i) => ({ id, date, penalty, time: stats.rows[i]!.time })),

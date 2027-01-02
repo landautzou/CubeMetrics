@@ -60,6 +60,7 @@ import { useAnalysis, type FrameWatcher } from "./useAnalysis";
 import { useHandsFree } from "./useHandsFree";
 import { useTraining } from "./useTraining";
 import { useRecap } from "./useRecap";
+import { useProgress } from "./useProgress";
 import { penaltyFor } from "./endingPenalty";
 import { startedRight } from "../analysis/scrambleMatch";
 import { withScramble, withScrambleMark } from "./solveScramble";
@@ -76,6 +77,7 @@ import { CameraGuide } from "../viz/CameraGuide";
 import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
 import { Recap } from "../viz/Recap";
+import { Progress } from "../viz/Progress";
 
 const neverChanges = () => () => {};
 const PRACTICE_SHOWS = { slowest: "all", PLL: "PLL", OLL: "OLL", F2L: "F2L", cross: "Cross" } as const;
@@ -354,6 +356,14 @@ function Timer({
     [settings.trimBetter, settings.trimWorse, settings.useMilli],
   );
   const stats = useMemo(() => computeStats(solves, statsOptions), [solves, statsOptions]);
+  const progress = useProgress({
+    store,
+    solves,
+    stats,
+    saved: analysis.saved + taken,
+    today: deps.today,
+    notify,
+  });
   const recap = useRecap({
     store,
     solves,
@@ -376,7 +386,7 @@ function Timer({
     stream: analysis.setup.canCheck ? stream : null,
     on: settings.handsFree,
     setupOpen: dialog?.type === "hands",
-    blocked: () => dialog !== null || recap.open || menu || document.hidden || typingInTextBox(),
+    blocked: () => dialog !== null || recap.open || progress.open || menu || document.hidden || typingInTextBox(),
     endsSolved: () => !isTraining || !training.forCamera || training.forCamera.drill.step === "pll",
     currentPhase,
     dispatch,
@@ -458,8 +468,9 @@ function Timer({
   };
 
   useGlobalKeys({
-    open: { dialog: dialog !== null || recap.open, menu },
-    closeOverlay: () => (dialog ? closeDialog() : menu ? setMenu(false) : recap.close()),
+    open: { dialog: dialog !== null || recap.open || progress.open, menu },
+    closeOverlay: () =>
+      dialog ? closeDialog() : menu ? setMenu(false) : progress.open ? progress.close() : recap.close(),
     clearSearch: () => setSearch(null),
     undo: training.open && !solving ? training.undo : null,
     dispatch: byKey,
@@ -646,6 +657,7 @@ function Timer({
   const openTrainer = (drill?: Drill) => {
     if (!claimTimer()) return;
     recap.close();
+    progress.close();
     training.start(drill && { list: drill.set, ...(drill.set === "cross" ? {} : { picked: drill.keys }) });
   };
   const menuEntries: MenuEntry[] = [
@@ -719,7 +731,7 @@ function Timer({
       data-testid="app"
       data-training={training.open || undefined}
       data-all-cases={allCases || undefined}
-      data-recap={recap.open || undefined}
+      data-recap={recap.open || progress.open || undefined}
       onClick={() => setMenu(false)}
     >
       {own.url && <div className="cm-picture" data-testid="picture" style={{ backgroundImage: `url("${own.url}")` }} />}
@@ -782,9 +794,14 @@ function Timer({
             </div>
             <div>mean: {formatAverage(stats.mean, format)}</div>
             {solves.length > 0 && (
-              <button type="button" className="cm-linkbtn" onClick={() => claimTimer() && recap.start()}>
-                Recap
-              </button>
+              <div className="cm-summary-links">
+                <button type="button" className="cm-linkbtn" onClick={() => claimTimer() && recap.start()}>
+                  Recap
+                </button>
+                <button type="button" className="cm-linkbtn" onClick={() => claimTimer() && progress.start()}>
+                  Progress
+                </button>
+              </div>
             )}
           </div>
           <SolveList
@@ -901,6 +918,14 @@ function Timer({
         {facelets && <CubeNet facelets={facelets} />}
       </div>
 
+      {progress.page && (
+        <Progress
+          {...progress.page}
+          session={sessions.length > 1 ? session : ""}
+          format={format}
+          onClose={progress.close}
+        />
+      )}
       {recap.page && (
         <Recap
           {...recap.page}
