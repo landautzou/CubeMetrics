@@ -325,6 +325,17 @@ body {
   border-right: 0.15rem solid var(--line);
   text-align: center;
 }
+.cm-session select {
+  width: 100%;
+  padding: 0.3rem 0.4rem;
+  font: inherit;
+  color: inherit;
+  text-overflow: ellipsis;
+  background: var(--board);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  cursor: pointer;
+}
 .cm-vs {
   width: 100%;
   border: 1px solid var(--line);
@@ -1689,6 +1700,37 @@ body {
 }
 .cm-dialog-credits td:not(:nth-child(2)) {
   white-space: nowrap;
+}
+.cm-dialog-sessions {
+  inset: 9% 0 auto;
+  width: min(92vw, 36rem);
+  max-height: 82vh;
+  margin: 0 auto;
+  overflow: auto;
+}
+.cm-dialog-sessions p {
+  margin: 0.5rem 1rem;
+  line-height: 1.45;
+}
+.cm-dialog-sessions form {
+  display: flex;
+  gap: 0.5rem;
+}
+.cm-dialog-sessions form input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  cursor: text;
+}
+.cm-session-new {
+  margin: 0.6rem 1rem;
+}
+.cm-dialog-sessions td {
+  padding: 0.35rem 0.6rem;
+  white-space: nowrap;
+}
+.cm-dialog-sessions td:first-child {
+  width: 60%;
 }
 .cm-dialog-account {
   inset: 12% 0 auto;

@@ -87,10 +87,22 @@ export function useSolves(store: SolveStore, initial: SavedSolve[], report: Noti
     },
     [store, commit, failed],
   );
+  const changeAll = useCallback(
+    (which: (solve: SavedSolve) => boolean, update: (solve: SavedSolve) => SavedSolve) => {
+      const changed = new Map(current.current.filter(which).map((solve) => [solve.id, update(solve)]));
+      commit(current.current.map((solve) => changed.get(solve.id) ?? solve));
+      store.updateAll([...changed.values()]).catch(failed("This change could not be saved"));
+    },
+    [store, commit, failed],
+  );
   const remove = useCallback(
-    (solve: SavedSolve) => {
-      commit(current.current.filter((s) => s.id !== solve.id));
-      removeSolve(store, solve).catch(failed("The solve could not be deleted from storage"));
+    (gone: readonly SavedSolve[]) => {
+      const ids = new Set(gone.map(({ id }) => id));
+      commit(current.current.filter(({ id }) => !ids.has(id)));
+      const all = async () => {
+        for (const solve of gone) await removeSolve(store, solve);
+      };
+      all().catch(failed("The solve could not be deleted from storage"));
     },
     [store, commit, failed],
   );
@@ -137,5 +149,5 @@ export function useSolves(store: SolveStore, initial: SavedSolve[], report: Noti
   );
   const find = useCallback((id: number) => current.current.find((s) => s.id === id) ?? null, []);
 
-  return { solves, add, addAll, change, remove, take, find };
+  return { solves, add, addAll, change, changeAll, remove, take, find };
 }

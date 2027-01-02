@@ -129,12 +129,12 @@ describe("syncing solves", () => {
     const id = a.add(1);
     await a.sync();
     await b.sync();
-    a.set(id, { penalty: "+2", comment: "slip", scramble: "U2", firstScramble: "S1" });
+    a.set(id, { penalty: "+2", session: "Slow", comment: "slip", scramble: "U2", firstScramble: "S1" });
     a.analyse(id, 9);
     await a.sync();
     await b.sync();
     expect(b.all()).toHaveLength(1);
-    expect(b.find(1)).toMatchObject({ penalty: "+2", comment: "slip", scramble: "U2" });
+    expect(b.find(1)).toMatchObject({ penalty: "+2", session: "Slow", comment: "slip", scramble: "U2" });
     expect(b.seen()).toEqual(a.seen());
   });
 
