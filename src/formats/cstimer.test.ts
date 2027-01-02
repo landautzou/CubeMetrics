@@ -41,22 +41,45 @@ describe("importCstimer", () => {
 
   it("reads back everything the export writes", () => {
     const commented = solves.map((s, i) => (i === 0 ? { ...s, comment: "lockup" } : s));
-    expect(importCstimer(exportCstimer(commented))).toEqual({ solves: commented, otherPuzzles: 0, unreadable: 0 });
+    expect(importCstimer(exportCstimer(commented))).toEqual({
+      solves: commented,
+      sessions: [],
+      otherPuzzles: 0,
+      unreadable: 0,
+    });
   });
 
-  it("puts every 3x3 session into one list, oldest first, and leaves other puzzles out", () => {
+  it("reads back several sessions, with their names, from the export", () => {
+    const mixed = solves.map((s, i) => (i % 2 ? { ...s, session: "One-handed" } : s));
+    expect(importCstimer(exportCstimer(mixed))).toEqual({
+      solves: mixed,
+      sessions: ["Main", "One-handed"],
+      otherPuzzles: 0,
+      unreadable: 0,
+    });
+  });
+
+  it("keeps the 3x3 sessions apart, oldest solve first, and leaves other puzzles out", () => {
     const read = importCstimer(
       file(
         { session1: [one(0, 2000, 30)], session2: [one(0, 1000, 10)], session3: [one(0, 500, 20)], session4: [] },
         {
           1: { opt: {} },
-          2: { opt: { scrType: "333o" } },
+          2: { name: "No look", opt: { scrType: "333o" } },
           3: { opt: { scrType: "222so" } },
           4: { opt: { scrType: "444wca" } },
         },
       ),
     );
-    expect(read).toMatchObject({ solves: [{ date: 10 }, { date: 30 }], otherPuzzles: 1, unreadable: 0 });
+    expect(read).toMatchObject({
+      solves: [
+        { date: 10, session: "No look" },
+        { date: 30, session: "Session 1" },
+      ],
+      sessions: ["Session 1", "No look"],
+      otherPuzzles: 1,
+      unreadable: 0,
+    });
   });
 
   it("keeps the full time of a penalty over two seconds", () => {

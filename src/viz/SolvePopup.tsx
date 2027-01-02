@@ -1,5 +1,6 @@
 import { useLayoutEffect, useRef, useState } from "react";
 import type { Penalty, Solve } from "../stats/stats";
+import { sessionOf } from "../stats/sessions";
 import { formatDate, formatStatSolve, type TimeFormat } from "../stats/format";
 import { Analysis, type AnalysisProps } from "./Analysis";
 import { ScrambleField } from "./ScrambleField";
@@ -131,6 +132,8 @@ export function SolvePopup(props: {
   review: PopupReview | null;
   format: TimeFormat;
   opensOn?: number;
+  sessions: readonly string[];
+  onSession: (name: string) => void;
   onPenalty: (p: Penalty) => void;
   onComment: (comment: string) => void;
   onScramble: (scramble: string) => void;
@@ -226,7 +229,16 @@ export function SolvePopup(props: {
 function SolvePage(
   props: Pick<
     Parameters<typeof SolvePopup>[0],
-    "solve" | "video" | "review" | "onComment" | "onScramble" | "onDelete" | "onCopy" | "onOpenUrl"
+    | "solve"
+    | "video"
+    | "review"
+    | "sessions"
+    | "onSession"
+    | "onComment"
+    | "onScramble"
+    | "onDelete"
+    | "onCopy"
+    | "onOpenUrl"
   > & { time: string; onShowVideo: (() => void) | null },
 ) {
   const { solve, time } = props;
@@ -277,6 +289,24 @@ function SolvePage(
             <dt>Reconstruction</dt>
             <dd>
               <Copyable label="Reconstruction" value={reconstruction.join(" ")} rows={1} />
+            </dd>
+          </>
+        )}
+        {props.sessions.length > 1 && (
+          <>
+            <dt>
+              <label htmlFor="cm-solve-session">Session</label>
+            </dt>
+            <dd>
+              <select
+                id="cm-solve-session"
+                value={sessionOf(solve)}
+                onChange={(e) => props.onSession(e.currentTarget.value)}
+              >
+                {props.sessions.map((name) => (
+                  <option key={name}>{name}</option>
+                ))}
+              </select>
             </dd>
           </>
         )}

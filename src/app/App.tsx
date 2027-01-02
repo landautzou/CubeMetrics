@@ -11,6 +11,7 @@ import {
   type SetStateAction,
 } from "react";
 import { computeStats, findRound, personalBests, roundAt, type Measure, type Penalty } from "../stats/stats";
+import { MAIN, inSession, sessionName, sessionOf, sessionsIn, withSession } from "../stats/sessions";
 import { view, type TimerEvent } from "../timer/timer";
 import { scrambleToFacelets } from "../cube/cube";
 import { queryList, type SortKey } from "../stats/query";
@@ -19,6 +20,7 @@ import { CubeNet } from "../viz/CubeNet";
 import { Topbar } from "../viz/Topbar";
 import { Menu, type MenuEntry } from "../viz/Menu";
 import { Credits } from "../viz/Credits";
+import { SessionPicker, Sessions } from "../viz/Sessions";
 import { Account } from "../viz/Account";
 import { StatsPanel } from "../viz/StatsPanel";
 import { SolveList } from "../viz/SolveList";
@@ -29,7 +31,7 @@ import { CameraPanel } from "../viz/CameraPanel";
 import { Notices } from "../viz/Notices";
 import { formatAverage, formatDiff, formatSingle, formatSolve, type TimeFormat } from "../stats/format";
 import type { Platform } from "../platform/browser";
-import { loadSettings, saveSettings } from "./savedData";
+import { loadSession, loadSettings, saveSession, saveSettings } from "./savedData";
 import { useOwnLook, usePaint, useScene } from "./useLook";
 import { useTransfer } from "./useTransfer";
 import { useAccount } from "./useAccount";
@@ -58,6 +60,7 @@ import { useAnalysis, type FrameWatcher } from "./useAnalysis";
 import { useHandsFree } from "./useHandsFree";
 import { useTraining } from "./useTraining";
 import { useRecap } from "./useRecap";
+import { useProgress } from "./useProgress";
 import { penaltyFor } from "./endingPenalty";
 import { startedRight } from "../analysis/scrambleMatch";
 import { withScramble, withScrambleMark } from "./solveScramble";
@@ -74,6 +77,7 @@ import { CameraGuide } from "../viz/CameraGuide";
 import { HandsSetup } from "../viz/HandsSetup";
 import { Splits } from "../viz/Splits";
 import { Recap } from "../viz/Recap";
+import { Progress } from "../viz/Progress";
 
 const neverChanges = () => () => {};
 const PRACTICE_SHOWS = { slowest: "all", PLL: "PLL", OLL: "OLL", F2L: "F2L", cross: "Cross" } as const;
@@ -166,6 +170,7 @@ type Dialog =
   | { type: "hands" }
   | { type: "credits" }
   | { type: "account" }
+  | { type: "sessions" }
   | { type: "cases" }
   | { type: "tries" }
   | null;
@@ -198,14 +203,21 @@ function Timer({
   const { notify } = notices;
   const { store } = library;
   const {
-    solves,
+    solves: allSolves,
     add: addSolve,
     change: changeSolve,
+    changeAll: changeSolves,
     addAll: addSolves,
-    remove: removeSolve,
+    remove: removeSolves,
     take: takeSolves,
     find: findSolve,
   } = useSolves(store, library.solves, notify);
+  const [session, setSession] = useState(() => {
+    const newest = library.solves.at(-1);
+    return loadSession(deps.storage) ?? (newest ? sessionOf(newest) : MAIN);
+  });
+  const solves = useMemo(() => inSession(allSolves, session), [allSolves, session]);
+  const sessions = useMemo(() => sessionsIn(allSolves, session), [allSolves, session]);
   const scrambles = useScrambles(deps);
   const { scramble, nextUp, fresh: newScramble } = scrambles;
   const [dialog, setDialog] = useState<Dialog>(null);
@@ -250,7 +262,7 @@ function Timer({
     store,
     camera,
     capGb: settings.videoCapGb,
-    solves,
+    solves: allSolves,
     findSolve,
     changeSolve,
     notify,
@@ -320,20 +332,23 @@ function Timer({
         return finishTry(ms, (id) => stopAnalysis({ id, ms, penalty: "OK" }, { finishedAt, inspectionMs, stoppedAt }));
       const { made, wrong } = startedFrom();
       const solve = addSolve(
-        {
-          ms,
-          penalty,
-          scramble: made ?? toReadRef.current.scramble ?? "",
-          date: Math.floor(finishedAt / 1000),
-          ...(wrong ? { wrongScramble: true as const } : {}),
-        },
+        withSession(
+          {
+            ms,
+            penalty,
+            scramble: made ?? toReadRef.current.scramble ?? "",
+            date: Math.floor(finishedAt / 1000),
+            ...(wrong ? { wrongScramble: true as const } : {}),
+          },
+          session,
+        ),
         { finishedAt, inspectionMs },
       );
       finishFootage(solve.id);
       stopAnalysis(solve, { finishedAt, inspectionMs, stoppedAt });
       newScramble();
     },
-    [addSolve, finishFootage, stopAnalysis, startedFrom, newScramble, deps, isTraining, finishTry],
+    [addSolve, finishFootage, stopAnalysis, startedFrom, newScramble, deps, isTraining, finishTry, session],
   );
   const { timer, currentPhase, dispatch } = useTimer(deps, settings, onFinish);
   const statsOptions = useMemo(
@@ -341,6 +356,14 @@ function Timer({
     [settings.trimBetter, settings.trimWorse, settings.useMilli],
   );
   const stats = useMemo(() => computeStats(solves, statsOptions), [solves, statsOptions]);
+  const progress = useProgress({
+    store,
+    solves,
+    stats,
+    saved: analysis.saved + taken,
+    today: deps.today,
+    notify,
+  });
   const recap = useRecap({
     store,
     solves,
@@ -363,7 +386,7 @@ function Timer({
     stream: analysis.setup.canCheck ? stream : null,
     on: settings.handsFree,
     setupOpen: dialog?.type === "hands",
-    blocked: () => dialog !== null || recap.open || menu || document.hidden || typingInTextBox(),
+    blocked: () => dialog !== null || recap.open || progress.open || menu || document.hidden || typingInTextBox(),
     endsSolved: () => !isTraining || !training.forCamera || training.forCamera.drill.step === "pll",
     currentPhase,
     dispatch,
@@ -445,8 +468,9 @@ function Timer({
   };
 
   useGlobalKeys({
-    open: { dialog: dialog !== null || recap.open, menu },
-    closeOverlay: () => (dialog ? closeDialog() : menu ? setMenu(false) : recap.close()),
+    open: { dialog: dialog !== null || recap.open || progress.open, menu },
+    closeOverlay: () =>
+      dialog ? closeDialog() : menu ? setMenu(false) : progress.open ? progress.close() : recap.close(),
     clearSearch: () => setSearch(null),
     undo: training.open && !solving ? training.undo : null,
     dispatch: byKey,
@@ -462,8 +486,8 @@ function Timer({
       : "Delete this solve?";
     if (!deps.confirm(question)) return;
     video.forgetSolve(solve.id);
-    account.onDeleted(solve);
-    removeSolve(solve);
+    account.onDeleted([solve]);
+    removeSolves([solve]);
     setDialog(null);
   };
   const claimTimer = useCallback(() => {
@@ -492,7 +516,8 @@ function Timer({
   const transfer = useTransfer({
     deps,
     store,
-    solves,
+    solves: allSolves,
+    session,
     settings,
     kept: training.kept,
     onKept: training.addKept,
@@ -523,7 +548,7 @@ function Timer({
     local,
     stuck: store !== deps.solveStore,
     idle: !leftIdle,
-    solves,
+    solves: allSolves,
     saved: analysis.saved,
     settings,
     onSettings: patchSettings,
@@ -546,16 +571,49 @@ function Timer({
   const latest = useLatestAnalysis(store, solves.at(-1)?.id, savedOrTaken);
   const { ways } = training.kept;
   const { algorithms } = analysis;
-  const reviewHistory = review?.history;
-  const latestHistory = latest?.history;
-  const movesInReview = useMemo(
-    () => movesNeeded(reviewHistory ?? [], ways, algorithms),
-    [reviewHistory, ways, algorithms],
-  );
-  const movesInLatest = useMemo(
-    () => movesNeeded(latestHistory ?? [], ways, algorithms),
-    [latestHistory, ways, algorithms],
-  );
+  const ownHistory = useMemo(() => {
+    const ids = new Set(solves.map(({ id }) => id));
+    return (history: readonly AnalysisRecord[] = []) => history.filter(({ id }) => ids.has(id));
+  }, [solves]);
+  const reviewHistory = useMemo(() => ownHistory(review?.history), [ownHistory, review?.history]);
+  const latestHistory = useMemo(() => ownHistory(latest?.history), [ownHistory, latest?.history]);
+  const movesInReview = useMemo(() => movesNeeded(reviewHistory, ways, algorithms), [reviewHistory, ways, algorithms]);
+  const movesInLatest = useMemo(() => movesNeeded(latestHistory, ways, algorithms), [latestHistory, ways, algorithms]);
+
+  const openSession = (typed: string) => {
+    const name = sessionName(typed);
+    if (!name || !claimTimer()) return;
+    saveSession(deps.storage, name);
+    setSession(name);
+    setSearch(null);
+    setDialog(null);
+  };
+  const renameSession = (from: string, typed: string) => {
+    const to = sessionName(typed);
+    const known = sessions.find(({ name }) => name === to);
+    if (!to || to === from) return;
+    if (known && !deps.confirm(`"${to}" is there already. Put the solves of both in one session?`)) return;
+    changeSolves(
+      (solve) => sessionOf(solve) === from,
+      (solve) => withSession(solve, to),
+    );
+    if (from !== session) return;
+    saveSession(deps.storage, to);
+    setSession(to);
+  };
+  const deleteSession = (name: string) => {
+    const gone = inSession(allSolves, name);
+    const videos = gone.some(({ video: saved }) => saved) ? " and their saved videos" : "";
+    const what = `Delete "${name}" with its ${gone.length.toLocaleString("en-US")} solves${videos}? This can't be undone.`;
+    if (gone.length > 0 && !deps.confirm(what)) return;
+    for (const { id } of gone) video.forgetSolve(id);
+    account.onDeleted(gone);
+    removeSolves(gone);
+    if (name !== session) return;
+    const next = sessions.find((other) => other.name !== name)?.name ?? MAIN;
+    saveSession(deps.storage, next);
+    setSession(next);
+  };
 
   const openStats = (measure: Measure, which: "current" | "best") => {
     const round = findRound(stats, measure, which);
@@ -599,6 +657,7 @@ function Timer({
   const openTrainer = (drill?: Drill) => {
     if (!claimTimer()) return;
     recap.close();
+    progress.close();
     training.start(drill && { list: drill.set, ...(drill.set === "cross" ? {} : { picked: drill.keys }) });
   };
   const menuEntries: MenuEntry[] = [
@@ -672,7 +731,7 @@ function Timer({
       data-testid="app"
       data-training={training.open || undefined}
       data-all-cases={allCases || undefined}
-      data-recap={recap.open || undefined}
+      data-recap={recap.open || progress.open || undefined}
       onClick={() => setMenu(false)}
     >
       {own.url && <div className="cm-picture" data-testid="picture" style={{ backgroundImage: `url("${own.url}")` }} />}
@@ -722,6 +781,12 @@ function Timer({
       {allCases && <CaseBoard {...training.list} onShrink={closeDialog} />}
       {!training.open && (
         <aside className="cm-stats cm-board" aria-label="Statistics" style={hide}>
+          <SessionPicker
+            sessions={sessions}
+            current={session}
+            onPick={openSession}
+            onEdit={() => claimTimer() && setDialog({ type: "sessions" })}
+          />
           {settings.statSum && <StatsPanel stats={stats} format={format} onOpen={openStats} />}
           <div className="cm-summary">
             <div>
@@ -729,9 +794,14 @@ function Timer({
             </div>
             <div>mean: {formatAverage(stats.mean, format)}</div>
             {solves.length > 0 && (
-              <button type="button" className="cm-linkbtn" onClick={() => claimTimer() && recap.start()}>
-                Recap
-              </button>
+              <div className="cm-summary-links">
+                <button type="button" className="cm-linkbtn" onClick={() => claimTimer() && recap.start()}>
+                  Recap
+                </button>
+                <button type="button" className="cm-linkbtn" onClick={() => claimTimer() && progress.start()}>
+                  Progress
+                </button>
+              </div>
             )}
           </div>
           <SolveList
@@ -808,7 +878,7 @@ function Timer({
           />
         )}
         {!training.open &&
-          solves.length === 0 &&
+          allSolves.length === 0 &&
           timer.phase === "idle" &&
           deps.analysis?.problem === null &&
           !analysis.setup.learned && (
@@ -848,6 +918,14 @@ function Timer({
         {facelets && <CubeNet facelets={facelets} />}
       </div>
 
+      {progress.page && (
+        <Progress
+          {...progress.page}
+          session={sessions.length > 1 ? session : ""}
+          format={format}
+          onClose={progress.close}
+        />
+      )}
       {recap.page && (
         <Recap
           {...recap.page}
@@ -867,6 +945,7 @@ function Timer({
           video={video.popup(openedSolve, openIndex + 1, () => setDialog(null))}
           review={{
             ...review,
+            history: reviewHistory,
             algorithms,
             movesFor: movesInReview,
             showReplay: deps.showReplay,
@@ -878,6 +957,12 @@ function Timer({
           }}
           format={format}
           {...(dialog.step === undefined ? {} : { opensOn: dialog.step })}
+          sessions={sessions.map(({ name }) => name)}
+          onSession={(name) => {
+            changeSolve(openedSolve.id, (s) => withSession(s, name));
+            setDialog(null);
+            notify(`The solve is now in "${name}".`);
+          }}
           onPenalty={(penalty: Penalty) => changeSolve(openedSolve.id, (s) => ({ ...s, penalty }))}
           onComment={(comment) => changeSolve(openedSolve.id, (s) => ({ ...s, comment }))}
           onScramble={(scramble) => changeSolve(openedSolve.id, (s) => withScramble(s, scramble))}
@@ -944,6 +1029,16 @@ function Timer({
         />
       )}
       {dialog?.type === "credits" && <Credits onClose={closeDialog} />}
+      {dialog?.type === "sessions" && (
+        <Sessions
+          sessions={sessions}
+          current={session}
+          onPick={openSession}
+          onRename={renameSession}
+          onDelete={deleteSession}
+          onClose={closeDialog}
+        />
+      )}
       {dialog?.type === "account" && deps.account && (
         <Account
           email={account.person?.email ?? null}

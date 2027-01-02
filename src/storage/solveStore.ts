@@ -186,6 +186,7 @@ export interface SolveStore {
   add: (solve: SavedSolve, analysis: AnalysisRecord) => Promise<void>;
   addAll: (entries: StoredSolve[]) => Promise<void>;
   update: (solve: SavedSolve) => Promise<void>;
+  updateAll: (solves: readonly SavedSolve[]) => Promise<void>;
   remove: (id: number) => Promise<void>;
   loadAnalysis: (id: number) => Promise<AnalysisRecord | null>;
   saveAnalysis: (record: AnalysisRecord) => Promise<void>;

@@ -10,6 +10,7 @@ export interface Solve {
   comment?: string;
   wrongScramble?: true;
   firstScramble?: string;
+  session?: string;
 }
 
 type StatValue = number | null;

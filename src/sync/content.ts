@@ -25,7 +25,7 @@ export function printOf(value: unknown): string {
 export const keyOf = (solve: Solve) => `${solve.date}-${printOf(mark(solve))}`;
 
 export function contentOf(solve: Solve): Solve {
-  const { ms, penalty, scramble, date, comment, wrongScramble, firstScramble } = solve;
+  const { ms, penalty, scramble, date, comment, wrongScramble, firstScramble, session } = solve;
   return {
     ms,
     penalty,
@@ -34,6 +34,7 @@ export function contentOf(solve: Solve): Solve {
     ...(comment ? { comment } : {}),
     ...(wrongScramble ? { wrongScramble } : {}),
     ...(firstScramble === undefined ? {} : { firstScramble }),
+    ...(session === undefined ? {} : { session }),
   };
 }
 

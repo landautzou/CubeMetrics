@@ -128,7 +128,7 @@ interface SeenStep extends Omit<Part, "part" | "key"> {
   parts: Part[];
 }
 
-const seenInFull = (step: StepRecord, gaps: AnalysisRecord["gaps"] = []) =>
+export const seenInFull = (step: StepRecord, gaps: AnalysisRecord["gaps"] = []) =>
   !gaps.some((gap) => gap.from < step.end && gap.to > step.start);
 
 function partOf(step: StepRecord, cost: StepCost): Part {

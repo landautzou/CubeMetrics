@@ -325,6 +325,17 @@ body {
   border-right: 0.15rem solid var(--line);
   text-align: center;
 }
+.cm-session select {
+  width: 100%;
+  padding: 0.3rem 0.4rem;
+  font: inherit;
+  color: inherit;
+  text-overflow: ellipsis;
+  background: var(--board);
+  border: 1px solid var(--line);
+  border-radius: 0;
+  cursor: pointer;
+}
 .cm-vs {
   width: 100%;
   border: 1px solid var(--line);
@@ -1690,6 +1701,37 @@ body {
 .cm-dialog-credits td:not(:nth-child(2)) {
   white-space: nowrap;
 }
+.cm-dialog-sessions {
+  inset: 9% 0 auto;
+  width: min(92vw, 36rem);
+  max-height: 82vh;
+  margin: 0 auto;
+  overflow: auto;
+}
+.cm-dialog-sessions p {
+  margin: 0.5rem 1rem;
+  line-height: 1.45;
+}
+.cm-dialog-sessions form {
+  display: flex;
+  gap: 0.5rem;
+}
+.cm-dialog-sessions form input[type="text"] {
+  flex: 1;
+  min-width: 0;
+  text-align: left;
+  cursor: text;
+}
+.cm-session-new {
+  margin: 0.6rem 1rem;
+}
+.cm-dialog-sessions td {
+  padding: 0.35rem 0.6rem;
+  white-space: nowrap;
+}
+.cm-dialog-sessions td:first-child {
+  width: 60%;
+}
 .cm-dialog-account {
   inset: 12% 0 auto;
   width: min(92vw, 32rem);
@@ -2371,14 +2413,19 @@ body {
 .cm[data-recap] > :is(.cm-stats, .cm-timer-area, .cm-net) {
   visibility: hidden;
 }
-.cm-summary .cm-linkbtn {
-  display: block;
-  width: 100%;
+.cm-summary-links {
+  display: flex;
   margin-top: 0.3rem;
+  border-top: 1px solid var(--line);
+}
+.cm-summary .cm-linkbtn {
+  flex: 1;
   padding: 0.35rem 0 0.1rem;
   font-size: 1rem;
   font-weight: normal;
-  border-top: 1px solid var(--line);
+}
+.cm-summary .cm-linkbtn + .cm-linkbtn {
+  border-left: 1px solid var(--line);
 }
 .cm-recap {
   grid-column: 1 / -1;
@@ -2462,6 +2509,160 @@ body {
   margin: 0.8rem 0 1.1rem;
   font-size: 1.35rem;
   color: var(--font);
+}
+.cm-progress > section {
+  display: grid;
+  gap: 0.6rem;
+  margin-bottom: 1.6rem;
+}
+.cm-progress h4 {
+  margin: 0 0 0.5rem;
+  font-size: 1.05rem;
+}
+.cm-progress h4 b {
+  margin-left: 0.5rem;
+  font-weight: normal;
+  color: var(--muted);
+}
+.cm-progress b[data-faster] {
+  color: var(--t2);
+}
+.cm-progress b[data-slower] {
+  color: var(--t1);
+}
+.cm-progress-steps {
+  display: grid;
+  gap: 1.6rem 1.8rem;
+}
+@container (min-width: 40rem) {
+  .cm-progress-steps {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (min-width: 72rem) {
+  .cm-progress-steps {
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+  }
+}
+.cm-progress-chart {
+  display: grid;
+  grid-template: 15rem 1.6rem / 3.4rem minmax(0, 1fr);
+  padding-right: 1.6rem;
+  font-size: 0.9rem;
+  color: var(--muted);
+}
+.cm-progress-steps .cm-progress-chart {
+  grid-template-rows: 8rem 1.6rem;
+}
+.cm-progress-ticks,
+.cm-progress-plot,
+.cm-progress-dates {
+  position: relative;
+}
+.cm-progress-dates {
+  grid-column: 2;
+}
+.cm-progress-ticks span {
+  position: absolute;
+  right: 0.9rem;
+  translate: 0 -50%;
+}
+.cm-progress-dates span {
+  position: absolute;
+  top: 0.5rem;
+  translate: -50% 0;
+  white-space: nowrap;
+}
+.cm-progress-plot {
+  border-bottom: 1px solid var(--line);
+  cursor: crosshair;
+  touch-action: pan-y;
+}
+.cm-progress-plot:focus-visible {
+  outline: 2px solid var(--link);
+  outline-offset: 6px;
+}
+.cm-progress-plot hr {
+  position: absolute;
+  right: 0;
+  left: 0;
+  margin: 0;
+  border: 0;
+  border-top: 1px solid color-mix(in srgb, var(--line) 60%, transparent);
+}
+.cm-recap .cm-progress-plot svg {
+  position: absolute;
+  inset: 0;
+  height: 100%;
+  overflow: visible;
+  color: var(--link);
+}
+.cm-progress-plot polyline {
+  stroke-width: 2;
+  stroke-linejoin: round;
+  vector-effect: non-scaling-stroke;
+}
+.cm-progress-plot i {
+  position: absolute;
+  width: 8px;
+  height: 8px;
+  background: var(--link);
+  border-radius: 50%;
+  box-shadow: 0 0 0 2px var(--board);
+  translate: -50% -50%;
+}
+.cm-progress-steps i:not([data-picked]) {
+  width: 5px;
+  height: 5px;
+  box-shadow: none;
+}
+.cm-progress-plot i[data-picked] {
+  width: 12px;
+  height: 12px;
+}
+.cm-progress-plot em {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  border-left: 1px solid var(--muted);
+}
+.cm-progress-plot output {
+  position: absolute;
+  z-index: 1;
+  display: grid;
+  padding: 0.4rem 0.7rem;
+  white-space: nowrap;
+  background: var(--board);
+  border: 1px solid var(--line);
+  translate: 0.9rem -50%;
+  pointer-events: none;
+}
+.cm-progress-plot output[data-side="left"] {
+  translate: calc(-100% - 0.9rem) -50%;
+}
+.cm-progress-plot output b {
+  font-size: 1.1rem;
+  color: var(--font);
+}
+.cm-progress-table {
+  margin-bottom: 1rem;
+}
+.cm-progress-table summary {
+  color: var(--link);
+  cursor: pointer;
+}
+.cm-progress-table table {
+  margin-top: 0.6rem;
+  border-collapse: collapse;
+}
+.cm-progress-table :is(th, td) {
+  padding: 0.3rem 1rem 0.3rem 0;
+  font-weight: normal;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.cm-progress-table :is(th:first-child) {
+  text-align: left;
 }
 .cm-recap-columns {
   display: grid;

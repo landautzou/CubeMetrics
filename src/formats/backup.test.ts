@@ -33,7 +33,7 @@ describe("a full backup", () => {
   it("gives back the solves with every mark, their analysis and the settings", () => {
     const solves = [
       solve(3, { penalty: "+2", comment: "good cross", imported: true }),
-      solve(7, { penalty: "DNF", wrongScramble: true, firstScramble: "F2 D" }),
+      solve(7, { session: "Slow", penalty: "DNF", wrongScramble: true, firstScramble: "F2 D" }),
     ].map(entry);
     solves[1]!.analysis = {
       ...solves[1]!.analysis,
