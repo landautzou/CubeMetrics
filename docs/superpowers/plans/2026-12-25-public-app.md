@@ -4,7 +4,7 @@
 
 The decisions come from the owner's interview on 2026-12-25. The drafts are on the "CubeMetrics menu and digits draft" canvas.
 
-Steps 1 to 7 are built. Step 8 is next. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
+Steps 1 to 8 are built. Step 9 is next. The owner dropped 1v1 races and other community features on 2027-01-01. Before you build a step, add its task list to this file: the files, the names other code will use, and the tests.
 
 ## Steps
 
@@ -21,7 +21,6 @@ Steps 1 to 7 are built. Step 8 is next. Before you build a step, add its task li
 | 9    | "How does this work"                     | Needs steps 5 to 8, so that it shows the final screens                    |
 | 10   | Friends test it, then solves can be sent | Needs step 8                                                              |
 | 11   | Timer for phones and tablets             | Needs the computer version to be finished                                 |
-| 12   | 1v1 races against people who are online  | Needs step 8. Best after step 10, when there are people to race           |
 | -    | Colour-blind support                     | Later, no date                                                            |
 | -    | Slow cameras, around 20 fps              | Later, no date. The owner put it off on 2026-12-28                        |
 
@@ -87,23 +86,6 @@ A short tour in the menu shows one of the owner's solves. It uses the moves and 
 ### Step 11: phones and tablets
 
 Build a timer layout for small screens.
-
-### Step 12: 1v1 races
-
-The owner asked for this on 2026-12-31: two people who are online race each other in the app.
-
-- ☰ gets a "1v1" item. It shows how many people are online and looking for a race.
-- Two people who are looking are paired. Both get the same scramble, both say they are ready, and each solves on their own timer. The app then shows both times and who won.
-- If nobody is online, the page says so and offers a link to send to a friend.
-- Supabase Realtime already connects the phone and the computer in step 7. It can also show who is online and pass the times between two people.
-
-The owner still has to decide:
-
-- Does a race need an account, or is a nickname enough?
-- Is a race one solve, or the best of several?
-- Are people paired with someone of about their own speed, or with whoever is there?
-- Do race solves go into the normal solve list?
-- Must the camera see the solve, so that a typed or faked time does not count?
 
 ### Later: colour-blind support
 
